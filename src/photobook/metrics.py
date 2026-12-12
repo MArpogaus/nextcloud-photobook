@@ -165,6 +165,33 @@ def backtest_years(book_years: list[int], assisted_years: list[int]) -> list[int
     ]
 
 
+def blind_rank(
+    years: dict[int, YearData], year: int, book_years: list[int], config: dict
+) -> tuple[np.ndarray, np.ndarray]:
+    """Fit on the book years before ``year`` and rank ``year`` without labels.
+
+    Parameters
+    ----------
+    years : dict[int, YearData]
+        Loaded years.
+    year : int
+        Year to rank.
+    book_years : list[int]
+        Years with a finished book.
+    config : dict
+        Variant config (see :func:`photobook.models.suggest`).
+
+    Returns
+    -------
+    tuple[np.ndarray, np.ndarray]
+        Moment labels and scores of the rows of ``years[year]``.
+    """
+    names = training_years(year, book_years, int(config["train"]["n_years"]))
+    ranker = fit([years[t] for t in names], config)
+    target = years[year]
+    return ranker.score(target.meta, target.emb)
+
+
 def backtest(
     years: dict[int, YearData],
     book_years: list[int],
@@ -203,14 +230,11 @@ def backtest(
     if len(tests) < 2:
         raise ValueError(f"need at least 2 test years, have {tests}")
     per_moment = bool(config["select"]["per_moment"])
-    n_years = int(config["train"]["n_years"])
     rows = []
     for year in tests:
-        train = [years[t] for t in training_years(year, book_years, n_years)]
-        ranker = fit(train, config)
+        moment, score = blind_rank(years, year, book_years, config)
         target = years[year]
         fileid = target.fileid
-        moment, score = ranker.score(target.meta, target.emb)
         positives = fileid[target.favorite]
         for mult in (1, 2):
             k = mult * len(positives)
