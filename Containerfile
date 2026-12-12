@@ -1,6 +1,6 @@
-FROM ghcr.io/astral-sh/uv:0.11.32@sha256:df4cae8f3a96d175e2e5f992e597550000edbe78fdc2594d5cd8de1a217f504c AS uv
+FROM ghcr.io/astral-sh/uv:0.11.32 AS uv
 
-FROM docker.io/library/python:3.13-slim-trixie@sha256:168d3a5d10f2152f8e8d77b6843ac82c22a846cfefeef7afdf9aa630404e82a7 AS build
+FROM docker.io/library/python:3.13-slim-trixie AS build
 COPY --from=uv /uv /usr/local/bin/uv
 ENV UV_COMPILE_BYTECODE=1 \
 	UV_LINK_MODE=copy \
@@ -23,7 +23,7 @@ ARG VERSION=0.0.0
 RUN SETUPTOOLS_SCM_PRETEND_VERSION=${VERSION#v} uv build --wheel --out-dir /tmp/dist \
 	&& uv pip install --python /opt/photobook/venv/bin/python --no-deps /tmp/dist/*.whl
 
-FROM docker.io/library/python:3.13-slim-trixie@sha256:168d3a5d10f2152f8e8d77b6843ac82c22a846cfefeef7afdf9aa630404e82a7
+FROM docker.io/library/python:3.13-slim-trixie
 LABEL org.opencontainers.image.source="https://github.com/MArpogaus/nextcloud-photobook" \
 	org.opencontainers.image.description="Photo book suggestions for Nextcloud" \
 	org.opencontainers.image.licenses="MIT"
