@@ -115,4 +115,9 @@ repos:
     id: no-config-comments
     language: pygrep
     name: config files carry no comments
+  - entry: raise \w+\(f?"([A-Z][a-z]* |(?![^"]*\. )[^"]*\."\))
+    files: ^(src|scripts|tools)/.*\.py$
+    id: error-message-style
+    language: pygrep
+    name: error messages start lowercase, no trailing period
   repo: local
