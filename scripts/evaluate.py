@@ -29,7 +29,8 @@ def main() -> None:
     years = {y: load_year(args.state, y) for y in sorted(set(args.book_years))}
     result = backtest(years, args.book_years, args.assisted_years, config)
     args.out.parent.mkdir(parents=True, exist_ok=True)
-    args.out.write_text(json.dumps({"variant": args.variant, **result}, indent=1))
+    summary = {"variant": args.variant, "trips": config.get("trips"), **result}
+    args.out.write_text(json.dumps(summary, indent=1))
     text = report(args.variant, result)
     args.report.write_text(text + "\n")
     print(text)

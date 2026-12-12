@@ -7,6 +7,7 @@ earlier book years. Selection never reads the labels of the year it ranks.
 """
 
 # %% Imports
+import dataclasses
 import itertools
 from dataclasses import dataclass
 
@@ -308,6 +309,32 @@ class Ranker:
         return float(self.pipeline[-1].alpha_)
 
 
+def event_exponent(train: list[YearData], config: dict) -> float:
+    """Fit the exponent of the event limits on the training years.
+
+    Parameters
+    ----------
+    train : list[YearData]
+        Training years with labels.
+    config : dict
+        Variant config with an optional ``trips`` block.
+
+    Returns
+    -------
+    float
+        ``b`` of :func:`photobook.trips.fit_exponent` over the photos and
+        favorites per event of each year.
+    """
+    rule = TripRule.from_config(config)
+    sizes, favorites = [], []
+    for y in train:
+        event = events(y.meta, detect(y.meta, rule))
+        n_events = int(event.max()) + 1 if len(event) else 0
+        sizes.append(np.bincount(event, minlength=n_events))
+        favorites.append(np.bincount(event[y.favorite], minlength=n_events))
+    return fit_exponent(sizes, favorites)
+
+
 def fit(train: list[YearData], config: dict) -> Ranker:
     """Fit the moment rule and the taste model.
 
@@ -356,16 +383,7 @@ def fit(train: list[YearData], config: dict) -> Ranker:
         random_state=seed,
     )
     pipeline = make_pipeline(StandardScaler(), clf).fit(x, target)
-    exponent = None
-    if config["select"].get("events"):
-        trip_rule = TripRule.from_config(config)
-        sizes, favorites = [], []
-        for y in train:
-            event = events(y.meta, detect(y.meta, trip_rule))
-            n_events = int(event.max()) + 1 if len(event) else 0
-            sizes.append(np.bincount(event, minlength=n_events))
-            favorites.append(np.bincount(event[y.favorite], minlength=n_events))
-        exponent = fit_exponent(sizes, favorites)
+    exponent = event_exponent(train, config) if config["select"].get("events") else None
     return Ranker(
         rule=rule, pipeline=pipeline, years=[y.year for y in train], exponent=exponent
     )
@@ -461,9 +479,10 @@ def select_events(
     taken = np.bincount(event[keep_mask], minlength=n_events)
     order = np.lexsort((fileid, -score))
     picked = np.zeros(len(fileid), dtype=bool)
+    count = len(chosen)
     for strict in (True, False):
         for i in order:
-            if len(chosen) + int(picked.sum()) >= k:
+            if count >= k:
                 break
             if keep_mask[i] or picked[i] or moment[i] in used:
                 continue
@@ -472,6 +491,7 @@ def select_events(
             picked[i] = True
             used.add(moment[i])
             taken[event[i]] += 1
+            count += 1
     return np.asarray(chosen + list(fileid[order][picked[order]]), dtype=np.int64)
 
 
@@ -531,10 +551,12 @@ def trip_summary(meta: pd.DataFrame, ids: np.ndarray, config: dict) -> dict:
     Returns
     -------
     dict
-        ``trips`` (rows of :func:`photobook.trips.detect` plus
-        ``suggested``) and ``outside_trips`` (``photos``, ``suggested``).
+        ``trip_rule`` (the thresholds used), ``trips`` (rows of
+        :func:`photobook.trips.detect` plus ``suggested``) and
+        ``outside_trips`` (``photos``, ``suggested``).
     """
-    found = detect(meta, TripRule.from_config(config))
+    rule = TripRule.from_config(config)
+    found = detect(meta, rule)
     trip = trip_of(meta, found)
     picked = np.isin(meta["fileid"].to_numpy(), ids)
     rows = []
@@ -553,6 +575,7 @@ def trip_summary(meta: pd.DataFrame, ids: np.ndarray, config: dict) -> dict:
         )
     outside = trip < 0
     return {
+        "trip_rule": dataclasses.asdict(rule),
         "trips": rows,
         "outside_trips": {
             "photos": int(outside.sum()),

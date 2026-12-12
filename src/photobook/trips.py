@@ -122,7 +122,7 @@ def distance_km(lat1, lon1, lat2, lon2) -> np.ndarray:
 
 
 def home(meta: pd.DataFrame, cell_deg: float) -> tuple[float, float] | None:
-    """Estimate home: the cell with GPS photos on the most distinct days.
+    """Estimate home: the cell with GPS photos in the most distinct months.
 
     Parameters
     ----------
@@ -135,7 +135,9 @@ def home(meta: pd.DataFrame, cell_deg: float) -> tuple[float, float] | None:
     -------
     tuple[float, float] | None
         Median position of the photos of that cell; ``None`` without GPS.
-        Ties go to the cell with more photos, then to the smaller cell key.
+        Ties go to the cell with more distinct days, then more photos, then
+        the smaller cell key. Months come first, so a holiday of a few weeks
+        does not beat a home with sparse GPS photos over the year.
     """
     gps = meta[meta["lat"].notna() & meta["lon"].notna()]
     if gps.empty:
@@ -147,11 +149,13 @@ def home(meta: pd.DataFrame, cell_deg: float) -> tuple[float, float] | None:
             "date": _dates(gps).to_numpy(),
         }
     )
+    cells["month"] = cells["date"].dt.to_period("M")
     stats = cells.groupby(["row", "col"]).agg(
-        days=("date", "nunique"), photos=("date", "size")
+        months=("month", "nunique"), days=("date", "nunique"), photos=("date", "size")
     )
     stats = stats.reset_index().sort_values(
-        ["days", "photos", "row", "col"], ascending=[False, False, True, True]
+        ["months", "days", "photos", "row", "col"],
+        ascending=[False, False, False, True, True],
     )
     best = stats.iloc[0]
     inside = (cells["row"] == best["row"]).to_numpy() & (
@@ -178,7 +182,7 @@ def detect(meta: pd.DataFrame, rule: TripRule) -> pd.DataFrame:
     pd.DataFrame
         One row per trip in time order with ``TRIP_COLUMNS``: first and
         last local date, calendar days, photos (GPS or not), the most
-        frequent place and the km of its median away position from home.
+        frequent place and the median distance of its away photos in km.
     """
     empty = pd.DataFrame({c: [] for c in TRIP_COLUMNS})
     base = rule.home if rule.home is not None else home(meta, rule.cell_deg)
@@ -209,7 +213,6 @@ def detect(meta: pd.DataFrame, rule: TripRule) -> pd.DataFrame:
             continue
         inside = ((date >= start) & (date <= end)).to_numpy()
         away = inside & (dist > rule.away_km)
-        centre = (np.median(lat[away]), np.median(lon[away]))
         rows.append(
             {
                 "start": start.date().isoformat(),
@@ -217,7 +220,7 @@ def detect(meta: pd.DataFrame, rule: TripRule) -> pd.DataFrame:
                 "days": days,
                 "photos": int(inside.sum()),
                 "place": _mode(meta["place"][inside]),
-                "km": int(round(float(distance_km(*base, *centre)))),
+                "km": int(round(float(np.median(dist[away])))),
             }
         )
     return pd.DataFrame(rows, columns=list(TRIP_COLUMNS)) if rows else empty
