@@ -1,0 +1,87 @@
+[build-system]
+build-backend = "setuptools.build_meta"
+requires = ["setuptools >= 61", "setuptools_scm>=7"]
+
+[project]
+classifiers = [
+  "Programming Language :: Python :: 3.12",
+  "Programming Language :: Python :: 3.13"
+]
+dependencies = [
+  "dvc>=3.50",
+  "numpy>=2.0",
+  "pandas>=2.2",
+  "pillow>=10.0",
+  "pyarrow>=15.0",
+  "pyyaml>=6.0",
+  "safetensors>=0.4",
+  "scikit-learn>=1.10",
+  "timm>=1.0.15",
+  "torch>=2.4",
+  "torchvision>=0.19"
+]
+description = "Photo book suggestions for a Nextcloud photo library, learned from earlier favorites"
+dynamic = ["version"]
+license = {text = "MIT"}
+name = "nextcloud-photobook"
+readme = "README.md"
+requires-python = ">=3.12"
+
+[project.optional-dependencies]
+develop = [
+  "nextcloud-photobook[test]",
+  "commitizen",
+  "pre-commit",
+  "ruff"
+]
+test = [
+  "pytest",
+  "pytest-env",
+  "pytest-xdist"
+]
+
+[project.urls]
+Changelog = "https://github.com/MArpogaus/nextcloud-photobook/blob/dev/CHANGELOG.md"
+Issues = "https://github.com/MArpogaus/nextcloud-photobook/issues"
+Repository = "https://github.com/MArpogaus/nextcloud-photobook"
+
+[tool.commitizen]
+annotated_tag = true
+major_version_zero = true
+name = "cz_conventional_commits"
+tag_format = "v$version"
+update_changelog_on_bump = true
+version_provider = "scm"
+version_scheme = "pep440"
+
+[tool.pytest.ini_options]
+addopts = ["-v", "--tb=short", "-n", "auto", "--dist=loadfile"]
+env = ["OMP_NUM_THREADS=1", "DVC_NO_ANALYTICS=1"]
+markers = ["slow: trains or fits; CI runs it nightly only"]
+testpaths = ["test"]
+
+[tool.ruff]
+indent-width = 4
+line-length = 88
+target-version = "py312"
+
+[tool.ruff.lint]
+select = ["I", "E", "F", "D", "UP"]
+
+[tool.ruff.lint.pydocstyle]
+convention = "numpy"
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.setuptools_scm]
+local_scheme = "no-local-version"
+
+[[tool.uv.index]]
+explicit = true
+name = "pytorch-cpu"
+url = "https://download.pytorch.org/whl/cpu"
+
+[tool.uv.sources]
+torch = [{index = "pytorch-cpu"}]
+torchvision = [{index = "pytorch-cpu"}]
