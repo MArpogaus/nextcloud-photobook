@@ -52,7 +52,7 @@ jobs:
 
   sign:
     needs: build
-    if: github.ref_type == 'tag' || github.ref_name == 'main' || github.ref_name == 'dev'
+    environment: release
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:
