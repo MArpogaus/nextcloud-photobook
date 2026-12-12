@@ -91,6 +91,12 @@ run0 systemd-run --unit=photobook-backtest --collect \
 | Stop | `run0 systemctl --machine=nextcloud@ --user stop photobook-run` |
 | Read the result | `ncu sh -c 'cat ~/data/photobook/evaluate/*.txt'` |
 
+Once the units of step 2 are installed, start the backtest with "Run
+the backtest" in the app or with
+`run0 systemctl start --no-block nextcloud-photobook@evaluate.service`
+instead. The command above reports to the app as well, if the bridge
+script is in `~/bin`.
+
 The last log line starts with `photobook: done evaluate`. Each variant has a
 table with the preview coverage per test year, the recall of the model
 and of 3 baselines, and the verdict. Only variant `moment` can pass. A
@@ -141,27 +147,36 @@ for f in nextcloud-photobook@.service nextcloud-photobook-request.service nextcl
     podman run --rm --network=none --cap-drop=all --read-only --entrypoint cat "$1" "/opt/photobook/host/$2" |
     sed "s/INSTANCEID/$3/" > "/etc/systemd/system/$2"' sh "$IMAGE" "$f" "$ID"
 done
+run0 sh -c 'test -e /etc/nextcloud-photobook.env || systemd-run --machine=nextcloud@ --user --wait --pipe --collect --quiet \
+  podman run --rm --network=none --cap-drop=all --read-only --entrypoint cat "$1" /opt/photobook/host/nextcloud-photobook.env.example \
+  > /etc/nextcloud-photobook.env' sh "$IMAGE"
+run0 vi /etc/nextcloud-photobook.env
 run0 systemctl daemon-reload
 run0 systemctl cat nextcloud-photobook@.service nextcloud-photobook-request.service nextcloud-photobook-request.path
-run0 vi /etc/nextcloud-photobook.env
 run0 systemctl enable --now nextcloud-photobook-request.path
 ```
 
-Read the units before you enable them. Fill
-`/etc/nextcloud-photobook.env` as in `host/nextcloud-photobook.env.example`.
+Fill the environment file with the image digest and your user id. Read
+the units before you enable them.
 
-After a new image, copy the app again and run
+After a new image: set `IMAGE` and `PHOTOBOOK_IMAGE` in the environment
+file to the new digest, and repeat the copies of the one-time setup and
+of this section (host scripts, app, units). Then run
+`run0 systemctl daemon-reload` and
 `ncu podman exec -u www-data nextcloud-app php occ upgrade`.
 
 The page shows one of 4 states. `running`: the engine works. `ranked`:
 the run picked the suggestions, and the apply script sets the tag.
 `done`: the tag holds the suggestions, or the backtest finished. `failed`:
 the journal of `nextcloud-photobook@<target>` holds the error. While a
-request waits or a run is running, the page offers no new run. A request
-that stays on the page means the path unit does not watch:
-`run0 systemctl status nextcloud-photobook-request.path`. A request
-during an active run is dropped; its journal line is in
-`run0 journalctl -u nextcloud-photobook-request`.
+request waits or a run is `running` or `ranked`, the page offers no new
+run. A state that is older than 37 hours counts as stale, and the page
+offers runs again. A request that stays on the page means the path unit
+does not watch: `run0 systemctl status nextcloud-photobook-request.path`.
+A request during an active run is dropped; its journal line is in
+`run0 journalctl -u nextcloud-photobook-request`. The run unit skips
+while `photobook-run` or `photobook-apply` of the service user runs,
+for example a backtest started by hand.
 
 ## Host scripts
 
