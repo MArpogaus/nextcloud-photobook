@@ -14,7 +14,7 @@ on:
       context:
         type: string
         required: false
-        default: .   # as in the composite action, so a caller may omit it
+        default: .
       platform:
         type: string
         required: true
@@ -64,8 +64,6 @@ jobs:
     permissions:
       contents: read
       packages: write
-      # No id-token here: this job signs with --key env://, and only the
-      # provenance job below needs an OIDC token.
     steps:
     - name: Checkout repository
       uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1   # v7.0.1
@@ -95,22 +93,15 @@ jobs:
       actions: read
       contents: read
       id-token: write
-    # The one exception to SHA pinning: the certificate identity of the
-    # attester carries this ref, and verifiers match it as a tag.
     uses: slsa-framework/actions/.github/workflows/attest_actions.yml@v0.2.3
     with:
       build-from-source: false
       version: v0.1.2
-      # needs: already guarantees the build job is done. This name matches
-      # no job, so the attester does not wait for the other jobs of the run
-      # (the other matrix legs, and push_provenance, which needs this job).
       watch-jobs: build_and_push_image
       collect-artifacts: false
       subjects: ${{ needs.build_and_push_image.outputs.IMAGE_DIGEST }}
       artifact-name: slsa-provenance-${{ inputs.image-name }}${{ inputs.overwrite-ref-tag && format('-{0}', inputs.overwrite-ref-tag) || '' }}
 
-  # Attach the provenance to the image as an OCI referrer. Consumers find it
-  # with 'oras discover'. The attester does not push to a registry.
   push_provenance:
     needs: [build_and_push_image, provenance]
     runs-on: ubuntu-latest
@@ -141,5 +132,4 @@ jobs:
           --format go-template --template '{{.digest}}' \
           "${REPO}@${IMAGE_DIGEST}" \
           'provenance.intoto.json:application/vnd.dsse.envelope.v1+json')
-        # A tag keeps the registry from removing the otherwise untagged manifest.
         oras tag "${REPO}@${PROVENANCE}" "${IMAGE_DIGEST/:/-}-provenance"

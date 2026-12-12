@@ -480,7 +480,12 @@ slower (estimate):
   image, signs in the environment `release` with `SIGNING_SECRET` (the key of
   `cosign.pub`, shared with other images of the author) and attaches
   SLSA provenance. The environment admits only `main`, `dev` and `v*`
-  tags. The step 1 commands pin the image by digest.
+  tags. The step 1 commands pin the image by digest. Only the provenance
+  job gets an OIDC token, because the build job signs with the key. The
+  SLSA attester keeps its tag, because verifiers match that tag in its
+  certificate identity. Its `watch-jobs` value matches no job of the run,
+  so the attester waits for no other job. A tag on the provenance
+  referrer keeps the registry from removing it.
 - Host data stays in the 0700 subvolume, out of backups.
 
 ## 10. Build order and spikes
