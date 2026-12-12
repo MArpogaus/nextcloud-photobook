@@ -117,7 +117,7 @@ class TestEmbedCache:
     def test_removed_photo_is_dropped(self, stage):
         """A photo that left the list leaves the file; the file is sorted by fileid."""
         state, year, _ = stage
-        _embed(stage, Counting())
+        first = _embed(stage, Counting())
         files = _list(state, year)
         gone = files[files["preview"] != ""].iloc[0]
         _rewrite(state, year, files.drop(index=gone.name).iloc[::-1])
@@ -126,18 +126,27 @@ class TestEmbedCache:
         assert again.seen == 0
         assert gone["fileid"] not in out["fileid"]
         assert list(out["fileid"]) == sorted(out["fileid"])
+        before = dict(zip(first["fileid"], first["emb"], strict=True))
+        for fileid, vector in zip(out["fileid"], out["emb"], strict=True):
+            np.testing.assert_array_equal(vector, before[fileid])
 
-    @pytest.mark.parametrize("change", ["version", "model"])
-    def test_other_version_is_recomputed_in_full(self, stage, change):
-        """Another features version or model hash discards the whole file."""
+    @pytest.mark.parametrize(
+        ("key", "old", "new"),
+        [
+            ("features_version", 1, 2),
+            ("features_version", 2, 1),
+            ("model_sha256", "", "x"),
+            ("model_sha256", "x", ""),
+        ],
+    )
+    def test_other_version_is_recomputed_in_full(self, stage, key, old, new):
+        """An older or newer version or another model hash discards the file."""
         state, year, feats = stage
-        _embed(stage, Counting())
-        feats = {**feats, "features_version": 2} if change == "version" else {
-            **feats, "model_sha256": "x"
-        }  # fmt: skip
+        _embed((state, year, {**feats, key: old}), Counting())
         again = Counting()
-        _embed((state, year, feats), again)
+        out = _embed((state, year, {**feats, key: new}), again)
         assert again.seen == _n_previews(_list(state, year))
+        assert out[key] == new
 
     def test_file_without_keys_is_recomputed(self, stage):
         """A file without the cache keys is recomputed in full."""
@@ -253,6 +262,18 @@ class TestEmbedCache:
         out = _embed(stage, Counting())
         assert out["emb"].shape == (0, features.ThumbEmbedder.dim)
 
+    def test_windowed_photos_alone_decide_the_preview_check(self, stage):
+        """Cached rows outside the window do not hide a wrong preview root."""
+        state, year, feats = stage
+        full = _list(state, year)
+        _rewrite(state, year, full.iloc[6:])
+        _embed(stage, Counting(), keep=full)
+        _rewrite(state, year, full.iloc[:6])
+        assert 0 < _n_previews(full.iloc[:6]) < _n_previews(full.iloc[6:])
+        feats = {**feats, "previews": state / "nowhere"}
+        with pytest.raises(RuntimeError, match="mounted"):
+            _embed((state, year, feats), Counting(), keep=full)
+
     def test_wrong_preview_root_fails(self, stage):
         """No readable preview of a year fails the run."""
         state, year, feats = stage
@@ -358,6 +379,48 @@ class TestChecks:
             run._check_year(manifest, params, year, config)
 
 
+class TestPreflight:
+    """The check before the evaluate run covers every variant and test year."""
+
+    @pytest.fixture
+    def evaluate(self, library):
+        """Return a function that checks an evaluate run of the library."""
+        lib, truth = library
+        manifest = data.read_manifest(lib / "manifest.tsv")
+        years = truth["years"]
+        params = {
+            "years": years,
+            "books": {"book_years": years[:-1]},
+            "assisted": {"assisted_years": []},
+            "window": {},
+        }
+        config = variant("moment")
+
+        def check(configs, window=None):
+            params["window"] = window or {}
+            run._check_evaluate(manifest, params, configs)
+
+        check.config, check.years = config, years
+        return check
+
+    def test_second_variant_is_checked(self, evaluate):
+        """A variant after the first that cannot train exits 2."""
+        config = evaluate.config
+        short = {**config, "train": {**config["train"], "n_years": 1}}
+        evaluate({"a": config})
+        with pytest.raises(ValueError, match="need 2 book years"):
+            evaluate({"a": config, "b": short})
+
+    def test_second_test_year_is_checked(self, evaluate):
+        """A test year after the first with too few favorites exits 2."""
+        config = evaluate.config
+        two = {**config, "train": {**config["train"], "n_years": 2}}
+        evaluate({"a": two})
+        blank = {evaluate.years[2]: ["2000-01-01", "2000-01-01"]}
+        with pytest.raises(ValueError, match="need 2 years with favorites"):
+            evaluate({"a": two}, blank)
+
+
 class TestQualityCache:
     """The quality features are reused for each photo."""
 
@@ -419,6 +482,16 @@ class TestQualityCache:
         with pytest.raises(RuntimeError, match="mounted"):
             _quality(stage, previews=state / "nowhere")
 
+    def test_windowed_photos_alone_decide_the_preview_check(self, stage):
+        """Cached rows outside the window do not hide a wrong preview root."""
+        state, year, _ = stage
+        full = _list(state, year)
+        _rewrite(state, year, full.iloc[6:])
+        _quality(stage, full)
+        _rewrite(state, year, full.iloc[:6])
+        with pytest.raises(RuntimeError, match="mounted"):
+            _quality(stage, full, previews=state / "nowhere")
+
     def test_window_does_not_drop_the_cache(self, stage, monkeypatch):
         """Rows outside a window stay in the file and are reused by the next run."""
         state, year, _ = stage
@@ -444,13 +517,14 @@ class TestQualityCache:
         assert f"0 reused, {_n_previews(_list(state, year))} to compute" in captured.out
         assert "cannot read" in captured.err
 
-    def test_other_version_is_recomputed(self, stage):
-        """A file of another features version is recomputed in full."""
+    @pytest.mark.parametrize(("old", "new"), [(1, 2), (2, 1)])
+    def test_other_version_is_recomputed(self, stage, old, new):
+        """A file of an older or newer features version is recomputed in full."""
         state, year, _ = stage
-        _quality(stage)
-        _quality(stage, features_version=2)
+        _quality(stage, features_version=old)
+        _quality(stage, features_version=new)
         out = pd.read_feather(state / "quality" / f"{year}.feather")
-        assert set(out["features_version"]) == {2}
+        assert set(out["features_version"]) == {new}
 
 
 class TestSplit:

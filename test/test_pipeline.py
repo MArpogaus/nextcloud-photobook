@@ -98,7 +98,9 @@ def test_select_writes_manifest_ids(run):
     """Select writes at most 500 ids, all from the manifest."""
     year = run.truth["years"][-1]
     run(str(year))
-    ids = (run.state / "select" / f"{year}.txt").read_text().split()
+    text = (run.state / "select" / f"{year}.txt").read_text()
+    ids = text.split()
+    assert text == "".join(f"{i}\n" for i in ids)
     manifest = (run.state / "export" / "manifest.tsv").read_text().splitlines()
     known = {line.split("\t")[0] for line in manifest}
     assert ids
@@ -141,6 +143,23 @@ def test_evaluate(run):
     event = json.loads((run.state / "evaluate" / "event.json").read_text())
     assert event["trips"]["away_km"] == 77
     assert "without preview" in (run.state / "evaluate" / "moment.txt").read_text()
+
+
+def test_k_reaches_select(library, tmp_path):
+    """The k of the params file is the number of ids that select writes."""
+    run = _setup(tmp_path, library, k=20)
+    year = run.truth["years"][-1]
+    run(str(year))
+    assert len((run.state / "select" / f"{year}.txt").read_text().split()) == 20
+
+
+def test_assisted_years_reach_the_backtest(library, tmp_path):
+    """An assisted year is not a test year of the evaluate run."""
+    years = library[1]["years"]
+    run = _setup(tmp_path, library, assisted={"assisted_years": [years[3]]})
+    run("evaluate")
+    out = json.loads((run.state / "evaluate" / "moment.json").read_text())
+    assert out["test_years"] == [y for y in years[2:-1] if y != years[3]]
 
 
 @pytest.mark.parametrize(
