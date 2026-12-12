@@ -17,7 +17,6 @@ classifiers = [
   "Programming Language :: Python :: 3.14"
 ]
 dependencies = [
-  "dvc>=3.50",
   "numpy>=2.0",
   "pandas>=2.2",
   "pillow>=10.0",
@@ -66,7 +65,7 @@ version_scheme = "pep440"
 
 [tool.pytest.ini_options]
 addopts = ["-v", "--tb=short", "-n", "auto", "--dist=loadfile"]
-env = ["OMP_NUM_THREADS=1", "DVC_NO_ANALYTICS=1"]
+env = ["OMP_NUM_THREADS=1"]
 markers = ["slow: trains or fits; CI runs it nightly only"]
 testpaths = ["test"]
 
