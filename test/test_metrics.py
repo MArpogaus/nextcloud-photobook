@@ -110,8 +110,53 @@ class TestBacktest:
         assert not result["decision"]["pass"]
         assert "fail" in metrics.report("topk", result)
 
+    def test_k_counts_favorites_without_preview(self, years, library, monkeypatch):
+        """K is the book size, favorites without a preview included.
+
+        Symptom of the fixed regression: K counted only the favorites with a
+        preview, so a year with missing previews got a smaller K than its book.
+        """
+        _, truth = library
+        year = truth["years"][-1]
+        target = dataclasses.replace(
+            years[year], missing_favorites=np.array([10**9, 10**9 + 1])
+        )
+        ks = []
+
+        def spy(fileid, score, moment, k, per_moment, *rest):
+            if np.array_equal(fileid, target.fileid):
+                ks.append(k)
+            return select(fileid, score, moment, k, per_moment, *rest)
+
+        select = metrics.select
+        monkeypatch.setattr(metrics, "select", spy)
+        metrics.backtest({**years, year: target}, truth["years"], [], variant("moment"))
+        book = int(target.favorite.sum()) + 2
+        assert sorted(set(ks)) == [book, 2 * book]
+
     def test_needs_two_test_years(self, years, library):
         """Fewer than 2 test years fail."""
         _, truth = library
         with pytest.raises(ValueError, match="2 test years"):
             metrics.backtest(years, truth["years"][:3], [], variant("moment"))
+
+
+class TestReport:
+    """The printed backtest table."""
+
+    def test_decision_metric_first(self):
+        """Columns: recall before moment recall, 2 x favorites before favorites."""
+        result = {
+            "test_years": [2023, 2024],
+            "coverage": {},
+            "summary": {
+                "model": {"mrecall@fav": 0.1, "recall@fav": 0.2,
+                          "mrecall@2fav": 0.3, "recall@2fav": 0.4},
+            },
+            "decision": {"metric": "recall@2fav", "per_moment": True,
+                         "margin": 0.2, "required": 0.1, "pass": True},
+        }  # fmt: skip
+        lines = metrics.report("moment", result).splitlines()
+        header = next(line for line in lines if line.lstrip().startswith("recall@"))
+        assert header.split() == ["recall@2fav", "recall@fav", "mrecall@2fav",
+                                  "mrecall@fav"]  # fmt: skip
