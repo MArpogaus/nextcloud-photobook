@@ -9,12 +9,14 @@ import subprocess
 import sys
 from pathlib import Path
 
+import numpy as np
 import pandas as pd
 import pytest
 import yaml
 from conftest import REPO
 
-from photobook import data
+from photobook import data, features
+from photobook import run as driver
 
 pytestmark = pytest.mark.slow
 
@@ -51,6 +53,7 @@ def _setup(root, library, **changes):
             env=env, capture_output=True, text=True, check=check,
         )  # fmt: skip
 
+    _run.src = src
     _run.state = state
     _run.truth = truth
     return _run
@@ -76,6 +79,12 @@ def _edit_manifest(state, edit):
 def _to_do(stdout):
     """Return the counts of photos that a run embedded or computed."""
     return [int(n) for n in re.findall(r"(\d+) to (?:embed|compute)", stdout)]
+
+
+def _counts(stdout, step, year):
+    """Return the reused and the to-do count that a run printed for one step."""
+    found = re.search(rf"{step} {year}: (\d+) reused, (\d+) to ", stdout)
+    return int(found[1]), int(found[2])
 
 
 def _select(state, year):
@@ -229,7 +238,8 @@ def test_planted_modules_in_the_state_do_not_run(library, tmp_path):
     (run.state / "yaml.py").write_text(code)
     (run.state / "photobook").mkdir()
     (run.state / "photobook" / "__init__.py").write_text(code)
-    run(str(run.truth["years"][-1]), check=False)
+    proc = run(str(run.truth["years"][-1]), check=False)
+    assert proc.returncode == 0
     assert not marker.exists()
 
 
@@ -239,3 +249,73 @@ def test_missing_target_is_a_usage_error(library, tmp_path):
     proc = run(check=False)
     assert proc.returncode == 2
     assert "usage: photobook.run" in proc.stderr
+
+
+def _with_window(state, year, window):
+    path = state / "params.yaml"
+    params = yaml.safe_load(path.read_text())
+    params["window"] = {year: window} if window else {}
+    path.write_text(yaml.safe_dump(params))
+
+
+def test_window_run_then_full_run(library, tmp_path):
+    """A window cuts select and the to-do; the cache keeps the whole year."""
+    lib, truth = library
+    year = truth["years"][-1]
+    manifest = data.read_manifest(lib / "manifest.tsv")
+    rows = data.year_rows(manifest, year)
+    days = sorted(rows["datetaken"].dt.strftime("%Y-%m-%d").unique())
+    window = [days[20], days[30]]
+    inside = data.year_rows(manifest, year, tuple(window))
+    run = _setup(tmp_path, library, window={year: window})
+    n_all, n_in = len(rows), len(inside)
+    cut = (rows["preview"] != "").sum(), (inside["preview"] != "").sum()
+    previews = rows.loc[rows["preview"] != "", "fileid"].tolist()
+    assert 0 < n_in < n_all
+    assert 0 < cut[1] < cut[0]
+
+    def cached():
+        with np.load(run.state / "embed" / f"{year}.npz") as npz:
+            embedded = npz["fileid"].tolist()
+        saved = pd.read_feather(run.state / "quality" / f"{year}.feather")
+        return embedded, saved["fileid"].tolist()
+
+    out = run(str(year)).stdout
+    assert f"split {year}: {n_in} photos from {window[0]} to {window[1]}\n" in out
+    assert _counts(out, "embed", year) == (0, cut[1])
+    assert _counts(out, "quality", year) == (0, cut[1])
+    ids = (run.state / "select" / f"{year}.txt").read_text().split()
+    assert ids
+    assert {int(i) for i in ids} <= set(inside["fileid"])
+    windowed = _select(run.state, year)
+
+    _with_window(run.state, year, None)
+    out = run(str(year)).stdout
+    assert f"split {year}: {n_all} photos\n" in out
+    assert _counts(out, "embed", year) == (cut[1], cut[0] - cut[1])
+    assert _counts(out, "quality", year) == (cut[1], cut[0] - cut[1])
+    assert sum(_to_do(out)) == 2 * (cut[0] - cut[1])
+    assert cached() == (previews, sorted(previews))
+
+    _with_window(run.state, year, window)
+    out = run(str(year)).stdout
+    assert _counts(out, "embed", year) == (cut[0], 0)
+    assert _counts(out, "quality", year) == (cut[0], 0)
+    assert cached() == (previews, sorted(previews))
+    assert _select(run.state, year) == windowed
+
+
+def test_two_used_years_build_the_embedder_once(library, tmp_path, monkeypatch):
+    """The embedder is built once for all years of a run, as the factory caches."""
+    run = _setup(tmp_path, library)
+    built = []
+
+    def make(*args):
+        built.append(args)
+        return features.ThumbEmbedder()
+
+    monkeypatch.setattr(driver, "make_embedder", make)
+    year = run.truth["years"][-1]
+    driver.run(str(year), run.src, run.state)
+    assert len(list((run.state / "embed").glob("*.npz"))) > 1
+    assert len(built) == 1
