@@ -1,0 +1,288 @@
+# %% Description
+"""Recall metrics, baselines and the forward-chaining backtest."""
+
+# %% Imports
+import numpy as np
+import pandas as pd
+
+from photobook.data import YearData
+from photobook.models import fit, select, training_years
+
+# %% Globals
+RANDOM_REPEATS = 20
+PASS_MARGIN = 0.10
+DECISION = "recall@2fav"
+BASELINES = ("random", "time", "quality")
+
+
+# %% Private helpers
+def _zscore(x: np.ndarray) -> np.ndarray:
+    sd = x.std()
+    return (x - x.mean()) / sd if sd > 0 else np.zeros_like(x)
+
+
+# %% Public functions
+def recall(selected: np.ndarray, positives: np.ndarray) -> float:
+    """Share of positives that were selected.
+
+    Parameters
+    ----------
+    selected : np.ndarray
+        Selected fileids.
+    positives : np.ndarray
+        Favorite fileids.
+
+    Returns
+    -------
+    float
+        Recall; NaN without positives.
+    """
+    if len(positives) == 0:
+        return float("nan")
+    return float(np.isin(positives, selected).mean())
+
+
+def moment_recall(
+    selected: np.ndarray, positives: np.ndarray, fileid: np.ndarray, moment: np.ndarray
+) -> float:
+    """Share of moments with a favorite in which something was selected.
+
+    Parameters
+    ----------
+    selected : np.ndarray
+        Selected fileids.
+    positives : np.ndarray
+        Favorite fileids.
+    fileid : np.ndarray
+        All fileids of the year.
+    moment : np.ndarray
+        Moment label per fileid.
+
+    Returns
+    -------
+    float
+        Moment recall; NaN without positives.
+    """
+    fav_moments = np.unique(moment[np.isin(fileid, positives)])
+    if len(fav_moments) == 0:
+        return float("nan")
+    hit = np.unique(moment[np.isin(fileid, selected)])
+    return float(np.isin(fav_moments, hit).mean())
+
+
+def baseline_random(fileid: np.ndarray, k: int, seed: int) -> np.ndarray:
+    """Pick ``k`` photos uniformly at random.
+
+    Parameters
+    ----------
+    fileid : np.ndarray
+        Fileids.
+    k : int
+        Number of photos.
+    seed : int
+        Random seed.
+
+    Returns
+    -------
+    np.ndarray
+        Selected fileids.
+    """
+    rng = np.random.default_rng(seed)
+    return rng.choice(fileid, size=min(k, len(fileid)), replace=False)
+
+
+def baseline_time(fileid: np.ndarray, moment: np.ndarray, k: int) -> np.ndarray:
+    """Pick moments evenly spread in time, the middle photo of each.
+
+    Parameters
+    ----------
+    fileid : np.ndarray
+        Fileids sorted by time.
+    moment : np.ndarray
+        Moment labels, increasing in time.
+    k : int
+        Number of photos; at most one per moment.
+
+    Returns
+    -------
+    np.ndarray
+        Selected fileids.
+    """
+    if len(fileid) == 0:
+        return fileid[:0]
+    n_moments = int(moment.max()) + 1
+    picked = np.unique(np.linspace(0, n_moments - 1, min(k, n_moments)).round())
+    starts = np.searchsorted(moment, picked, side="left")
+    ends = np.searchsorted(moment, picked, side="right")
+    return fileid[(starts + ends - 1) // 2]
+
+
+def baseline_quality(meta: pd.DataFrame, moment: np.ndarray, k: int) -> np.ndarray:
+    """Pick the best-exposed sharp photos, at most one per moment.
+
+    Parameters
+    ----------
+    meta : pd.DataFrame
+        Quality columns, rows in moment order.
+    moment : np.ndarray
+        Moment labels.
+    k : int
+        Number of photos.
+
+    Returns
+    -------
+    np.ndarray
+        Selected fileids.
+    """
+    score = (
+        _zscore(meta["sharpness"].to_numpy(float))
+        + _zscore(meta["contrast"].to_numpy(float))
+        - _zscore((meta["dark"] + meta["bright"]).to_numpy(float))
+    )
+    return select(meta["fileid"].to_numpy(), score, moment, k, per_moment=True)
+
+
+def backtest_years(book_years: list[int], assisted_years: list[int]) -> list[int]:
+    """Book years to test: not assisted, with at least 2 earlier book years.
+
+    Parameters
+    ----------
+    book_years : list[int]
+        Years with a finished book.
+    assisted_years : list[int]
+        Years whose favorites were picked from this tool's suggestions.
+
+    Returns
+    -------
+    list[int]
+        Sorted test years.
+    """
+    books = sorted(set(book_years))
+    return [
+        y
+        for y in books
+        if y not in set(assisted_years) and sum(b < y for b in books) >= 2
+    ]
+
+
+def backtest(
+    years: dict[int, YearData],
+    book_years: list[int],
+    assisted_years: list[int],
+    config: dict,
+) -> dict:
+    """Run the forward-chaining backtest of one variant.
+
+    For each test year Y, fit on the book years before Y, rank Y without its
+    labels, and compare the picks with the favorites of Y at K = |fav| and
+    K = 2 |fav|.
+
+    Parameters
+    ----------
+    years : dict[int, YearData]
+        All book years.
+    book_years : list[int]
+        Years with a finished book.
+    assisted_years : list[int]
+        Years that train but are never tested.
+    config : dict
+        Variant config (see :func:`photobook.models.suggest`).
+
+    Returns
+    -------
+    dict
+        ``rows`` (one per test year, method and metric), ``summary`` (means
+        per method and metric) and ``decision`` (margin and pass).
+
+    Raises
+    ------
+    ValueError
+        With fewer than 2 test years.
+    """
+    tests = backtest_years(book_years, assisted_years)
+    if len(tests) < 2:
+        raise ValueError(f"need at least 2 test years, have {tests}")
+    per_moment = bool(config["select"]["per_moment"])
+    n_years = int(config["train"]["n_years"])
+    rows = []
+    for year in tests:
+        train = [years[t] for t in training_years(year, book_years, n_years)]
+        ranker = fit(train, config)
+        target = years[year]
+        fileid = target.fileid
+        moment, score = ranker.score(target.meta, target.emb)
+        positives = fileid[target.favorite]
+        for mult in (1, 2):
+            k = mult * len(positives)
+            picks = {
+                "model": select(fileid, score, moment, k, per_moment),
+                "time": baseline_time(fileid, moment, k),
+                "quality": baseline_quality(target.meta, moment, k),
+            }
+            for method, chosen in picks.items():
+                rows.append(
+                    (
+                        year,
+                        method,
+                        mult,
+                        recall(chosen, positives),
+                        moment_recall(chosen, positives, fileid, moment),
+                    )
+                )
+            randoms = [
+                baseline_random(fileid, k, seed) for seed in range(RANDOM_REPEATS)
+            ]
+            rows.append((
+                year, "random", mult,
+                float(np.mean([recall(c, positives) for c in randoms])),
+                float(np.mean(
+                    [moment_recall(c, positives, fileid, moment) for c in randoms]
+                )),
+            ))  # fmt: skip
+    df = pd.DataFrame(rows, columns=["year", "method", "mult", "recall", "mrecall"])
+    long = df.melt(id_vars=["year", "method", "mult"], var_name="metric")
+    long["metric"] = long["metric"] + "@" + long["mult"].map({1: "fav", 2: "2fav"})
+    table = long.pivot_table(index="method", columns="metric", values="value")
+    decision_scores = table[DECISION]
+    best_baseline = float(decision_scores.loc[list(BASELINES)].max())
+    margin = float(decision_scores.loc["model"]) - best_baseline
+    return {
+        "test_years": tests,
+        "rows": long.drop(columns="mult").to_dict(orient="records"),
+        "summary": table.round(4).to_dict(orient="index"),
+        "decision": {
+            "metric": DECISION,
+            "per_moment": per_moment,
+            "margin": round(margin, 4),
+            "required": PASS_MARGIN,
+            "pass": bool(per_moment and margin >= PASS_MARGIN),
+        },
+    }
+
+
+def report(name: str, result: dict) -> str:
+    """Format a backtest result as a plain-text table.
+
+    Parameters
+    ----------
+    name : str
+        Variant name.
+    result : dict
+        Output of :func:`backtest`.
+
+    Returns
+    -------
+    str
+        Table of the mean metrics, then the margin and "pass" or "fail".
+    """
+    table = pd.DataFrame.from_dict(result["summary"], orient="index")
+    d = result["decision"]
+    verdict = "pass" if d["pass"] else "fail"
+    if not d["per_moment"]:
+        verdict += " (only a per-moment variant can pass)"
+    return (
+        f"variant {name}, test years {result['test_years']}\n"
+        f"{table.to_string(float_format=lambda v: f'{v:.3f}')}\n"
+        f"margin {d['metric']}: {d['margin']:+.3f} over the best baseline "
+        f"(required {d['required']:+.2f}): {verdict}"
+    )

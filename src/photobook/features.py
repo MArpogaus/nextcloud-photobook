@@ -1,0 +1,360 @@
+# %% Description
+"""Image features: embeddings, near-duplicate hash, sharpness and exposure."""
+
+# %% Imports
+import hashlib
+import sys
+from collections.abc import Callable, Iterator
+from pathlib import Path
+
+import numpy as np
+import pandas as pd
+from PIL import Image
+
+from photobook.data import load_preview
+
+# %% Globals
+SIGLIP_ARCH = "vit_base_patch16_siglip_224"
+SIGLIP_SIZE = 224
+QUALITY_SIZE = 512
+QUALITY_COLUMNS = (
+    "sharpness",
+    "brightness",
+    "contrast",
+    "dark",
+    "bright",
+    "colorfulness",
+)
+MAX_UNREADABLE = 0.5
+
+Embedder = Callable[[list[Image.Image]], np.ndarray]
+
+
+# %% Private helpers
+def _l2(x: np.ndarray) -> np.ndarray:
+    norm = np.linalg.norm(x, axis=1, keepdims=True)
+    return (x / np.maximum(norm, 1e-12)).astype(np.float32)
+
+
+def _images(
+    files: pd.DataFrame, root: Path, size: int
+) -> Iterator[tuple[int, Image.Image | None]]:
+    """Yield ``(fileid, image)``; image is None when it is missing or broken."""
+    for fileid, rel in zip(files["fileid"], files["preview"], strict=True):
+        if not rel:
+            yield int(fileid), None
+            continue
+        try:
+            yield int(fileid), load_preview(root, rel, size)
+        except OSError as err:
+            print(f"photobook: cannot read {rel}: {err}", file=sys.stderr)
+            yield int(fileid), None
+
+
+def _check_unreadable(files: pd.DataFrame, n_ok: int) -> None:
+    with_preview = int((files["preview"] != "").sum())
+    if with_preview and (with_preview - n_ok) / with_preview > MAX_UNREADABLE:
+        raise RuntimeError(
+            f"only {n_ok} of {with_preview} previews readable; "
+            "is the preview root mounted?"
+        )
+
+
+# %% Public functions
+def file_sha256(path: Path) -> str:
+    """Return the hex SHA-256 of a file.
+
+    Parameters
+    ----------
+    path : Path
+        File to hash.
+
+    Returns
+    -------
+    str
+        Lower-case hex digest.
+    """
+    digest = hashlib.sha256()
+    with open(path, "rb") as fh:
+        for chunk in iter(lambda: fh.read(1 << 20), b""):
+            digest.update(chunk)
+    return digest.hexdigest()
+
+
+def dhash(img: Image.Image) -> int:
+    """Return the 64-bit difference hash of an image as a signed integer.
+
+    Parameters
+    ----------
+    img : Image.Image
+        Any image.
+
+    Returns
+    -------
+    int
+        Bits of ``gray[:, 1:] > gray[:, :-1]`` on a 9x8 grayscale
+        thumbnail, reinterpreted as int64.
+    """
+    gray = img.convert("L").resize((9, 8), Image.Resampling.LANCZOS)
+    a = np.asarray(gray, dtype=np.int16)
+    bits = (a[:, 1:] > a[:, :-1]).ravel()
+    return int.from_bytes(np.packbits(bits).tobytes(), "big", signed=True)
+
+
+def hamming(a: np.ndarray, b: np.ndarray) -> np.ndarray:
+    """Return the bitwise Hamming distance of int64 hashes.
+
+    Parameters
+    ----------
+    a, b : np.ndarray
+        int64 hashes from :func:`dhash`.
+
+    Returns
+    -------
+    np.ndarray
+        Number of differing bits.
+    """
+    x = np.bitwise_xor(a.astype(np.int64), b.astype(np.int64)).view(np.uint64)
+    return np.bitwise_count(x).astype(np.int64)
+
+
+def quality(img: Image.Image) -> dict[str, float]:
+    """Compute the dHash, sharpness and exposure features of one image.
+
+    Parameters
+    ----------
+    img : Image.Image
+        RGB image; shrunk to a long side of ``QUALITY_SIZE`` first.
+
+    Returns
+    -------
+    dict[str, float]
+        ``dhash`` and the ``QUALITY_COLUMNS``. ``sharpness`` is the log
+        variance of the Laplacian; ``dark`` and ``bright`` are the shares of
+        clipped pixels; ``colorfulness`` follows Hasler and Suesstrunk.
+    """
+    img = img.copy()
+    img.thumbnail((QUALITY_SIZE, QUALITY_SIZE), Image.Resampling.BILINEAR)
+    rgb = np.asarray(img, dtype=np.float32) / 255.0
+    lum = rgb @ np.array([0.299, 0.587, 0.114], dtype=np.float32)
+    lap = (
+        4 * lum[1:-1, 1:-1]
+        - lum[:-2, 1:-1]
+        - lum[2:, 1:-1]
+        - lum[1:-1, :-2]
+        - lum[1:-1, 2:]
+    )
+    rg = rgb[..., 0] - rgb[..., 1]
+    yb = 0.5 * (rgb[..., 0] + rgb[..., 1]) - rgb[..., 2]
+    colorfulness = np.hypot(rg.std(), yb.std()) + 0.3 * np.hypot(rg.mean(), yb.mean())
+    return {
+        "dhash": dhash(img),
+        "sharpness": float(np.log(lap.var() + 1e-8)),
+        "brightness": float(lum.mean()),
+        "contrast": float(lum.std()),
+        "dark": float((lum < 0.03).mean()),
+        "bright": float((lum > 0.97).mean()),
+        "colorfulness": float(colorfulness),
+    }
+
+
+def quality_table(files: pd.DataFrame, root: Path) -> pd.DataFrame:
+    """Compute :func:`quality` for every readable preview of a list.
+
+    Parameters
+    ----------
+    files : pd.DataFrame
+        Output of :func:`photobook.data.read_list`.
+    root : Path
+        Preview root.
+
+    Returns
+    -------
+    pd.DataFrame
+        ``fileid``, ``dhash`` and the ``QUALITY_COLUMNS``, sorted by fileid.
+
+    Raises
+    ------
+    RuntimeError
+        If more than half of the previews cannot be read.
+    """
+    rows = [
+        {"fileid": fid, **quality(img)}
+        for fid, img in _images(files, root, QUALITY_SIZE)
+        if img is not None
+    ]
+    _check_unreadable(files, len(rows))
+    columns = ["fileid", "dhash", *QUALITY_COLUMNS]
+    df = pd.DataFrame(rows, columns=columns)
+    df = df.astype({"fileid": "int64", "dhash": "int64"})
+    return df.sort_values("fileid").reset_index(drop=True)
+
+
+class ThumbEmbedder:
+    """Tiny embedder for tests: a flattened 8x8 RGB thumbnail.
+
+    Attributes
+    ----------
+    decode_size : int
+        Long side that :func:`photobook.data.load_preview` decodes to.
+    """
+
+    decode_size = 64
+
+    def __call__(self, images: list[Image.Image]) -> np.ndarray:
+        """Embed images.
+
+        Parameters
+        ----------
+        images : list[Image.Image]
+            RGB images.
+
+        Returns
+        -------
+        np.ndarray
+            L2-normalized float32 rows of length 192.
+        """
+        thumbs = [
+            np.asarray(img.resize((8, 8), Image.Resampling.BOX), np.float32).ravel()
+            for img in images
+        ]
+        return _l2(np.stack(thumbs) / 255.0)
+
+
+class SiglipEmbedder:
+    """SigLIP 2 ViT-B/16 vision tower at 224 px, pooled output.
+
+    Parameters
+    ----------
+    weights : Path
+        timm ``model.safetensors`` of ``vit_base_patch16_siglip_224.v2_webli``.
+    sha256 : str
+        Expected SHA-256 of ``weights``.
+
+    Raises
+    ------
+    ValueError
+        If the weights do not match ``sha256``.
+    """
+
+    decode_size = SIGLIP_SIZE
+
+    def __init__(self, weights: Path, sha256: str) -> None:
+        import timm
+        import torch
+        from safetensors.torch import load_file
+
+        actual = file_sha256(weights)
+        if actual != sha256:
+            raise ValueError(f"{weights}: sha256 {actual}, expected {sha256}")
+        self._torch = torch
+        self.model = timm.create_model(SIGLIP_ARCH, pretrained=False, num_classes=0)
+        self.model.load_state_dict(load_file(weights), strict=True)
+        self.model.eval()
+
+    def __call__(self, images: list[Image.Image]) -> np.ndarray:
+        """Embed images.
+
+        The images are squashed to 224x224 and scaled to [-1, 1], as in
+        SigLIP training.
+
+        Parameters
+        ----------
+        images : list[Image.Image]
+            RGB images.
+
+        Returns
+        -------
+        np.ndarray
+            L2-normalized float32 rows of length 768.
+        """
+        size = (SIGLIP_SIZE, SIGLIP_SIZE)
+        batch = np.stack(
+            [
+                np.asarray(img.resize(size, Image.Resampling.BICUBIC), np.float32)
+                for img in images
+            ]
+        )
+        x = self._torch.from_numpy((batch / 127.5 - 1.0).transpose(0, 3, 1, 2))
+        with self._torch.inference_mode():
+            out = self.model(x.contiguous()).numpy()
+        return _l2(out)
+
+
+def make_embedder(name: str, weights: Path | None, sha256: str) -> Embedder:
+    """Build an embedder by name.
+
+    Parameters
+    ----------
+    name : str
+        ``siglip2-b16`` or ``thumb`` (tests only).
+    weights : Path or None
+        Weights file for ``siglip2-b16``.
+    sha256 : str
+        Expected SHA-256 of ``weights``.
+
+    Returns
+    -------
+    Embedder
+        Callable from a list of images to an array of embeddings.
+
+    Raises
+    ------
+    ValueError
+        For an unknown name.
+    """
+    if name == "thumb":
+        return ThumbEmbedder()
+    if name == "siglip2-b16":
+        if weights is None:
+            raise ValueError("siglip2-b16 needs weights")
+        return SiglipEmbedder(weights, sha256)
+    raise ValueError(f"unknown embedder {name!r}")
+
+
+def embed_table(
+    files: pd.DataFrame, root: Path, embedder: Embedder, batch_size: int = 32
+) -> tuple[np.ndarray, np.ndarray]:
+    """Embed every readable preview of a list.
+
+    Parameters
+    ----------
+    files : pd.DataFrame
+        Output of :func:`photobook.data.read_list`.
+    root : Path
+        Preview root.
+    embedder : Embedder
+        From :func:`make_embedder`.
+    batch_size : int, optional
+        Images per forward pass, by default 32.
+
+    Returns
+    -------
+    tuple[np.ndarray, np.ndarray]
+        Fileids (int64) and embeddings (float32), in list order.
+
+    Raises
+    ------
+    RuntimeError
+        If more than half of the previews cannot be read.
+    """
+    size = getattr(embedder, "decode_size", SIGLIP_SIZE)
+    ids: list[int] = []
+    chunks: list[np.ndarray] = []
+    batch_ids: list[int] = []
+    batch: list[Image.Image] = []
+    for fid, img in _images(files, root, size):
+        if img is None:
+            continue
+        batch_ids.append(fid)
+        batch.append(img)
+        if len(batch) == batch_size:
+            chunks.append(embedder(batch))
+            ids.extend(batch_ids)
+            batch_ids, batch = [], []
+    if batch:
+        chunks.append(embedder(batch))
+        ids.extend(batch_ids)
+    _check_unreadable(files, len(ids))
+    emb = np.concatenate(chunks) if chunks else np.zeros((0, 0), np.float32)
+    return np.asarray(ids, dtype=np.int64), emb
