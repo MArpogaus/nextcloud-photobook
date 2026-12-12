@@ -5,7 +5,7 @@ import pandas as pd
 import pytest
 
 from photobook import data, simulations, trips
-from photobook.models import select_events
+from photobook.models import Ranker, choose, select, select_events, trip_summary
 
 HOME = (50.0, 10.0)
 AWAY = (41.15, -8.6)
@@ -84,6 +84,19 @@ class TestHome:
         lat, lon = trips.home(meta, 0.1)
         assert trips.distance_km(lat, lon, *HOME) < 1
 
+    def test_months_beat_a_long_holiday(self):
+        """Home photos in 3 months beat 14 holiday days in one month."""
+        home_days = [(f"2024-{m:02d}-0{d}", HOME, 1) for m in (1, 5, 9) for d in (1, 2)]
+        holiday = [(f"2024-07-{d:02d}", AWAY, 3) for d in range(1, 15)]
+        lat, lon = trips.home(_meta(home_days + holiday), 0.1)
+        assert trips.distance_km(lat, lon, *HOME) < 1
+
+    def test_tie_goes_to_more_photos(self):
+        """Same months and days: the cell with more photos is home."""
+        meta = _meta([("2024-01-01", HOME, 2), ("2024-01-02", AWAY, 3)])
+        lat, lon = trips.home(meta, 0.1)
+        assert trips.distance_km(lat, lon, *AWAY) < 1
+
     def test_no_gps(self):
         """Without positions there is no home."""
         assert trips.home(_meta([("2024-01-01", None, 3)]), 0.1) is None
@@ -151,6 +164,31 @@ class TestDetect:
         found = trips.detect(meta, trips.TripRule(home=HOME))
         assert found["end"].tolist() == ["2024-03-02", "2024-03-05"]
 
+    def test_day_uses_the_median_distance(self):
+        """One far photo on a home day does not make the day away."""
+        meta = _meta(
+            [
+                ("2024-03-01", AWAY, 2),
+                ("2024-03-02", HOME, 3),
+                ("2024-03-02", AWAY, 1),
+                ("2024-03-03", AWAY, 2),
+            ]
+        )
+        assert trips.detect(meta, trips.TripRule(home=HOME)).empty
+
+    def test_km_is_the_median_distance(self):
+        """The trip distance ignores one far photo and the 180th meridian."""
+        east, west = (-16.0, 179.95), (-16.0, -179.95)
+        meta = _meta([("2024-03-01", east, 2), ("2024-03-02", west, 2)])
+        found = trips.detect(meta, trips.TripRule(home=(-17.7, 178.0), away_km=10))
+        assert 180 < found.loc[0, "km"] < 300
+
+    def test_place_tie_goes_to_the_first_name(self):
+        """Two places with the same count: the first in sort order wins."""
+        meta = _meta([("2024-03-01", AWAY, 2), ("2024-03-02", AWAY, 2)])
+        meta.loc[2:, "place"] = "Braga"
+        assert trips.detect(meta, trips.TripRule(home=HOME)).loc[0, "place"] == "Braga"
+
     def test_single_day_is_no_trip(self):
         """An outing of one day is shorter than min_days."""
         meta = _meta([("2024-01-01", HOME, 3), ("2024-03-01", AWAY, 9)])
@@ -192,6 +230,10 @@ class TestQuotas:
             sizes.append(n)
             favorites.append(rng.multinomial(400, p))
         assert trips.fit_exponent(sizes, favorites) == pytest.approx(b, abs=0.051)
+
+    def test_flat_likelihood_gives_the_smallest_exponent(self):
+        """Without favorites every exponent fits alike; the smallest wins."""
+        assert trips.fit_exponent([np.array([1, 5, 20])], [np.zeros(3)]) == 0.0
 
     def test_quotas_round_the_share_up(self):
         """Uncapped quotas are the shares rounded up; they cover every slot."""
@@ -242,3 +284,44 @@ class TestSelectEvents:
         got = select_events(fileid, score, moment, event, 4, 0.0, keep=[4])
         np.testing.assert_array_equal(got, [4, 0, 1, 5])
         assert len(set(moment[got])) == len(got)
+
+
+class TestWiring:
+    """The variant switch and the trip summary."""
+
+    def _year(self):
+        days = [("2024-01-01", HOME, 3), ("2024-01-02", HOME, 3)]
+        days += [(f"2024-06-{d:02d}", AWAY, 4) for d in range(1, 6)]
+        meta = _meta(days)
+        score = np.where(meta["lat"] == AWAY[0], 10.0, 1.0) + meta["fileid"] / 1000
+        moment = np.arange(len(meta))
+        return meta, score.to_numpy(), moment
+
+    def test_exponent_switches_to_event_limits(self):
+        """With b = 0 each of 3 events may take 2 of 6; without b the trip takes 6."""
+        meta, score, moment = self._year()
+        config = {"select": {"per_moment": True}, "trips": {"home": list(HOME)}}
+        plain = Ranker(rule=None, pipeline=None, years=[])
+        limited = Ranker(rule=None, pipeline=None, years=[], exponent=0.0)
+        ids = meta["fileid"].to_numpy()
+        on_trip = set(ids[meta["lat"] == AWAY[0]])
+        got_plain = choose(plain, meta, score, moment, 6, config)
+        got_limited = choose(limited, meta, score, moment, 6, config)
+        np.testing.assert_array_equal(got_plain, select(ids, score, moment, 6, True))
+        assert set(got_plain) <= on_trip
+        assert len(set(got_limited) & on_trip) == 2 and len(got_limited) == 6
+
+    def test_summary_counts_the_suggestions(self):
+        """Suggestions per trip and outside add up; the rule is reported."""
+        meta, score, moment = self._year()
+        config = {"trips": {"home": list(HOME)}}
+        ids = meta["fileid"].to_numpy()[[0, 1, 6, 7, 8]]
+        got = trip_summary(meta, ids, config)
+        assert [t["suggested"] for t in got["trips"]] == [3]
+        assert got["outside_trips"] == {"photos": 6, "suggested": 2}
+        assert got["trip_rule"]["home"] == HOME
+        text = trips.table(2024, got["trips"], got["outside_trips"])
+        assert text.splitlines()[2].split()[:5] == [
+            "2024-06-01", "2024-06-05", "5", "20", "3"
+        ]  # fmt: skip
+        assert text.endswith("Outside trips: 6 photos, 2 suggested.")

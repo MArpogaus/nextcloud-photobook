@@ -1,6 +1,7 @@
 """Tests of photobook.models."""
 
 import dataclasses
+import json
 
 import numpy as np
 import pandas as pd
@@ -165,6 +166,18 @@ class TestSuggest:
         assert len(ids) <= 25 and len(set(ids)) == len(ids)
         assert set(ids) <= set(years[year].fileid)
         assert info["training_years"] == truth["years"][-5:-1]
+
+    def test_event_variant_fits_and_reports_its_exponent(self, years, library):
+        """Variant event fits b on the training years and reports the trips."""
+        _, truth = library
+        year, books = truth["years"][-1], truth["years"][:-1]
+        cfg = variant("event")
+        ids, info = models.suggest(years, year, books, cfg, 40)
+        train = [years[y] for y in info["training_years"]]
+        assert info["exponent"] == models.event_exponent(train, cfg)
+        assert info["exponent"] is not None
+        assert info["trips"] == [] and info["outside_trips"]["suggested"] == len(ids)
+        json.dumps(info)
 
     def test_keeps_favorites_of_the_year(self, years, library):
         """Favorites already in the year stay in the result."""
