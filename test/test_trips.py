@@ -285,6 +285,15 @@ class TestSelectEvents:
         np.testing.assert_array_equal(got, [4, 0, 1, 5])
         assert len(set(moment[got])) == len(got)
 
+    def test_kept_shrink_the_room_of_their_event(self):
+        """A kept photo of a big-score event leaves that event less room."""
+        fileid = np.arange(8)
+        score = np.array([8, 7, 6, 5, 4, 3, 2, 1], dtype=float)
+        moment = np.arange(8)
+        event = np.array([0, 0, 0, 0, 1, 1, 1, 1])
+        got = select_events(fileid, score, moment, event, 4, 0.0, keep=[0])
+        np.testing.assert_array_equal(got, [0, 1, 4, 5])
+
 
 class TestWiring:
     """The variant switch and the trip summary."""
