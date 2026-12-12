@@ -10,5 +10,6 @@
 !scripts/
 !sql/
 !host/
+!app/
 !entrypoint.sh
 **/__pycache__

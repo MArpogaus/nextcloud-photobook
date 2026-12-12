@@ -40,4 +40,5 @@ COPY params /opt/photobook/params
 COPY scripts /opt/photobook/scripts
 COPY sql /opt/photobook/sql
 COPY host /opt/photobook/host
+COPY app /opt/photobook/app
 ENTRYPOINT ["/opt/photobook/entrypoint.sh"]
