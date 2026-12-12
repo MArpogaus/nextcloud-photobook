@@ -1,0 +1,99 @@
+vars:
+- params/features.yaml
+stages:
+  split:
+    foreach: ${years}
+    do:
+      cmd: >-
+        python scripts/split.py --manifest export/manifest.tsv
+        --year ${item} --outdir split
+      always_changed: true
+      deps:
+      - export/manifest.tsv
+      outs:
+      - split/${item}.list.tsv:
+          cache: false
+      - split/${item}.meta.feather:
+          cache: false
+      - split/${item}.labels.tsv:
+          cache: false
+
+  embed:
+    foreach: ${years}
+    do:
+      cmd: >-
+        python scripts/embed.py --list split/${item}.list.tsv
+        --previews ${features.previews} --embedder ${features.embedder}
+        --weights ${features.weights} --model_sha256 ${features.model_sha256}
+        --out embed/${item}.npz
+      deps:
+      - split/${item}.list.tsv
+      params:
+      - params/features.yaml:
+        - features.embedder
+        - features.features_version
+        - features.model_sha256
+      outs:
+      - embed/${item}.npz:
+          cache: false
+
+  quality:
+    foreach: ${years}
+    do:
+      cmd: >-
+        python scripts/quality.py --list split/${item}.list.tsv
+        --previews ${features.previews} --out quality/${item}.feather
+      deps:
+      - split/${item}.list.tsv
+      params:
+      - params/features.yaml:
+        - features.features_version
+      outs:
+      - quality/${item}.feather:
+          cache: false
+
+  evaluate:
+    foreach: ${variants}
+    do:
+      cmd: >-
+        python scripts/evaluate.py --variant ${item} --config params/${item}.yaml
+        --state . ${books} ${assisted} --out evaluate/${item}.json
+        --report evaluate/${item}.txt
+      always_changed: true
+      deps:
+      - split
+      - embed
+      - quality
+      params:
+      - books
+      - assisted
+      - params/${item}.yaml:
+      metrics:
+      - evaluate/${item}.json:
+          cache: false
+      outs:
+      - evaluate/${item}.txt:
+          cache: false
+
+  select:
+    foreach: ${years}
+    do:
+      cmd: >-
+        python scripts/suggest.py --year ${item} --variant ${variant}
+        --config params/${variant}.yaml --k ${k} --state . ${books}
+        --outdir select
+      always_changed: true
+      deps:
+      - split
+      - embed
+      - quality
+      params:
+      - books
+      - variant
+      - k
+      - params/${variant}.yaml:
+      outs:
+      - select/${item}.txt:
+          cache: false
+      - select/${item}.json:
+          cache: false

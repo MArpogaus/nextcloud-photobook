@@ -1,0 +1,50 @@
+# Contributing guidelines
+
+## Set up
+
+Install the package in editable mode with its development dependencies,
+then install the pre-commit hooks for all three stages:
+
+```
+uv sync --extra develop
+pre-commit install --install-hooks -t pre-commit -t commit-msg -t pre-push
+```
+
+Plain `pre-commit install` wires up only the `pre-commit` stage. The
+commit message checks (`commitizen`, `commitizen-branch`) then stay off.
+
+## Test
+
+The tests are in `test/` and use [pytest](https://docs.pytest.org):
+
+```
+uv run --no-sync pytest
+uv run --no-sync pytest -m "not slow"
+```
+
+The tests use synthetic data only (`src/photobook/simulations.py`). The
+host script tests need the dev stack and run with `PHOTOBOOK_DEVSTACK=1`;
+the docstring of `test/test_host.py` lists their variables. CI runs the
+fast tests on Python 3.12, 3.13 (the image) and 3.14 for each push, and all tests on a
+schedule.
+
+## Code conventions
+
+[Ruff](https://github.com/astral-sh/ruff) lints and formats the Python
+code. Docstrings follow the numpy convention.
+
+```
+ruff check .
+ruff format --check .
+pre-commit run --all-files
+```
+
+## Branches and commits
+
+- Work happens on `dev`. `main` holds the root commit and the merge
+  commits of releases.
+- Commit messages follow
+  [Conventional Commits](https://www.conventionalcommits.org/). Keep the
+  subject under 68 characters and body lines under 80 characters.
+- A release is `cz bump` on `dev` (annotated tag `v<version>`), then
+  `git merge --no-ff dev` on `main`. Commitizen writes the changelog.

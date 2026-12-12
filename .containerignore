@@ -1,0 +1,14 @@
+*
+!pyproject.toml
+!uv.lock
+!README.md
+!LICENSE
+!src/
+!dvc.yaml
+!params.yaml
+!params/
+!scripts/
+!sql/
+!host/
+!entrypoint.sh
+**/__pycache__
