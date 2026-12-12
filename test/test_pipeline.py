@@ -68,6 +68,8 @@ def test_select_writes_manifest_ids(run):
     manifest = (run.state / "export" / "manifest.tsv").read_text().splitlines()
     known = {line.split("\t")[0] for line in manifest}
     assert ids and set(ids) <= known and len(ids) <= 500
+    trips = (run.state / "select" / f"{year}.trips.txt").read_text()
+    assert trips.startswith(f"Trips of {year}: none found.")
 
 
 def test_rerun_computes_no_features(run):
@@ -95,6 +97,7 @@ def test_evaluate_group(run):
     proc = run("evaluate")
     assert "variant moment" in proc.stdout and ": pass" in proc.stdout
     assert (run.state / "evaluate" / "topk.json").exists()
+    assert "variant event" in (run.state / "evaluate" / "event.txt").read_text()
     assert "without preview" in (run.state / "evaluate" / "moment.txt").read_text()
 
 

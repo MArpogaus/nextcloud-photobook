@@ -16,7 +16,7 @@ def _rel(fileid: int, name: str = "1024-768.jpg") -> str:
 
 ROW = [
     "5", "e1", "2024", "2024-05-01 12:00:00", "1714557600", "4000", "3000",
-    "", "", "f", _rel(5), "0", "0",
+    "", "", "f", _rel(5), "0", "0", "",
 ]  # fmt: skip
 
 
@@ -32,10 +32,12 @@ class TestReadManifest:
         """Fields get their types; ``t`` is a favorite."""
         row = list(ROW)
         row[7:10] = ["47.5", "8.25", "t"]
+        row[13] = "São Miguel"
         df = data.read_manifest(_write(tmp_path / "m.tsv", [row]))
         assert df.loc[0, "fileid"] == 5
         assert df.loc[0, "favorite"]
         assert df.loc[0, "lat"] == 47.5
+        assert df.loc[0, "place"] == "São Miguel"
         assert df.loc[0, "datetaken"] == pd.Timestamp("2024-05-01 12:00:00")
 
     def test_missing_values(self, tmp_path):
@@ -45,6 +47,7 @@ class TestReadManifest:
         df = data.read_manifest(_write(tmp_path / "m.tsv", [row]))
         assert np.isnan(df.loc[0, "lat"])
         assert df.loc[0, "preview"] == ""
+        assert df.loc[0, "place"] == ""
 
     def test_rejects_wrong_columns(self, tmp_path):
         """A row with a missing column fails."""

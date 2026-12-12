@@ -31,6 +31,7 @@ MANIFEST_COLUMNS = (
     "preview",
     "faces",
     "face_max_area",
+    "place",
 )
 META_COLUMNS = (
     "fileid",
@@ -42,6 +43,7 @@ META_COLUMNS = (
     "lon",
     "faces",
     "face_max_area",
+    "place",
 )
 PREVIEW_RE = re.compile(r"^(?:[0-9a-f]/){7}([0-9]+)/[0-9]+-[0-9]+\.(?:jpg|png|webp)$")
 _BOOL = {"t": True, "f": False}
@@ -117,6 +119,7 @@ def read_manifest(path: Path) -> pd.DataFrame:
             "preview": raw["preview"],
             "faces": _number(raw["faces"], "int64"),
             "face_max_area": _number(raw["face_max_area"], "float64"),
+            "place": raw["place"],
         }
     )
     if df["fileid"].duplicated().any():

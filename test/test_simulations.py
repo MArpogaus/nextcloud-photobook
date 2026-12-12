@@ -24,3 +24,17 @@ class TestWarmTaste:
         per_moment = Counter(truth["moment_of"][str(i)] for i in favorites)
         assert set(per_moment) == set(truth["liked_moments"])
         assert set(per_moment.values()) == {1}
+
+    def test_trips_leave_the_other_photos(self, tmp_path):
+        """Planted trips add photos; the photos drawn without them stay."""
+        kw = {"seed": 2, "years": (2023,), "moments_per_year": 20}
+        plain = simulations.warm_taste(tmp_path / "plain", **kw)
+        trips = simulations.warm_taste(tmp_path / "trips", trips_per_year=2, **kw)
+        a = data.read_manifest(tmp_path / "plain" / "manifest.tsv")
+        b = data.read_manifest(tmp_path / "trips" / "manifest.tsv")
+        cols = ["fileid", "etag", "epoch", "favorite", "preview"]
+        assert len(b) > len(a)
+        assert b[cols].head(len(a)).equals(a[cols])
+        liked = plain["liked_moments"]
+        assert trips["liked_moments"][: len(liked)] == liked
+        assert b["lat"].notna().mean() > 0.85

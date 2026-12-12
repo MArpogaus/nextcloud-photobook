@@ -8,6 +8,7 @@ import yaml
 
 from photobook.data import load_year
 from photobook.models import suggest, training_years
+from photobook.trips import table
 
 
 def main() -> None:
@@ -29,10 +30,13 @@ def main() -> None:
     (args.outdir / f"{args.year}.txt").write_text("".join(f"{i}\n" for i in ids))
     summary = {"variant": args.variant, **summary}
     (args.outdir / f"{args.year}.json").write_text(json.dumps(summary, indent=1))
+    trips = table(args.year, summary["trips"], summary["outside_trips"])
+    (args.outdir / f"{args.year}.trips.txt").write_text(trips + "\n")
     print(
         f"select {args.year}: {summary['selected']} of {summary['ranked']} photos, "
         f"{summary['kept_favorites']} favorites kept, "
-        f"{len(summary['missing'])} without preview"
+        f"{len(summary['missing'])} without preview, "
+        f"{len(summary['trips'])} trips"
     )
 
 

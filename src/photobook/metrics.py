@@ -6,7 +6,7 @@ import numpy as np
 import pandas as pd
 
 from photobook.data import YearData
-from photobook.models import fit, select, training_years
+from photobook.models import Ranker, choose, fit, select, training_years
 
 # %% Globals
 RANDOM_REPEATS = 20
@@ -177,7 +177,7 @@ def backtest_years(book_years: list[int], assisted_years: list[int]) -> list[int
 
 def blind_rank(
     years: dict[int, YearData], year: int, book_years: list[int], config: dict
-) -> tuple[np.ndarray, np.ndarray]:
+) -> tuple[Ranker, np.ndarray, np.ndarray]:
     """Fit on the book years before ``year`` and rank ``year`` without labels.
 
     Parameters
@@ -193,13 +193,14 @@ def blind_rank(
 
     Returns
     -------
-    tuple[np.ndarray, np.ndarray]
-        Moment labels and scores of the rows of ``years[year]``.
+    tuple[Ranker, np.ndarray, np.ndarray]
+        The fitted model, then moment labels and scores of the rows of
+        ``years[year]``.
     """
     names = training_years(year, book_years, int(config["train"]["n_years"]))
     ranker = fit([years[t] for t in names], config)
     target = years[year]
-    return ranker.score(target.meta, target.emb)
+    return ranker, *ranker.score(target.meta, target.emb)
 
 
 def backtest(
@@ -247,7 +248,7 @@ def backtest(
     rows = []
     coverage = {}
     for year in tests:
-        moment, score = blind_rank(years, year, book_years, config)
+        ranker, moment, score = blind_rank(years, year, book_years, config)
         target = years[year]
         coverage[year] = {
             "photos": len(target.fileid) + len(target.missing),
@@ -261,7 +262,7 @@ def backtest(
         for mult in (1, 2):
             k = mult * book
             picks = {
-                "model": select(fileid, score, moment, k, per_moment),
+                "model": choose(ranker, target.meta, score, moment, k, config),
                 "time": baseline_time(fileid, moment, k),
                 "quality": baseline_quality(target.meta, moment, k),
             }

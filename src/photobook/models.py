@@ -19,6 +19,14 @@ from sklearn.preprocessing import StandardScaler
 
 from photobook.data import YearData
 from photobook.features import QUALITY_COLUMNS, hamming
+from photobook.trips import (
+    TripRule,
+    detect,
+    events,
+    fit_exponent,
+    quotas,
+    trip_of,
+)
 
 # %% Globals
 K_MIN = 200
@@ -265,11 +273,14 @@ class Ranker:
         Scaler and logistic regression.
     years : list[int]
         Training years.
+    exponent : float | None
+        Exponent of the event quotas; ``None`` without events.
     """
 
     rule: MomentRule
     pipeline: Pipeline
     years: list[int]
+    exponent: float | None = None
 
     def score(self, meta: pd.DataFrame, emb: np.ndarray) -> tuple[np.ndarray, ...]:
         """Score the photos of one year without its labels.
@@ -306,7 +317,8 @@ def fit(train: list[YearData], config: dict) -> Ranker:
         Training years with labels.
     config : dict
         Variant config: ``train.seed``, ``moments.grid``,
-        ``moments.max_fav_share``.
+        ``moments.max_fav_share``; with ``select.events`` also the
+        ``trips`` block for the quota exponent.
 
     Returns
     -------
@@ -344,7 +356,19 @@ def fit(train: list[YearData], config: dict) -> Ranker:
         random_state=seed,
     )
     pipeline = make_pipeline(StandardScaler(), clf).fit(x, target)
-    return Ranker(rule=rule, pipeline=pipeline, years=[y.year for y in train])
+    exponent = None
+    if config["select"].get("events"):
+        trip_rule = TripRule.from_config(config)
+        sizes, favorites = [], []
+        for y in train:
+            event = events(y.meta, detect(y.meta, trip_rule))
+            n_events = int(event.max()) + 1 if len(event) else 0
+            sizes.append(np.bincount(event, minlength=n_events))
+            favorites.append(np.bincount(event[y.favorite], minlength=n_events))
+        exponent = fit_exponent(sizes, favorites)
+    return Ranker(
+        rule=rule, pipeline=pipeline, years=[y.year for y in train], exponent=exponent
+    )
 
 
 def select(
@@ -392,6 +416,151 @@ def select(
     return np.asarray(chosen, dtype=np.int64)
 
 
+def select_events(
+    fileid: np.ndarray,
+    score: np.ndarray,
+    moment: np.ndarray,
+    event: np.ndarray,
+    k: int,
+    exponent: float,
+    keep: np.ndarray | None = None,
+) -> np.ndarray:
+    """Pick up to ``k`` photos, one per moment, within per-event limits.
+
+    Parameters
+    ----------
+    fileid : np.ndarray
+        Fileids.
+    score : np.ndarray
+        Scores, higher is better.
+    moment : np.ndarray
+        Moment labels.
+    event : np.ndarray
+        Event labels 0..E-1 (see :func:`photobook.trips.events`).
+    k : int
+        Number of photos, kept photos included.
+    exponent : float
+        Exponent of the quotas (see :func:`photobook.trips.quotas`).
+    keep : np.ndarray, optional
+        Fileids that stay in the result and use their event's quota, by
+        default none.
+
+    Returns
+    -------
+    np.ndarray
+        Kept fileids first, then the picks in descending score. Slots that
+        the limits leave go to the best photos of unused moments.
+    """
+    keep_mask = np.isin(fileid, keep if keep is not None else [])
+    chosen = list(fileid[keep_mask])
+    used = set(moment[keep_mask].tolist())
+    n_events = int(event.max()) + 1 if len(event) else 0
+    pairs = np.unique(np.stack([event, moment]), axis=1)
+    cap = np.bincount(pairs[0], minlength=n_events)
+    quota = quotas(np.bincount(event, minlength=n_events), k, exponent, cap)
+    taken = np.bincount(event[keep_mask], minlength=n_events)
+    order = np.lexsort((fileid, -score))
+    picked = np.zeros(len(fileid), dtype=bool)
+    for strict in (True, False):
+        for i in order:
+            if len(chosen) + int(picked.sum()) >= k:
+                break
+            if keep_mask[i] or picked[i] or moment[i] in used:
+                continue
+            if strict and taken[event[i]] >= quota[event[i]]:
+                continue
+            picked[i] = True
+            used.add(moment[i])
+            taken[event[i]] += 1
+    return np.asarray(chosen + list(fileid[order][picked[order]]), dtype=np.int64)
+
+
+def choose(
+    ranker: Ranker,
+    meta: pd.DataFrame,
+    score: np.ndarray,
+    moment: np.ndarray,
+    k: int,
+    config: dict,
+    keep: np.ndarray | None = None,
+) -> np.ndarray:
+    """Pick the suggestions the way the variant says.
+
+    Parameters
+    ----------
+    ranker : Ranker
+        The fitted model; event quotas when it has an exponent.
+    meta : pd.DataFrame
+        Metadata of the ranked year, rows sorted by ``epoch``.
+    score : np.ndarray
+        Scores per row.
+    moment : np.ndarray
+        Moment labels per row.
+    k : int
+        Number of photos, kept photos included.
+    config : dict
+        Variant config: ``select.per_moment`` and the ``trips`` block.
+    keep : np.ndarray, optional
+        Fileids that stay in the result, by default none.
+
+    Returns
+    -------
+    np.ndarray
+        Fileids (see :func:`select` and :func:`select_events`).
+    """
+    fileid = meta["fileid"].to_numpy()
+    if ranker.exponent is None:
+        per_moment = bool(config["select"]["per_moment"])
+        return select(fileid, score, moment, k, per_moment, keep)
+    event = events(meta, detect(meta, TripRule.from_config(config)))
+    return select_events(fileid, score, moment, event, k, ranker.exponent, keep)
+
+
+def trip_summary(meta: pd.DataFrame, ids: np.ndarray, config: dict) -> dict:
+    """Describe the trips of a ranked year and the suggestions in them.
+
+    Parameters
+    ----------
+    meta : pd.DataFrame
+        Metadata of the ranked year.
+    ids : np.ndarray
+        Suggested fileids.
+    config : dict
+        Variant config with an optional ``trips`` block.
+
+    Returns
+    -------
+    dict
+        ``trips`` (rows of :func:`photobook.trips.detect` plus
+        ``suggested``) and ``outside_trips`` (``photos``, ``suggested``).
+    """
+    found = detect(meta, TripRule.from_config(config))
+    trip = trip_of(meta, found)
+    picked = np.isin(meta["fileid"].to_numpy(), ids)
+    rows = []
+    for i, row in enumerate(found.to_dict(orient="records")):
+        mine = trip == i
+        rows.append(
+            {
+                "start": row["start"],
+                "end": row["end"],
+                "days": int(row["days"]),
+                "photos": int(row["photos"]),
+                "suggested": int(picked[mine].sum()),
+                "place": row["place"],
+                "km": int(row["km"]),
+            }
+        )
+    outside = trip < 0
+    return {
+        "trips": rows,
+        "outside_trips": {
+            "photos": int(outside.sum()),
+            "suggested": int(picked[outside].sum()),
+        },
+    }
+
+
 def suggest(
     years: dict[int, YearData],
     year: int,
@@ -412,15 +581,16 @@ def suggest(
     book_years : list[int]
         Years with a finished book.
     config : dict
-        Variant config (see :func:`fit`), plus ``train.n_years`` and
-        ``select.per_moment``.
+        Variant config (see :func:`fit`), plus ``train.n_years``,
+        ``select.per_moment``, the optional ``select.events`` and the
+        optional ``trips`` block.
     k : int, optional
         Number of suggestions; 0 picks :func:`default_k`. By default 0.
 
     Returns
     -------
     tuple[np.ndarray, dict]
-        Fileids and a summary.
+        Fileids and a summary with the trips (see :func:`trip_summary`).
 
     Raises
     ------
@@ -441,9 +611,7 @@ def suggest(
         raise ValueError(f"{len(keep)} favorites in {year}, more than {K_MAX}")
     ranker = fit(train, config)
     moment, score = ranker.score(target.meta, target.emb)
-    ids = select(
-        target.fileid, score, moment, k, bool(config["select"]["per_moment"]), keep
-    )
+    ids = choose(ranker, target.meta, score, moment, k, config, keep)
     summary = {
         "year": year,
         "k": k,
@@ -455,5 +623,7 @@ def suggest(
         "moment_rule": ranker.rule.__dict__,
         "moments": int(moment.max() + 1) if len(moment) else 0,
         "alpha": ranker.alpha,
+        "exponent": ranker.exponent,
+        **trip_summary(target.meta, ids, config),
     }
     return ids, summary
