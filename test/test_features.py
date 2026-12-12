@@ -119,5 +119,20 @@ def test_embed_table_reports_progress(library, tmp_path):
         lambda done, total: calls.append((done, total)),
     )  # fmt: skip
     assert len(calls) == -(-len(fileid) // features.BATCH_SIZE)
-    assert calls[-1] == (len(fileid), len(files))
+    assert calls[-1] == (len(fileid), int((files["preview"] != "").sum()))
     assert [d for d, _ in calls] == sorted(d for d, _ in calls)
+
+
+def test_progress_printer_throttles_and_estimates(capsys):
+    """Lines come every 30 s and at the end, with rate and minutes left."""
+    times = iter([0, 10, 30, 50, 61])
+    report = features.progress_printer("y.tsv", clock=lambda: next(times))
+    report(100, 7800)
+    report(600, 7800)
+    report(700, 7800)
+    report(7800, 7800)
+    lines = capsys.readouterr().out.splitlines()
+    assert lines == [
+        "embed y.tsv: 600/7800 photos, 20.0/s, about 6 min left",
+        "embed y.tsv: 7800/7800 photos, 127.9/s, about 0 min left",
+    ]

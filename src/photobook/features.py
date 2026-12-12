@@ -4,6 +4,7 @@
 # %% Imports
 import hashlib
 import sys
+import time
 from collections.abc import Callable, Iterator
 from pathlib import Path
 
@@ -342,7 +343,7 @@ def embed_table(
         forward pass.
     progress : Callable[[int, int], None] | None
         Called after each forward pass with the number of embedded photos
-        and the length of the list.
+        and the number of photos with a preview.
 
     Returns
     -------
@@ -355,6 +356,7 @@ def embed_table(
         If more than half of the previews cannot be read.
     """
     size = embedder.decode_size
+    total = int((files["preview"] != "").sum())
     ids: list[int] = []
     chunks: list[np.ndarray] = []
     batch_ids: list[int] = []
@@ -369,12 +371,54 @@ def embed_table(
             ids.extend(batch_ids)
             batch_ids, batch = [], []
             if progress:
-                progress(len(ids), len(files))
+                progress(len(ids), total)
     if batch:
         chunks.append(embedder(batch))
         ids.extend(batch_ids)
         if progress:
-            progress(len(ids), len(files))
+            progress(len(ids), total)
     _check_unreadable(files, len(ids))
     emb = np.concatenate(chunks) if chunks else np.zeros((0, embedder.dim), np.float32)
     return np.asarray(ids, dtype=np.int64), emb
+
+
+def progress_printer(
+    name: str, every: float = 30, clock: Callable[[], float] = time.monotonic
+) -> Callable[[int, int], None]:
+    """Return a progress callback for :func:`embed_table` that prints a line.
+
+    The rate counts from the creation of the callback, so create it after
+    the model is loaded. It prints at most once per ``every`` seconds, and
+    always when the last photo is done.
+
+    Parameters
+    ----------
+    name : str
+        Name of the list, the first word of each line.
+    every : float
+        Seconds between two lines.
+    clock : Callable[[], float]
+        Source of the time in seconds.
+
+    Returns
+    -------
+    Callable[[int, int], None]
+        Takes the number of embedded photos and the total.
+    """
+    start = last = clock()
+
+    def report(done: int, total: int) -> None:
+        nonlocal last
+        now = clock()
+        if now - last < every and done < total:
+            return
+        last = now
+        rate = done / max(now - start, 1e-9)
+        left = (total - done) / rate / 60
+        print(
+            f"embed {name}: {done}/{total} photos, {rate:.1f}/s, "
+            f"about {left:.0f} min left",
+            flush=True,
+        )
+
+    return report
