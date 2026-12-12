@@ -26,7 +26,9 @@ earlier books. They appear in Memories as the restricted tag
   install is in docs/operations.md, section "The app".
 
 The design and its options are in
-[docs/design.md](https://github.com/MArpogaus/nextcloud-photobook/blob/main/docs/design.md).
+[docs/design.md](https://github.com/MArpogaus/nextcloud-photobook/blob/main/docs/design.md),
+the next steps and the feature backlog in
+[docs/backlog.md](https://github.com/MArpogaus/nextcloud-photobook/blob/main/docs/backlog.md).
 
 ## Getting Started
 

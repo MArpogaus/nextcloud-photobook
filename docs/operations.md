@@ -83,11 +83,18 @@ For a first test, list only the 4 latest book years in both `years` and
 ## Places
 
 Trips get a place name only when Memories knows the places of the
-photos. Without it, the trips table shows the distance from home only.
-The places setup of Memories downloads the boundary data once and
-indexes the photos; see the Memories documentation on places
-(`occ memories:places-setup`). Run it on the test VM first. Trip
-detection itself needs only the GPS positions.
+photos. Without it, the trips table shows the distance from home only;
+trip detection itself needs only the GPS positions. The places setup of
+Memories downloads the boundary data once from GitHub, stores it in the
+Nextcloud database (so the database and its backups grow) and then
+assigns the places of all photos. It needs no PostGIS. Run it on the
+test VM first, then once on the host:
+
+```sh
+ncu podman exec -i -u www-data nextcloud-app php occ memories:places-setup
+```
+
+A second run asks before it downloads the data again.
 
 ## Step 1: backtest
 
@@ -140,7 +147,7 @@ that the tool helped to pick.
 
 The run exports the manifest, ranks the year and sets the restricted tag
 `photobook-<year>`. It also finds the trips of the year (runs of days
-more than 50 km from home) and counts the suggestions per trip in
+away from home, by default more than 50 km) and counts the suggestions per trip in
 `select/<year>.trips.txt`; the app shows the table. `select/<year>.json`
 in the state directory lists the trips and the photos without a preview; backfill them as in the inventory, then run
 the year again. Review the suggestions in Memories, Tags,

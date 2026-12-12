@@ -352,8 +352,10 @@ the role asserts that their keys equal the containers. A Loki rule in
   the photo with OSM admin level 2 to 8 (country to town). It stays
   empty until the admin runs `occ memories:places-setup`. The list file
   of a year does not change, so the new column embeds nothing again.
-- Home: the 0.1° cell with GPS photos on the most distinct days of the
-  year, at the median position of its photos. The variant config holds
+- Home: the 0.1° cell with GPS photos in the most distinct months of the
+  year (then days, then photos), at the median position of its photos.
+  Months first, so that a holiday of a few weeks does not beat a home
+  with sparse GPS photos. The variant config holds
   the thresholds; a `trips` block in `params.yaml` overrides them and
   can fix the home (`trips.home: [lat, lon]`), since the variant files
   come from the image.
@@ -362,11 +364,12 @@ the role asserts that their keys equal the containers. A Loki rule in
   GPS photos inside the run join it while the gap between away days is
   at most `max_gap_days` (1); a home day ends the run. A trip lasts at
   least `min_days` (2). All photos of its local dates belong to it,
-  GPS or not. Its place is the most frequent `place` of its photos.
+  GPS or not. Its place is the most frequent `place` of its photos; its
+  distance is the median distance of its away photos from home.
 - Limits: a trip over New Year splits at the year boundary; a move
   during the year makes the new home a long trip.
-- Output: `select/<year>.json` lists the trips (dates, photos,
-  suggestions, place, km from home) and `select/<year>.trips.txt` holds
+- Output: `select/<year>.json` lists the thresholds used and the trips
+  (dates, photos, suggestions, place, km from home) and `select/<year>.trips.txt` holds
   the same as a table. The run script sends the table through the
   bridge (`trips <year> <file>`), and the app shows it.
 - Variant `event` (candidate from 4.2): an event is a trip or one day
@@ -492,6 +495,8 @@ slower (estimate):
    0700 subvolume, logind session count, tagged release and submodule
    pin).
 3. The bridge and the app (F), 0.2.0. The path unit joins S2.
+4. Trips and the variant `event`, 0.3.0. The next steps and the
+   feature backlog are in `docs/backlog.md`.
 
 | ID | Question | Who, where |
 |---|---|---|
