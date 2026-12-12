@@ -33,6 +33,7 @@ container names, the URL and the admin password).
 | `test_features.py` | dHash, sharpness and exposure, embedders, sha256 check, unreadable previews |
 | `test_models.py` | Moments, rule recovery, PU mask, training years, K, selection, suggest |
 | `test_metrics.py` | Recall, baselines, test years, label-leak guard, backtest pass and fail |
+| `test_pyproject.py` | The build pins: `[build-system]` and the `build` group agree |
 | `test_simulations.py` | Regeneration, the planted favorites, planted trips that leave the other photos |
 | `test_trips.py` | Distances, home, trip detection on planted trips, events, the quota exponent and limits, the event selection, `params.yaml` overrides |
 | `test_pipeline.py` | S5: DVC through the entry point without SCM: select, reruns, evaluate |
