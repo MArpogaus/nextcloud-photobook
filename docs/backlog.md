@@ -84,11 +84,9 @@ engine's state.
 
 ## Open review findings
 
-1. `photobook-apply.sh` stops at a suggested photo deleted after the
-   export, and a rerun stops again; only a new run fixes it.
-2. The SQL runs with the database role of the Nextcloud service; only
+1. The SQL runs with the database role of the Nextcloud service; only
    the session is read-only. A role with `SELECT` only on the read tables
    is safer.
-3. The build installs the build system from the network without pins.
-4. Unchecked until the first host run: `oc_memories.exif` as text, the
+2. The build installs the build system from the network without pins.
+3. Unchecked until the first host run: `oc_memories.exif` as text, the
    cgroup delegation of `MemoryMax` and `CPUQuota`, the memory peak.
