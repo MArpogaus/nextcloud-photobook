@@ -74,3 +74,7 @@ repos:
     name: complexipy (test, max 10)
   repo: https://github.com/rohaquinlop/complexipy-pre-commit
   rev: 6dd76489ad312530c2df68a71ea4ecad96024937  # frozen: v9.0.0
+- hooks:
+  - id: actionlint
+  repo: https://github.com/rhysd/actionlint
+  rev: 914e7df21a07ef503a81201c76d2b11c789d3fca  # frozen: v1.7.12
