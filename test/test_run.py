@@ -4,8 +4,9 @@ import numpy as np
 import pandas as pd
 import pytest
 import yaml
+from conftest import variant
 
-from photobook import data, features, run
+from photobook import data, features, models, run
 
 FEATURES = {"model_sha256": "", "features_version": 1}
 
@@ -168,6 +169,78 @@ class TestEmbedCache:
         feats = {**feats, "previews": state / "nowhere"}
         with pytest.raises(RuntimeError, match="mounted"):
             _embed((state, year, feats), Counting())
+
+
+class TestWrites:
+    """Files are replaced whole and checkpoints keep their interval."""
+
+    def test_failed_write_keeps_the_old_file(self, tmp_path):
+        """A writer that dies halfway leaves the old file as it was."""
+        path = tmp_path / "sub" / "out.txt"
+        run._replace(path, lambda tmp: tmp.write_text("old"))
+
+        def broken(tmp):
+            tmp.write_text("new")
+            raise OSError("disk full")
+
+        with pytest.raises(OSError, match="disk full"):
+            run._replace(path, broken)
+        assert path.read_text() == "old"
+
+    def test_checkpoint_waits_for_the_interval(self):
+        """A clock that does not advance writes once, not on every call."""
+        now = [0.0]
+        saved = []
+        checkpoint = run._throttled(
+            lambda ids, chunks: saved.append(ids), 10, lambda: now[0]
+        )
+        checkpoint([1], [])
+        assert saved == []
+        now[0] = 10.0
+        checkpoint([1, 2], [])
+        checkpoint([1, 2, 3], [])
+        assert saved == [[1, 2]]
+        now[0] = 20.0
+        checkpoint([1, 2, 3, 4], [])
+        assert saved == [[1, 2], [1, 2, 3, 4]]
+
+
+class TestChecks:
+    """The checks of the driver before any work."""
+
+    @pytest.fixture
+    def checked(self, library):
+        """Return manifest, params, variant config and the year to rank."""
+        lib, truth = library
+        years = truth["years"]
+        manifest = data.read_manifest(lib / "manifest.tsv")
+        params = {
+            "years": years,
+            "books": {"book_years": years[:-1]},
+            "window": {},
+            "k": 0,
+        }
+        return manifest, params, variant("moment"), years[-1]
+
+    def test_favorites_of_the_year_are_limited(self, checked, monkeypatch):
+        """More favorites than K_MAX stop the run; exactly K_MAX does not."""
+        manifest, params, config, year = checked
+        n = run._favorites(manifest, params, year)
+        assert n > 1
+        monkeypatch.setattr(models, "K_MAX", n)
+        run._check_year(manifest, params, year, config)
+        monkeypatch.setattr(models, "K_MAX", n - 1)
+        with pytest.raises(ValueError, match=f"{n} favorites in {year}, more than"):
+            run._check_year(manifest, params, year, config)
+
+    def test_favorites_count_inside_the_window(self, checked):
+        """Favorites outside the window of a training year do not count."""
+        manifest, params, config, year = checked
+        run._check_year(manifest, params, year, config)
+        empty = ["2000-01-01", "2000-01-01"]
+        params["window"] = dict.fromkeys(params["books"]["book_years"], empty)
+        with pytest.raises(ValueError, match="need 2 years with favorites"):
+            run._check_year(manifest, params, year, config)
 
 
 class TestQualityCache:
