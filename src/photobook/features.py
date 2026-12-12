@@ -61,16 +61,15 @@ def _with_preview(files: pd.DataFrame) -> int:
 def check_unreadable(files: pd.DataFrame, n_ok: int) -> None:
     """Fail when too many previews of a list cannot be read.
 
-    Call it with the whole list of a year and the count of all photos that
-    have features. Count the reused and the new photos, so that a few broken
-    previews do not fail every rerun.
+    Call it with the whole list of a year and ``n_ok``. Count the reused and
+    the new photos, so that a few broken previews do not fail every rerun.
 
     Parameters
     ----------
     files : pd.DataFrame
         Output of :func:`photobook.data.read_list`.
     n_ok : int
-        Number of previews of ``files`` that were read.
+        Number of previews of ``files`` that have features, reused or new.
 
     Raises
     ------

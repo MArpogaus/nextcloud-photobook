@@ -73,7 +73,7 @@ Edit the parameters with
 | `variants` | Variants that the backtest compares. |
 | `variant` | Variant that the yearly run uses. |
 | `k` | Number of suggestions, at most 500. 0 gives 2 x the median book size, clipped to 200 to 500. |
-| `window` | Optional. First and last day per year, for example `2026: [2026-11-06, 2026-11-25]`. The year keeps only these photos, for a quick look at one trip. Set `trips.home` with it: a window holds no home photos. |
+| `window` | Optional. First and last day per year, for example `2026: [2026-11-06, 2026-11-25]`. The year keeps only these photos, for a quick look at one trip. Set `trips.home` with it: a window holds no home photos. A windowed run reports the reused rows of the whole year, also those outside the window. |
 | `trips` | Optional. Overrides the trip thresholds of the variants: `away_km` (50), `min_days` (2), `max_gap_days` (1), `cell_deg` (0.1) and `home` (`[lat, lon]`; empty estimates it per year). |
 
 A test year is a book year after 2 earlier book years that is not
@@ -274,10 +274,10 @@ skips while any `photobook-*` unit of the service user runs.
 engine. `photobook-apply.sh <year>` makes the tag hold exactly the
 suggestions and touches no other tag and no favorite.
 `photobook-bridge.sh` reads a request of the app and writes its status,
-the backtest reports and the trips tables. All 3 run as the service user. The bridge reads and writes
-the app's files inside `nextcloud-app` as `www-data`. Without the
-bridge, the run and apply scripts work as before and log that they
-cannot report the status.
+the backtest reports and the trips tables. All 3 run as the service
+user. The bridge reads and writes the app's files inside
+`nextcloud-app` as `www-data`. Without the bridge, the run and apply
+scripts work as before and log that they cannot report the status.
 
 | Variable | Default | Read by | Meaning |
 |---|---|---|---|

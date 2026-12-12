@@ -216,12 +216,12 @@ together. The year to select comes only from the unit instance.
 
 A run first checks the config. The driver exits with code 2 and one
 message before any heavy work in these cases. A year that the run uses
-is not in `years`: the target year and its training years, or for
-`evaluate` the test years and their training years. Fewer than 2
-earlier book years exist, or fewer than 2 have favorites with a preview
-in the manifest (inside the `window`). The value `k` is out of range,
-or the target year has more than 500 favorites with a preview. The
-backtest has fewer than 2 test years. Then the driver runs these steps
+is not in `years`. The run uses the target year and its training years.
+For `evaluate`, it uses the test years and their training years.
+Fewer than 2 earlier book years exist. Fewer than 2 of them have
+favorites with a preview in the manifest, inside the `window`. The
+value `k` is out of range. The target year has more than 500 favorites
+with a preview. The backtest has fewer than 2 test years. Then the driver runs these steps
 for each year that the run uses:
 
 | Step | Reads | Writes |
@@ -242,8 +242,8 @@ a cache for each photo. The driver reuses a row when its fileid, etag
 and preview path match. The file must also hold the same `model_sha256`
 and `features_version`. It computes only the other photos of the list and
 drops the rows of photos that left the year in the manifest. A `window`
-does not drop rows: the file keeps the photos of the year outside the
-window, and `select` and `evaluate` read only the windowed rows. It
+does not drop rows. The file keeps the photos of the year outside the
+window. `select` and `evaluate` read only the windowed rows. It
 writes the file through a temporary file and a rename. It recomputes a
 file in full when the file has other versions. It does the same, with a
 warning, when it cannot read the file or the file lacks a column.

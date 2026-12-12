@@ -317,11 +317,9 @@ def embed_year(
 def quality_year(year: int, state: Path, features: dict, keep: pd.DataFrame) -> None:
     """Compute the quality features of the photos that the cache does not hold.
 
-    The cache is ``quality/<year>.feather``. It follows the rules of
-    :func:`embed_year`. It has ``features_version`` as the only version, the
-    same handling of a file that cannot be read and the same ``keep``. The
-    run fails in the same way when more than half of the previews have no
-    features. The file is sorted by fileid.
+    The cache is ``quality/<year>.feather``, sorted by fileid. It follows
+    :func:`embed_year`, with ``features_version`` as its only version. The
+    run fails when more than half of the previews have no features.
 
     Parameters
     ----------
