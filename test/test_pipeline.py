@@ -175,6 +175,9 @@ def test_assisted_years_reach_the_backtest(library, tmp_path):
         ("2024", {"variant": "moment\n"}, "bad variant name 'moment\\n'"),
         ("2024", {"variant": "moment x"}, "bad variant name 'moment x'"),
         ("2024", {"variant": ""}, "bad variant name ''"),
+        ("2024", {"variant": "A"}, "bad variant name 'A'"),
+        ("2024", {"variant": "a.b"}, "bad variant name 'a.b'"),
+        ("2024", {"variant": "."}, "bad variant name '.'"),
         ("2020", {}, "need 2 book years, have [2019]"),
         ("2024", {"k": 501}, "k must be in 1..500"),
         (
@@ -191,6 +194,15 @@ def test_bad_config_stops_before_any_work(library, tmp_path, target, changes, me
     assert proc.returncode == 2
     assert message in proc.stderr
     assert not (run.state / "split").exists()
+
+
+def test_variant_name_with_dash_and_digits_runs(library, tmp_path):
+    """A variant named a-b_2 is accepted and ranks."""
+    run = _setup(tmp_path, library, variant="a-b_2")
+    shutil.copy(run.src / "params" / "moment.yaml", run.src / "params" / "a-b_2.yaml")
+    year = run.truth["years"][-1]
+    run(str(year))
+    assert (run.state / "select" / f"{year}.txt").read_text().split()
 
 
 def test_years_without_favorites_stop_the_run(library, tmp_path):
@@ -330,6 +342,14 @@ def test_window_run_then_full_run(library, tmp_path):
     assert _counts(out, "quality", year) == (cut[0], 0)
     assert cached() == (set(previews),) * 2
     assert _select(run.state, year) == windowed
+
+
+def test_empty_window_runs_like_no_window(library, tmp_path):
+    """A window key without entries is the same as no window."""
+    run = _setup(tmp_path, library, window=None)
+    year = run.truth["years"][-1]
+    run(str(year))
+    assert (run.state / "select" / f"{year}.txt").read_text().split()
 
 
 def test_two_used_years_build_the_embedder_once(library, tmp_path, monkeypatch):
