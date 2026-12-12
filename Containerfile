@@ -8,7 +8,8 @@ ENV UV_COMPILE_BYTECODE=1 \
 	UV_PROJECT_ENVIRONMENT=/opt/photobook/venv
 WORKDIR /src
 COPY pyproject.toml uv.lock ./
-RUN uv sync --frozen --no-install-project
+RUN uv sync --frozen --no-install-project \
+	&& UV_PROJECT_ENVIRONMENT=/opt/build-venv uv sync --frozen --no-install-project --only-group build
 ARG MODEL_REVISION=4c3661e5ac879a276ddc5ddc6d3f0ecc78fd5d82
 ARG MODEL_SHA256=9106b0d8d9d02ea90fc3571fffd1557cf444736f695ee40b1e57c856bc3d9494
 RUN python -c 'import sys, urllib.request; urllib.request.urlretrieve(*sys.argv[1:])' \
@@ -20,7 +21,7 @@ RUN python -c 'import sys, urllib.request; urllib.request.urlretrieve(*sys.argv[
 COPY README.md LICENSE ./
 COPY src ./src
 ARG VERSION=0.0.0
-RUN SETUPTOOLS_SCM_PRETEND_VERSION=${VERSION#v} uv build --wheel --out-dir /tmp/dist \
+RUN SETUPTOOLS_SCM_PRETEND_VERSION=${VERSION#v} uv build --wheel --no-build-isolation --python /opt/build-venv/bin/python --out-dir /tmp/dist \
 	&& uv pip install --python /opt/photobook/venv/bin/python --no-deps /tmp/dist/*.whl
 
 FROM docker.io/library/python:3.13-slim-trixie
