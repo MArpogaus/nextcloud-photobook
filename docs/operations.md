@@ -71,6 +71,8 @@ Edit the parameters with
 
 A test year is a book year after 2 earlier book years that is not
 assisted. The backtest needs 2 test years, so at least 4 book years.
+For a first test, list only the 4 latest book years in both `years` and
+`book_years`: about one night of embedding, which later runs reuse.
 
 ## Step 1: backtest
 
@@ -100,7 +102,8 @@ script is in `~/bin`.
 
 The last log line starts with `photobook: done evaluate`. Each variant has a
 table with the preview coverage per test year, the recall of the model
-and of 3 baselines, and the verdict. Only variant `moment` can pass. A
+and of 3 baselines, and the verdict. Only the variants with one photo
+per moment (`moment`, `event`) can pass. A
 stopped run resumes at the year that it was working on.
 
 ## Step 2: yearly run
