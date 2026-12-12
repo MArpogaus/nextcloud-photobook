@@ -48,7 +48,7 @@ KEYS = ["fileid", "etag", "preview"]
 CHECKPOINT_SECONDS = 600
 QUALITY_FILE = [*KEYS, "dhash", *QUALITY_COLUMNS, "features_version"]
 TARGET = re.compile(r"evaluate|[0-9]{4}")
-VARIANT = re.compile(r"^[a-z0-9_-]+$")
+VARIANT = re.compile(r"[a-z0-9_-]+")
 UNREADABLE = (OSError, EOFError, KeyError, ValueError, zipfile.BadZipFile)
 
 
@@ -425,7 +425,7 @@ def run(target: str, src: Path, state: Path) -> int:
     Returns
     -------
     int
-        0 on success, 2 when the config does not fit the target.
+        0 on success, 2 when a variant name or the config does not fit the target.
     """
     params = yaml.safe_load((state / "params.yaml").read_text())
     params["window"] = params.get("window") or {}
@@ -433,6 +433,7 @@ def run(target: str, src: Path, state: Path) -> int:
         "features"
     ]
     names = params["variants"] if target == "evaluate" else [params["variant"]]
+    manifest = read_manifest(state / "export" / "manifest.tsv")
     try:
         _check_names(names)
         configs = {
@@ -441,7 +442,6 @@ def run(target: str, src: Path, state: Path) -> int:
             )
             for n in names
         }
-        manifest = read_manifest(state / "export" / "manifest.tsv")
         if target == "evaluate":
             _check_evaluate(manifest, params, configs)
         else:
