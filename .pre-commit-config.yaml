@@ -57,3 +57,20 @@ repos:
     - commit-msg
   repo: https://github.com/codespell-project/codespell
   rev: 57b21406f092110c18776e39b0bda50d37c945c8  # frozen: v2.4.3
+- hooks:
+  - alias: complexipy-src
+    args:
+    - --max-complexity-allowed
+    - '15'
+    files: ^(src|scripts|tools)/
+    id: complexipy
+    name: complexipy (src, scripts and tools, max 15)
+  - alias: complexipy-test
+    args:
+    - --max-complexity-allowed
+    - '10'
+    files: ^test/
+    id: complexipy
+    name: complexipy (test, max 10)
+  repo: https://github.com/rohaquinlop/complexipy-pre-commit
+  rev: 6dd76489ad312530c2df68a71ea4ecad96024937  # frozen: v9.0.0
