@@ -27,8 +27,8 @@ host script and app tests need a Nextcloud stack with the app enabled and
 run with `PHOTOBOOK_DEVSTACK=1`; the docstrings of `test/test_host.py` and
 `test/test_app.py` list their variables. CI runs the fast tests on Python
 3.12, 3.13 (the image) and 3.14 for each push, and all tests on a
-schedule. Its lint job runs `php -l` on the app, checks that `info.xml`
-is well-formed, and runs `shellcheck` on the shell scripts.
+schedule. Its lint job runs `php -l` on the app and checks that
+`info.xml` is well-formed.
 
 ## Code conventions
 
