@@ -90,6 +90,34 @@ def _rank_in_moment(values: np.ndarray, moment: np.ndarray) -> np.ndarray:
     return rank
 
 
+def _pick(
+    order: np.ndarray,
+    moment: np.ndarray,
+    event: np.ndarray,
+    room: int,
+    used: set,
+    room_of: np.ndarray | None = None,
+) -> list[int]:
+    """Return up to ``room`` indices in ``order``, one per unused moment.
+
+    The picks add their moments to ``used``. With ``room_of``, each pick
+    takes one place of its event, and an event without a place gets none.
+    """
+    picks = []
+    for i in order:
+        if len(picks) >= room:
+            break
+        if moment[i] in used:
+            continue
+        if room_of is not None:
+            if room_of[event[i]] <= 0:
+                continue
+            room_of[event[i]] -= 1
+        picks.append(int(i))
+        used.add(moment[i])
+    return picks
+
+
 # %% Public functions
 def moments(meta: pd.DataFrame, emb: np.ndarray, rule: MomentRule) -> np.ndarray:
     """Label the moments of one year.
@@ -476,22 +504,14 @@ def select_events(
     pairs = np.unique(np.stack([event, moment]), axis=1)
     cap = np.bincount(pairs[0], minlength=n_events)
     quota = quotas(np.bincount(event, minlength=n_events), k, exponent, cap)
-    taken = np.bincount(event[keep_mask], minlength=n_events)
+    room_of = quota - np.bincount(event[keep_mask], minlength=n_events)
     order = np.lexsort((fileid, -score))
+    order = order[~keep_mask[order]]
+    room = k - len(chosen)
+    strict = _pick(order, moment, event, room, used, room_of)
+    loose = _pick(order, moment, event, room - len(strict), used)
     picked = np.zeros(len(fileid), dtype=bool)
-    count = len(chosen)
-    for strict in (True, False):
-        for i in order:
-            if count >= k:
-                break
-            if keep_mask[i] or picked[i] or moment[i] in used:
-                continue
-            if strict and taken[event[i]] >= quota[event[i]]:
-                continue
-            picked[i] = True
-            used.add(moment[i])
-            taken[event[i]] += 1
-            count += 1
+    picked[strict + loose] = True
     return np.asarray(chosen + list(fileid[order][picked[order]]), dtype=np.int64)
 
 
