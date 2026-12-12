@@ -1,0 +1,115 @@
+"""Tests of photobook.metrics."""
+
+import dataclasses
+
+import numpy as np
+import pandas as pd
+import pytest
+from conftest import variant
+
+from photobook import metrics
+
+
+class TestRecall:
+    """Recall and moment recall."""
+
+    def test_by_construction(self):
+        """Half of the favorites picked gives 0.5; no favorites gives NaN."""
+        assert metrics.recall(np.array([1, 2, 3]), np.array([2, 9])) == 0.5
+        assert np.isnan(metrics.recall(np.array([1]), np.array([], int)))
+
+    def test_moment_recall(self):
+        """Moments with a favorite count as hit when any of their photos is picked."""
+        fileid = np.array([1, 2, 3, 4, 5])
+        moment = np.array([0, 0, 1, 1, 2])
+        # Favorites 1 and 3 sit in moments 0 and 1; picking 2 hits moment 0.
+        got = metrics.moment_recall(np.array([2, 5]), np.array([1, 3]), fileid, moment)
+        assert got == 0.5
+
+
+class TestBaselines:
+    """The three baselines."""
+
+    fileid = np.arange(100, 110)
+    moment = np.array([0, 0, 0, 1, 2, 2, 3, 4, 4, 4])
+
+    def test_time_one_per_moment(self):
+        """Time baseline spreads over moments, one photo each."""
+        got = metrics.baseline_time(self.fileid, self.moment, 3)
+        picked = self.moment[np.isin(self.fileid, got)]
+        assert len(got) == 3 and len(set(picked)) == 3
+        assert picked[0] == 0 and picked[-1] == 4
+
+    def test_time_caps_at_moments(self):
+        """Time baseline never picks more photos than moments."""
+        assert len(metrics.baseline_time(self.fileid, self.moment, 50)) == 5
+
+    def test_random_size_and_seed(self):
+        """Random baseline draws K distinct photos, fixed by the seed."""
+        a = metrics.baseline_random(self.fileid, 4, seed=1)
+        assert len(set(a)) == 4
+        np.testing.assert_array_equal(a, metrics.baseline_random(self.fileid, 4, 1))
+
+    def test_quality_prefers_sharp(self):
+        """Quality baseline picks the sharpest photo of a moment."""
+        meta = pd.DataFrame({
+            "fileid": self.fileid[:3], "sharpness": [1.0, 3.0, 2.0],
+            "contrast": [0.2] * 3, "dark": [0.0] * 3, "bright": [0.0] * 3,
+        })  # fmt: skip
+        got = metrics.baseline_quality(meta, np.zeros(3, int), 2)
+        np.testing.assert_array_equal(got, [101])
+
+
+class TestBacktestYears:
+    """Choice of the test years."""
+
+    def test_two_earlier_book_years_and_not_assisted(self):
+        """Test years have 2 earlier book years and are not assisted."""
+        books = [2018, 2019, 2020, 2021, 2023]
+        assert metrics.backtest_years(books, [2021]) == [2020, 2023]
+
+
+@pytest.mark.slow
+class TestBacktest:
+    """Forward-chaining backtest on the synthetic library."""
+
+    def test_labels_of_the_test_year_do_not_change_the_ranking(self, years, library):
+        """Guard against a label leak from the test year into the ranking."""
+        _, truth = library
+        year, books = truth["years"][-1], truth["years"]
+        rng = np.random.default_rng(1)
+        shuffled = dict(years)
+        shuffled[year] = dataclasses.replace(
+            years[year], favorite=rng.permutation(years[year].favorite)
+        )
+        cfg = variant("moment")
+        m1, s1 = metrics.blind_rank(years, year, books, cfg)
+        m2, s2 = metrics.blind_rank(shuffled, year, books, cfg)
+        np.testing.assert_array_equal(m1, m2)
+        np.testing.assert_array_equal(s1, s2)
+
+    def test_planted_taste_passes(self, years, library):
+        """Known truth: the planted taste beats every baseline.
+
+        Measured on this generator: recall@2fav 0.79 and margin +0.34 for
+        variant moment. Bounds: margin >= the pass rule (0.10), recall
+        shortfall at most about 2x the measured 0.21.
+        """
+        _, truth = library
+        result = metrics.backtest(years, truth["years"], [], variant("moment"))
+        assert result["decision"]["pass"]
+        assert result["summary"]["model"]["recall@2fav"] >= 0.6
+        assert result["test_years"] == truth["years"][2:]
+
+    def test_top_k_never_passes(self, years, library):
+        """Only a per-moment variant can pass."""
+        _, truth = library
+        result = metrics.backtest(years, truth["years"], [], variant("topk"))
+        assert not result["decision"]["pass"]
+        assert "fail" in metrics.report("topk", result)
+
+    def test_needs_two_test_years(self, years, library):
+        """Fewer than 2 test years fail."""
+        _, truth = library
+        with pytest.raises(ValueError, match="2 test years"):
+            metrics.backtest(years, truth["years"][:3], [], variant("moment"))
