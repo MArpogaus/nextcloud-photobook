@@ -207,7 +207,7 @@ The image entry point checks `params.yaml` and the manifest in `/state`
 and runs `python -m photobook.run <year>|evaluate` there. The driver
 reads `params/` from the image directory and writes into `/state`.
 `/state/params.yaml` holds the host values (template: `params.yaml`):
-`years` (every year to process), `books.book_years`,
+`years` (every year that a run may use), `books.book_years`,
 `assisted.assisted_years`, `variants`, `variant` and `k` (0: rule in
 4.2). `params/features.yaml` comes from the image: embedder,
 `features_version`, `model_sha256`, the weights path and the preview
@@ -215,10 +215,14 @@ mount. A new image therefore brings new weights and their hash
 together. The year to select comes only from the unit instance.
 
 A run first checks the config. The driver exits with code 2 and one
-message before any heavy work in four cases. The target year is not in
-`years`. Fewer than 2 earlier book years have favorites in the
-manifest. The value `k` is out of range. The backtest has fewer than 2
-test years. Then the driver runs these steps for each year in `years`:
+message before any heavy work in these cases. A year that the run uses
+is not in `years`: the target year and its training years, or for
+`evaluate` the test years and their training years. Fewer than 2
+earlier book years exist, or fewer than 2 have favorites with a preview
+in the manifest (inside the `window`). The value `k` is out of range,
+or the target year has more than 500 favorites with a preview. The
+backtest has fewer than 2 test years. Then the driver runs these steps
+for each year that the run uses:
 
 | Step | Reads | Writes |
 |---|---|---|
@@ -238,8 +242,8 @@ a cache for each photo. The driver reuses a row when its fileid, etag
 and preview path match and the file holds the same `model_sha256` and
 `features_version`. It computes only the other photos and drops the rows
 of photos that left the list. It writes the file through a temporary
-file and a rename. It recomputes in full a file without these keys or
-with other versions. `embed` also writes its file at most every 10
+file and a rename. It recomputes in full a file that it cannot read,
+with a warning, or that has other versions. `embed` also writes its file at most every 10
 minutes, so a killed run keeps its progress. `features_version` is the
 manual switch for a change of the feature code.
 

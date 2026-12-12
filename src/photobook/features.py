@@ -408,7 +408,7 @@ def progress_printer(
     The rate counts from the creation of the callback, so create it after
     the model is loaded. It prints at most once per ``every`` seconds, and
     always when the count reaches the total. Unreadable previews keep the
-    count below the total; the stage summary then gives the last line.
+    count below the total; the summary line of the embed step then gives the last count.
 
     Parameters
     ----------

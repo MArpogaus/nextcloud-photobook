@@ -10,8 +10,7 @@ A printed photo book is one use of a year's selection, not the goal.
 State: 0.3.0 released. On `dev`: the image from `image-builder-action`
 (signed, SLSA provenance), a day window per year, hardened host
 scripts and build tools from `uv.lock`. Hooks are frozen to SHAs. A
-cache for each photo holds embeddings and quality features, and DVC is
-gone. Repo public.
+cache for each photo holds embeddings and quality features. Repo public.
 
 ## Fit with the goal
 
@@ -86,7 +85,7 @@ books. M3.1 renames once the shape is clear; no aliases before 1.0.
     so a broken JSON row cannot fail the export.
   - Undated photos never place by their date: no trip, no day event,
     no label in the year of their file time.
-  - A stage `place` after `embed` searches the dated photos of all
+  - A step `place` after `embed` searches the dated photos of all
     years in `years` (no time window) for each undated photo:
     - copy: dHash distance at most 6 and cosine at least 0.9, mostly a
       messenger copy of a photo of the library;

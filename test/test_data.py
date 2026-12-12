@@ -84,10 +84,10 @@ class TestReadManifest:
 
 
 class TestSplitYear:
-    """The per-year files of the split stage."""
+    """The per-year files of the split step."""
 
     def test_row_order_gives_same_bytes(self, library, tmp_path):
-        """Reordered manifest rows must not rerun the expensive stages (S5)."""
+        """Reordered manifest rows must not rerun the expensive steps (S5)."""
         lib, truth = library
         manifest = data.read_manifest(lib / "manifest.tsv")
         year = truth["years"][0]
