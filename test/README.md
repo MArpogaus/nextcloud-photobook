@@ -36,12 +36,12 @@ container names, the URL and the admin password).
 | `test_pyproject.py` | The build pins: `[build-system]` and the `build` group agree |
 | `test_simulations.py` | Regeneration, the bytes with trips, the planted favorites, planted trips that leave the other photos |
 | `test_trips.py` | Distances, home, trip detection on planted trips, events, the quota exponent and limits, the event selection, `params.yaml` overrides |
-| `test_pipeline.py` | S5: the driver through the entry point: select, a rerun that reuses every row, evaluate, config checks |
+| `test_pipeline.py` | S5: the driver through the entry point: select, a rerun that reuses every row, evaluate, config checks (target, variant name, k, assisted years) |
 | `test_run.py` | The per-photo cache of embed and quality, the checkpoint file, the split window |
 | `test_host.py` | `export.sql` (with places in a rolled-back transaction) and `inventory.sql` on a stack, `photobook-apply.sh` diff and scope |
 | `test_app.py` | The app's request endpoint, CSRF and stale-run rule, its page with reports and trips, and `photobook-bridge.sh` on a stack |
 | `test_units.py` | The shell lines of the root units with stand-ins for `systemctl` and `systemd-run` |
-| `test_scripts.py` | `photobook-run.sh` with stand-ins for podman, the engine and the bridge: status order, verdicts, failures, lock |
+| `test_scripts.py` | `photobook-run.sh` with stand-ins for podman, the engine and the bridge: status order, verdicts, failures, lock, engine and export flags, bad target |
 
 ## Reference numbers
 

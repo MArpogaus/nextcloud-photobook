@@ -340,6 +340,24 @@ class TestWrites:
         assert saved == [[1, 2], [1, 2, 3, 4]]
 
 
+class TestCheckpointWiring:
+    """embed_year writes the checkpoint file through the throttle."""
+
+    def test_frozen_clock_writes_once_at_the_end(self, stage, monkeypatch):
+        """Over several batches, a clock that never advances saves only at the end."""
+        monkeypatch.setattr(features, "BATCH_SIZE", 2)
+        saves = []
+        real = run._save_embed
+
+        def counted(*args):
+            saves.append(1)
+            real(*args)
+
+        monkeypatch.setattr(run, "_save_embed", counted)
+        _embed(stage, Counting(), every=10, clock=lambda: 0.0)
+        assert saves == [1]
+
+
 class TestChecks:
     """The checks of the driver before any work."""
 
