@@ -213,7 +213,7 @@ Use a two-level approach. (1) Cheap perceptual hashes (imagehash dHash/pHash, BS
   3. Link pairs whose embedding cosine is above a threshold calibrated on the user's data.
   4. Build connected components or agglomerative clusters.
   5. Keep the best-scored one or two per group.
-  
+
   The ≤10/64 figure is common practice, not taken from a primary source.
 - Hashes alone miss bursts with slight subject movement or reframing, while embeddings catch them. Embeddings alone can merge "same place, different moment" photos, which the time window guards against.
 - czkawka CLI is a good standalone, fast Rust option (MIT; built-in HEIC). It is less convenient than a Python pipeline that already has embeddings in memory.
