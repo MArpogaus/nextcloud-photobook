@@ -64,10 +64,6 @@ def _todo(files: pd.DataFrame, kept: pd.DataFrame) -> pd.DataFrame:
     return todo.reset_index(drop=True)
 
 
-def _list_order(rows: pd.DataFrame, files: pd.DataFrame) -> np.ndarray:
-    return np.argsort(pd.Index(files["fileid"]).get_indexer(rows["fileid"]))
-
-
 def _replace(path: Path, write: Callable[[Path], None]) -> None:
     path.parent.mkdir(parents=True, exist_ok=True)
     tmp = path.with_name(path.name + ".tmp")
@@ -146,15 +142,17 @@ def _throttled(
     return checkpoint
 
 
-def _load_quality(path: Path, version: int) -> pd.DataFrame | None:
-    def read(path: Path) -> pd.DataFrame | None:
+def _load_quality(path: Path, version: int) -> pd.DataFrame:
+    empty = pd.DataFrame({c: [] for c in QUALITY_FILE})
+
+    def read(path: Path) -> pd.DataFrame:
         cached = pd.read_feather(path)
         missing = [c for c in QUALITY_FILE if c not in cached.columns]
         if missing:
             raise ValueError(f"lacks the columns {missing}")
-        return cached if (cached["features_version"] == version).all() else None
+        return cached if (cached["features_version"] == version).all() else empty
 
-    return _read_cache(path, read, None)
+    return _read_cache(path, read, empty)
 
 
 def _names(params: dict, year: int, config: dict) -> list[int]:
@@ -219,7 +217,9 @@ def _write_select(state: Path, year: int, ids: np.ndarray, summary: dict) -> Non
 
 
 # %% Public functions
-def split(manifest: pd.DataFrame, year: int, state: Path, window) -> None:
+def split(
+    manifest: pd.DataFrame, year: int, state: Path, window: tuple[str, str] | None
+) -> None:
     """Write the list, meta and label files of one year and print a line.
 
     Parameters
@@ -255,8 +255,8 @@ def embed_year(
     a warning on stderr. Examples are a file that lacks a key or is cut off.
     The file is written again at most every ``every`` seconds while the
     embedding runs, and at the end. After that write, the run fails when more
-    than half of the previews of the list have no embedding. The file follows
-    the manifest order of the year.
+    than half of the previews of the list have no embedding. The file is sorted
+    by fileid, like the quality file.
 
     Parameters
     ----------
@@ -294,7 +294,7 @@ def embed_year(
             if parts
             else np.zeros((0, get_embedder().dim), np.float32)
         )
-        order = _list_order(keys, keep)
+        order = np.argsort(keys["fileid"].to_numpy())
         _save_embed(out, sha256, version, keys.iloc[order], emb[order])
 
     if not len(todo):
@@ -338,7 +338,7 @@ def quality_year(year: int, state: Path, features: dict, keep: pd.DataFrame) -> 
     out = state / "quality" / f"{year}.feather"
     version = int(features["features_version"])
     cached = _load_quality(out, version)
-    kept = files[:0] if cached is None else cached[_isin(cached, keep)]
+    kept = cached[_isin(cached, keep)]
     todo = _todo(files, kept)
     print(f"quality {year}: {len(kept)} reused, {len(todo)} to compute", flush=True)
     computed = quality_table(todo, Path(features["previews"]))
@@ -446,8 +446,7 @@ def run(target: str, src: Path, state: Path) -> int:
         if target == "evaluate":
             _check_evaluate(manifest, params, configs)
         else:
-            config = configs[params["variant"]]
-            _check_year(manifest, params, int(target), config)
+            _check_year(manifest, params, int(target), configs[params["variant"]])
     except ValueError as err:
         print(f"photobook: {err}", file=sys.stderr)
         return 2
@@ -465,7 +464,7 @@ def run(target: str, src: Path, state: Path) -> int:
     if target == "evaluate":
         evaluate_variants(state, params, configs, used)
     else:
-        select_year(int(target), state, params, config)
+        select_year(int(target), state, params, configs[params["variant"]])
     return 0
 
 

@@ -80,12 +80,8 @@ def _window_list(state, year, n):
     return full
 
 
-def _n_previews_of(files):
+def _n_previews(files):
     return int((files["preview"] != "").sum())
-
-
-def _n_previews(state, year):
-    return _n_previews_of(_list(state, year))
 
 
 class TestEmbedCache:
@@ -116,10 +112,10 @@ class TestEmbedCache:
         again = Counting()
         out = _embed(stage, again)
         assert again.seen == 1
-        assert len(out["fileid"]) == _n_previews(state, year)
+        assert len(out["fileid"]) == _n_previews(_list(state, year))
 
     def test_removed_photo_is_dropped(self, stage):
-        """A photo that left the list leaves the file; the file has manifest order."""
+        """A photo that left the list leaves the file; the file is sorted by fileid."""
         state, year, _ = stage
         _embed(stage, Counting())
         files = _list(state, year)
@@ -129,9 +125,7 @@ class TestEmbedCache:
         out = _embed(stage, again)
         assert again.seen == 0
         assert gone["fileid"] not in out["fileid"]
-        assert list(out["fileid"]) == [
-            f for f in _list(state, year)["fileid"] if f in set(out["fileid"])
-        ]
+        assert list(out["fileid"]) == sorted(out["fileid"])
 
     @pytest.mark.parametrize("change", ["version", "model"])
     def test_other_version_is_recomputed_in_full(self, stage, change):
@@ -143,7 +137,7 @@ class TestEmbedCache:
         }  # fmt: skip
         again = Counting()
         _embed((state, year, feats), again)
-        assert again.seen == _n_previews(state, year)
+        assert again.seen == _n_previews(_list(state, year))
 
     def test_file_without_keys_is_recomputed(self, stage):
         """A file without the cache keys is recomputed in full."""
@@ -154,7 +148,7 @@ class TestEmbedCache:
         )
         again = Counting()
         _embed(stage, again)
-        assert again.seen == _n_previews(state, year)
+        assert again.seen == _n_previews(_list(state, year))
 
     @pytest.mark.parametrize("keep", [0.5, 0.0, None])
     def test_unreadable_file_is_recomputed_with_a_warning(self, stage, capsys, keep):
@@ -165,7 +159,7 @@ class TestEmbedCache:
         capsys.readouterr()
         again = Counting()
         _embed(stage, again)
-        assert again.seen == _n_previews(state, year)
+        assert again.seen == _n_previews(_list(state, year))
         assert "cannot read" in capsys.readouterr().err
 
     @pytest.mark.parametrize("kind", ["pickled", "zlib", "short"])
@@ -186,7 +180,7 @@ class TestEmbedCache:
         capsys.readouterr()
         again = Counting()
         _embed(stage, again)
-        assert again.seen == _n_previews(state, year)
+        assert again.seen == _n_previews(_list(state, year))
         assert "cannot read" in capsys.readouterr().err
 
     def test_partial_file_is_reused(self, stage, monkeypatch):
@@ -199,7 +193,7 @@ class TestEmbedCache:
         assert not list((state / "embed").glob("*.tmp"))
         again = Counting()
         out = _embed(stage, again)
-        total = _n_previews(state, year)
+        total = _n_previews(_list(state, year))
         assert 0 < total - again.seen < total
         assert len(out["fileid"]) == total
 
@@ -211,7 +205,7 @@ class TestEmbedCache:
             again = Counting()
             out = _embed(stage, again)
         assert again.seen == 0
-        assert len(out["fileid"]) == _n_previews(state, year) - 1
+        assert len(out["fileid"]) == _n_previews(_list(state, year)) - 1
 
     def test_changed_preview_path_is_recomputed(self, stage):
         """A photo whose only change is its preview path is embedded again."""
@@ -230,7 +224,7 @@ class TestEmbedCache:
         state, year, _ = stage
         full = _list(state, year)
         _embed(stage, Counting(), keep=full)
-        _rewrite(state, year, full.iloc[:6])
+        _window_list(state, year, 6)
         windowed = Counting()
         _embed(stage, windowed, keep=full)
         assert windowed.seen == 0
@@ -238,18 +232,18 @@ class TestEmbedCache:
         again = Counting()
         out = _embed(stage, again, keep=full)
         assert again.seen == 0
-        assert len(out["fileid"]) == _n_previews(state, year)
+        assert len(out["fileid"]) == _n_previews(_list(state, year))
 
     def test_full_run_after_a_window_embeds_the_rest(self, stage):
         """A run with a window and then without embeds only the other photos."""
         state, year, _ = stage
         full = _window_list(state, year, 6)
-        inside = int((_list(state, year)["preview"] != "").sum())
+        inside = _n_previews(_list(state, year))
         _embed(stage, Counting(), keep=full)
         _rewrite(state, year, full)
         again = Counting()
         _embed(stage, again, keep=full)
-        assert again.seen == _n_previews(state, year) - inside
+        assert again.seen == _n_previews(_list(state, year)) - inside
 
     def test_year_without_previews_keeps_the_width(self, stage):
         """No embedding at all still has the width of the embedder."""
@@ -289,7 +283,7 @@ class TestSelectSeesTheWindow:
             windowed.loc[windowed["preview"] != "", "fileid"]
         )
         with np.load(state / "embed" / f"{year}.npz") as npz:
-            assert len(npz["fileid"]) == _n_previews_of(full)
+            assert len(npz["fileid"]) == _n_previews(full)
 
 
 class TestWrites:
@@ -405,7 +399,7 @@ class TestQualityCache:
         for _ in range(2):
             _quality(stage)
         out = pd.read_feather(state / "quality" / f"{year}.feather")
-        assert len(out) == _n_previews(state, year) - 1
+        assert len(out) == _n_previews(_list(state, year)) - 1
 
     @pytest.mark.parametrize("keep", [0.5, 0.0, None])
     def test_unreadable_file_is_recomputed_with_a_warning(self, stage, capsys, keep):
@@ -416,7 +410,7 @@ class TestQualityCache:
         capsys.readouterr()
         _quality(stage)
         captured = capsys.readouterr()
-        assert f"0 reused, {_n_previews(state, year)} to compute" in captured.out
+        assert f"0 reused, {_n_previews(_list(state, year))} to compute" in captured.out
         assert "cannot read" in captured.err
 
     def test_check_unreadable_fails_a_wrong_preview_root(self, stage):
@@ -430,13 +424,13 @@ class TestQualityCache:
         state, year, _ = stage
         full = _list(state, year)
         _quality(stage, full)
-        _rewrite(state, year, full.iloc[:6])
+        _window_list(state, year, 6)
         monkeypatch.setattr(features, "quality", pytest.fail)
         _quality(stage, full)
         _rewrite(state, year, full)
         _quality(stage, full)
         out = pd.read_feather(state / "quality" / f"{year}.feather")
-        assert len(out) == _n_previews(state, year)
+        assert len(out) == _n_previews(_list(state, year))
 
     def test_file_without_columns_is_recomputed(self, stage, capsys):
         """A file that lacks a feature column is recomputed in full."""
@@ -447,7 +441,7 @@ class TestQualityCache:
         capsys.readouterr()
         _quality(stage)
         captured = capsys.readouterr()
-        assert f"0 reused, {_n_previews(state, year)} to compute" in captured.out
+        assert f"0 reused, {_n_previews(_list(state, year))} to compute" in captured.out
         assert "cannot read" in captured.err
 
     def test_other_version_is_recomputed(self, stage):
