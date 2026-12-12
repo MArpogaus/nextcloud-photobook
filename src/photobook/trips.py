@@ -82,6 +82,42 @@ def _mode(values: pd.Series) -> str:
     return str(sorted(counts[counts == counts.max()].index)[0])
 
 
+def _away_runs(known: pd.Series, rule: TripRule) -> list[list[pd.Timestamp]]:
+    runs, current, last = [], [], None
+    for day, km in known.items():
+        away = km > rule.away_km
+        gap = (day - last).days - 1 if last is not None else 0
+        if current and (not away or gap > rule.max_gap_days):
+            runs.append(current)
+            current = []
+        if away:
+            current.append(day)
+        last = day
+    if current:
+        runs.append(current)
+    return runs
+
+
+def _trip_row(
+    meta: pd.DataFrame,
+    date: pd.Series,
+    dist: np.ndarray,
+    run: list[pd.Timestamp],
+    away_km: float,
+) -> dict:
+    start, end = run[0], run[-1]
+    inside = ((date >= start) & (date <= end)).to_numpy()
+    away = inside & (dist > away_km)
+    return {
+        "start": start.date().isoformat(),
+        "end": end.date().isoformat(),
+        "days": (end - start).days + 1,
+        "photos": int(inside.sum()),
+        "place": _mode(meta["place"][inside]),
+        "km": int(round(float(np.median(dist[away])))),
+    }
+
+
 # %% Public functions
 def with_overrides(config: dict, params: dict | None) -> dict:
     """Put the ``trips`` keys of ``params.yaml`` over those of a variant.
@@ -193,36 +229,11 @@ def detect(meta: pd.DataFrame, rule: TripRule) -> pd.DataFrame:
     dist = distance_km(base[0], base[1], lat, lon)
     known = pd.Series(dist, index=date.to_numpy()).dropna()
     known = known.groupby(level=0).median().sort_index()
-    runs, current, last = [], [], None
-    for day, km in known.items():
-        away = km > rule.away_km
-        gap = (day - last).days - 1 if last is not None else 0
-        if current and (not away or gap > rule.max_gap_days):
-            runs.append(current)
-            current = []
-        if away:
-            current.append(day)
-        last = day
-    if current:
-        runs.append(current)
-    rows = []
-    for run in runs:
-        start, end = run[0], run[-1]
-        days = (end - start).days + 1
-        if days < rule.min_days:
-            continue
-        inside = ((date >= start) & (date <= end)).to_numpy()
-        away = inside & (dist > rule.away_km)
-        rows.append(
-            {
-                "start": start.date().isoformat(),
-                "end": end.date().isoformat(),
-                "days": days,
-                "photos": int(inside.sum()),
-                "place": _mode(meta["place"][inside]),
-                "km": int(round(float(np.median(dist[away])))),
-            }
-        )
+    rows = [
+        _trip_row(meta, date, dist, run, rule.away_km)
+        for run in _away_runs(known, rule)
+        if (run[-1] - run[0]).days + 1 >= rule.min_days
+    ]
     return pd.DataFrame(rows, columns=list(TRIP_COLUMNS)) if rows else empty
 
 
