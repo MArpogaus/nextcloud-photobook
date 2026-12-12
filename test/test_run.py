@@ -59,6 +59,13 @@ def _break_preview(state, year):
     _rewrite(state, year, files)
 
 
+def _corrupt(path, keep):
+    raw = path.read_bytes()
+    path.write_bytes(
+        b"not a cache file" if keep is None else raw[: int(len(raw) * keep)]
+    )
+
+
 def _n_previews(state, year):
     return int((_list(state, year)["preview"] != "").sum())
 
@@ -130,6 +137,18 @@ class TestEmbedCache:
         again = Counting()
         _embed(stage, again)
         assert again.seen == _n_previews(state, year)
+
+    @pytest.mark.parametrize("keep", [0.5, 0.0, None])
+    def test_unreadable_file_is_recomputed_with_a_warning(self, stage, capsys, keep):
+        """A cut off, empty or foreign file is recomputed in full, not fatal."""
+        state, year, _ = stage
+        _embed(stage, Counting())
+        _corrupt(state / "embed" / f"{year}.npz", keep)
+        capsys.readouterr()
+        again = Counting()
+        _embed(stage, again)
+        assert again.seen == _n_previews(state, year)
+        assert "cannot read" in capsys.readouterr().err
 
     def test_partial_file_is_reused(self, stage, monkeypatch):
         """A run that dies keeps its progress; the next run computes the rest."""
@@ -285,6 +304,18 @@ class TestQualityCache:
             run.quality_year(year, state, feats)
         out = pd.read_feather(state / "quality" / f"{year}.feather")
         assert len(out) == _n_previews(state, year) - 1
+
+    @pytest.mark.parametrize("keep", [0.5, 0.0, None])
+    def test_unreadable_file_is_recomputed_with_a_warning(self, stage, capsys, keep):
+        """A cut off, empty or foreign file is recomputed in full, not fatal."""
+        state, year, feats = stage
+        run.quality_year(year, state, feats)
+        _corrupt(state / "quality" / f"{year}.feather", keep)
+        capsys.readouterr()
+        run.quality_year(year, state, feats)
+        captured = capsys.readouterr()
+        assert f"0 reused, {_n_previews(state, year)} to compute" in captured.out
+        assert "cannot read" in captured.err
 
     def test_other_version_is_recomputed(self, stage):
         """A file of another features version is recomputed in full."""

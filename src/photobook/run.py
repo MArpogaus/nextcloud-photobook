@@ -13,8 +13,10 @@ import json
 import os
 import sys
 import time
+import zipfile
 from collections.abc import Callable
 from pathlib import Path
+from typing import Any
 
 import numpy as np
 import pandas as pd
@@ -42,6 +44,7 @@ from photobook.trips import table, with_overrides
 # %% Globals
 KEYS = ["fileid", "etag", "preview"]
 CHECKPOINT_SECONDS = 600
+UNREADABLE = (OSError, EOFError, KeyError, ValueError, zipfile.BadZipFile)
 
 
 # %% Private helpers
@@ -71,21 +74,34 @@ def _keys_of(files: pd.DataFrame, ids: list[int]) -> pd.DataFrame:
     return files.set_index("fileid").loc[ids].reset_index()[KEYS]
 
 
+def _read_cache(path: Path, read: Callable[[Path], Any], empty: Any) -> Any:
+    if not path.exists():
+        return empty
+    try:
+        return read(path)
+    except UNREADABLE as err:
+        print(
+            f"photobook: cannot read {path}: {err!r}; computing in full",
+            file=sys.stderr,
+        )
+        return empty
+
+
 def _load_embed(
     path: Path, sha256: str, version: int
 ) -> tuple[pd.DataFrame, np.ndarray]:
     empty = pd.DataFrame({k: [] for k in KEYS}), np.zeros((0, 0), np.float32)
-    try:
+
+    def read(path: Path) -> tuple[pd.DataFrame, np.ndarray]:
         with np.load(path) as npz:
             if (
                 str(npz["model_sha256"]) != sha256
                 or int(npz["features_version"]) != version
             ):
                 return empty
-            keys = pd.DataFrame({k: npz[k] for k in KEYS})
-            return keys, npz["emb"]
-    except (FileNotFoundError, KeyError):
-        return empty
+            return pd.DataFrame({k: npz[k] for k in KEYS}), npz["emb"]
+
+    return _read_cache(path, read, empty)
 
 
 def _save_embed(
@@ -123,11 +139,11 @@ def _throttled(
 
 
 def _load_quality(path: Path, version: int) -> pd.DataFrame | None:
-    try:
+    def read(path: Path) -> pd.DataFrame | None:
         cached = pd.read_feather(path)
         return cached if (cached["features_version"] == version).all() else None
-    except (FileNotFoundError, KeyError):
-        return None
+
+    return _read_cache(path, read, None)
 
 
 def _names(params: dict, year: int, config: dict) -> list[int]:
@@ -223,7 +239,8 @@ def embed_year(
 
     The cache is ``embed/<year>.npz``. A row is reused when its fileid,
     etag and preview path match and the file holds the same model hash and
-    features version. A file that lacks a key is recomputed in full.
+    features version. A file that cannot be read, for example one that lacks a
+    key or is cut off, is recomputed in full with a warning on stderr.
     The file is written again at most every ``every`` seconds while the
     embedding runs, and at the end. Then the run fails when more than half of
     the previews of the whole list have no embedding.
@@ -285,7 +302,8 @@ def quality_year(year: int, state: Path, features: dict) -> None:
     """Compute the quality features of the photos that the cache does not hold.
 
     The cache is ``quality/<year>.feather``. It follows the rules of
-    :func:`embed_year`, with ``features_version`` as the only version. The
+    :func:`embed_year`, with ``features_version`` as the only version and the
+    same handling of a file that cannot be read. The
     run fails in the same way when more than half of the previews have no
     features.
 
