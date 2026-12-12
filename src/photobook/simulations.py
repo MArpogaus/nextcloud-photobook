@@ -205,7 +205,6 @@ def _photo_row(
 
 
 def _write_manifest(path: Path, rows: list[list]) -> None:
-    rows = sorted(rows, key=lambda r: r[0])
     path.write_text("".join("\t".join(str(v) for v in row) + "\n" for row in rows))
 
 
