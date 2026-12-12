@@ -185,6 +185,21 @@ def test_training_year_without_previews(library, tmp_path):
     assert (run.state / "select" / f"{year}.txt").read_text().split()
 
 
+def test_favorites_without_previews_stop_the_run(library, tmp_path):
+    """Training years whose favorites all lack previews exit 2 before any split."""
+    run = _setup(tmp_path, library)
+    target = str(run.truth["years"][-1])
+
+    def edit(table):
+        table.loc[table["favorite"] == "t", "preview"] = ""
+
+    _edit_manifest(run.state, edit)
+    proc = run(target, check=False)
+    assert proc.returncode == 2
+    assert "need 2 years with favorites, have []" in proc.stderr
+    assert not (run.state / "split").exists()
+
+
 @pytest.mark.parametrize("target", ["evaluate", "2021"])
 def test_book_year_outside_years_stops_the_run(library, tmp_path, target):
     """A training year that is not in years exits 2 before any split."""
@@ -214,7 +229,7 @@ def test_planted_modules_in_the_state_do_not_run(library, tmp_path):
     (run.state / "yaml.py").write_text(code)
     (run.state / "photobook").mkdir()
     (run.state / "photobook" / "__init__.py").write_text(code)
-    run(str(run.truth["years"][-1]))
+    run(str(run.truth["years"][-1]), check=False)
     assert not marker.exists()
 
 
