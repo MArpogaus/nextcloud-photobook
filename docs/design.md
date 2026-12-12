@@ -346,6 +346,41 @@ the role asserts that their keys equal the containers. A Loki rule in
   with the mean, the margin and "pass" or "fail".
 - Only aggregates leave the host, and only when the user shares them.
 
+### 4.4 Trips and events (0.3.0)
+
+- Export: a column `place`, the name of the smallest Memories place of
+  the photo with OSM admin level 2 to 8 (country to town). It stays
+  empty until the admin runs `occ memories:places-setup`. The list file
+  of a year does not change, so the new column embeds nothing again.
+- Home: the 0.1° cell with GPS photos on the most distinct days of the
+  year, at the median position of its photos. The variant config can
+  fix it (`trips.home`).
+- A day is away when the median distance of its GPS photos from home
+  exceeds `away_km` (50). A trip is a run of away days. Days without
+  GPS photos inside the run join it while the gap between away days is
+  at most `max_gap_days` (1); a home day ends the run. A trip lasts at
+  least `min_days` (2). All photos of its local dates belong to it,
+  GPS or not. Its place is the most frequent `place` of its photos.
+- Limits: a trip over New Year splits at the year boundary; a move
+  during the year makes the new home a long trip.
+- Output: `select/<year>.json` lists the trips (dates, photos,
+  suggestions, place, km from home) and `select/<year>.trips.txt` holds
+  the same as a table. The run script sends the table through the
+  bridge (`trips <year> <file>`), and the app shows it.
+- Variant `event` (candidate from 4.2): an event is a trip or one day
+  outside trips. Event e may take at most ceil(K · n_e^b / Σ n^b) of
+  the K slots, n_e its ranked photos, and no more than its number of
+  moments. The exponent b comes from the training years: the
+  multinomial likelihood of their favorites per event, on a grid from 0
+  to 1.5. Selection takes the best photo of a moment, in score order,
+  while its event is below its limit; kept favorites count toward it.
+  Slots the limits leave go to the best remaining moments. The limits
+  only stop one event from crowding out the others; forced quotas
+  (largest remainder) were tried first and lost 0.45 recall on a taste
+  that ignores events, because the remainders, not the scores, chose
+  which small events got a slot. The backtest decides between `event`
+  and `moment`; `moment` stays the default.
+
 ## 5. Tests
 
 - `simulations.py` writes a seeded manifest, tiny previews and
