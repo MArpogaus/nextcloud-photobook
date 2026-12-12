@@ -3,6 +3,7 @@
 import csv
 import json
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -72,6 +73,11 @@ def _edit_manifest(state, edit):
     table.to_csv(path, sep="\t", header=False, index=False, quoting=csv.QUOTE_NONE)
 
 
+def _to_do(stdout):
+    """Return the counts of photos that a run embedded or computed."""
+    return [int(n) for n in re.findall(r"(\d+) to (?:embed|compute)", stdout)]
+
+
 def _select(state, year):
     return [
         (state / "select" / f"{year}{name}").read_bytes()
@@ -101,9 +107,7 @@ def test_rerun_reuses_every_row(run):
     run(str(year))
     first = _select(run.state, year)
     proc = run(str(year))
-    assert "reused, 0 to embed" in proc.stdout
-    assert " to embed" not in proc.stdout.replace(" 0 to embed", "")
-    assert " to compute" not in proc.stdout.replace(" 0 to compute", "")
+    assert set(_to_do(proc.stdout)) == {0}
     assert _select(run.state, year) == first
 
 
@@ -115,8 +119,7 @@ def test_reordered_rows_keep_features(run):
     lines = manifest.read_text().splitlines(keepends=True)
     manifest.write_text("".join(reversed(lines)))
     proc = run(str(year))
-    assert " 0 to embed" in proc.stdout
-    assert " to embed" not in proc.stdout.replace(" 0 to embed", "")
+    assert set(_to_do(proc.stdout)) == {0}
 
 
 def test_evaluate(run):
