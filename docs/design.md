@@ -143,7 +143,7 @@ per NC major. E came first; F builds on it as 0.2.0.
   checked).
 - Setting tags like Recognize is easy (F2). The ML core is the hard part.
 - A Recognize fork is not the cheapest way (row A).
-- - Classifiers: SigLIP 2, imagehash, numpy sharpness and exposure; the
+- Classifiers: SigLIP 2, imagehash, numpy sharpness and exposure; the
   engine reuses Recognize's face boxes and object tags. MediaPipe,
   pyiqa, DINO and VLMs only when an ablation shows a gap.
 - digiKam as a tool: no (row H).
@@ -299,7 +299,7 @@ failed `nextcloud-photobook@` unit.
 
 ### 4.1 Data and labels
 
-- - The user writes `book_years` by hand after S1. Training for Y uses
+- The user writes `book_years` by hand after S1. Training for Y uses
   the N latest book years before Y (N in the variant, default 4). Y is
   never a training year.
 - `assisted_years`: years in which the user picked the favorites from
@@ -322,7 +322,7 @@ failed `nextcloud-photobook@` unit.
 - Variant (i): top K by score. Variant (ii): (i) with at most one photo
   per moment, the best score inside the moment. The pass decision uses
   (ii).
-- - Candidate variants, each a new `params/` file that stays: a pairwise
+- Candidate variants, each a new `params/` file that stays: a pairwise
   favorite-over-sibling ranker for the pick inside a moment, and events
   with quotas. More candidates: MMR, Recognize faces, MediaPipe eyes and
   smile, Recognize object tags. Ablation results go into
@@ -378,7 +378,7 @@ failed `nextcloud-photobook@` unit.
   (dates, photos, suggestions, place, km from home) and `select/<year>.trips.txt` holds
   the same as a table. The run script sends the table through the
   bridge (`trips <year> <file>`), and the app shows it.
-- - Variant `event` (candidate from 4.2): an event is a trip or one day
+- Variant `event` (candidate from 4.2): an event is a trip or one day
   outside trips. Event e may take at most ceil(K · n_e^b / Σ n^b) of the
   K slots, with n_e its ranked photos. It may also take no more than its
   number of moments. The exponent b comes from the training years: the
@@ -403,7 +403,7 @@ failed `nextcloud-photobook@` unit.
 - Apply script on the dev stack: favorites unchanged; only
   `photobook-<year>` changes; a second run changes nothing.
 - `export.sql` against the dev stack, per NC major.
-- Each test turns red when its guard goes.
+- Each test turns red when a change removes its guard.
 
 ## 6. Efficiency
 
@@ -480,9 +480,9 @@ slower (estimate):
   pinned models, `.containerignore` keeps photos and fixtures out. CI:
   `MArpogaus/image-builder-action` builds, verifies and pins every base
   image and attaches SLSA provenance. It signs in the environment
-  `release` with `SIGNING_SECRET`, the key of `cosign.pub`, which other
-  images of the author share. The environment admits only `main`, `dev` and `v*`
-  tags. The step 1 commands pin the image by digest. Only the provenance
+  `release` with its secret `SIGNING_SECRET`, the key of `cosign.pub`,
+  which other images of the author share. The environment admits only
+  `main`, `dev` and `v*` tags. The step 1 commands pin the image by digest. Only the provenance
   job gets an OIDC token, because the build job signs with the key. The
   SLSA attester keeps its tag, because verifiers match that tag in its
   certificate identity. Its `watch-jobs` value matches no job of the run,
@@ -497,7 +497,7 @@ slower (estimate):
 1. Step 1: repo `nextcloud-photobook`, `export.sql` and the S1 queries
    first, engine and tests on synthetic data, image and CI.
    User-owned actions: create the GitHub repo and allow pushes, add
-   the secret `SIGNING_SECRET`, set the package visibility
+   the secret `SIGNING_SECRET` of the environment `release`, set the package visibility
    (Q2). The user runs S1, then the backtest on the host; the agent runs
    S2 on the test VM.
 2. After a pass in S6: step 2, with the selfhosted cycle. The cycle is

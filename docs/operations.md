@@ -135,7 +135,9 @@ Once the units exist (see "The app"), start the backtest with
 instead. The command above reports to the app as well, if the bridge
 script is in `~/bin`.
 
-The last log line starts with `photobook: done evaluate`. Each variant has a
+The embed stage prints a line every 30 s with the photos done, the rate
+and the minutes left. The last log line starts with
+`photobook: done evaluate`. Each variant has a
 table with the preview coverage per test year, the recall of the model
 and of 3 baselines, and the verdict. Only the variants with one photo
 per moment (`moment`, `event`) can pass. A

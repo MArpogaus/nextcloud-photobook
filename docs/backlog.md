@@ -89,9 +89,9 @@ books. M3.1 renames once the shape is clear; no aliases before 1.0.
     - copy: dHash distance at most 6 and cosine at least 0.9, mostly a
       messenger copy of a photo of the library;
     - similar: cosine at least a threshold. The threshold is the
-      smallest value that puts the nearest dated photo outside ±10 min
-      into the same event (trip or day). This holds for at least 90 % of
-      sampled dated photos. No threshold reaches 90 %: no such
+      smallest calibrated value at which the nearest dated photo outside
+      ±10 min lies in the same event (trip or day). This holds for at
+      least 90 % of sampled dated photos. No threshold reaches 90 %: no such
       placements.
   - A placed photo takes the date of its match, so it joins that
     moment and its event. The engine never suggests a copy and its
