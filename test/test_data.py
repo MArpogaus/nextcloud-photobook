@@ -107,6 +107,21 @@ class TestSplitYear:
         assert n == len(files) == int((manifest["year"] == year).sum())
         assert files["fileid"].is_monotonic_increasing
 
+    def test_window_keeps_the_days(self, library, tmp_path):
+        """A window keeps the photos of its days, both ends included."""
+        lib, truth = library
+        manifest = data.read_manifest(lib / "manifest.tsv")
+        year = truth["years"][1]
+        days = manifest.loc[manifest["year"] == year, "datetaken"].dt.strftime(
+            "%Y-%m-%d"
+        )
+        first, last = sorted(days.unique())[1:3]
+        n = data.split_year(manifest, year, tmp_path, (first, last))
+        assert n == int(((days >= first) & (days <= last)).sum()) > 0
+        meta = pd.read_feather(tmp_path / f"{year}.meta.feather")
+        kept = meta["datetaken"].dt.strftime("%Y-%m-%d")
+        assert kept.min() == first and kept.max() == last
+
 
 class TestLoadPreview:
     """Opening previews."""

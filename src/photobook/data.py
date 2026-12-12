@@ -128,7 +128,12 @@ def read_manifest(path: Path) -> pd.DataFrame:
     return df
 
 
-def split_year(manifest: pd.DataFrame, year: int, outdir: Path) -> int:
+def split_year(
+    manifest: pd.DataFrame,
+    year: int,
+    outdir: Path,
+    window: tuple[str, str] | None = None,
+) -> int:
     """Write the list, meta and label files of one year.
 
     The files are sorted by fileid, so the same photos give the same bytes
@@ -143,13 +148,20 @@ def split_year(manifest: pd.DataFrame, year: int, outdir: Path) -> int:
     outdir : Path
         Directory for ``<year>.list.tsv``, ``<year>.meta.feather`` and
         ``<year>.labels.tsv``.
+    window : tuple[str, str] | None
+        First and last day (``YYYY-MM-DD``, both included) of the photos to
+        keep, for example one trip. ``None`` keeps the whole year.
 
     Returns
     -------
     int
         Number of photos of the year.
     """
-    sub = manifest[manifest["year"] == year].sort_values("fileid")
+    sub = manifest[manifest["year"] == year]
+    if window is not None:
+        day = sub["datetaken"].dt.strftime("%Y-%m-%d")
+        sub = sub[(day >= window[0]) & (day <= window[1])]
+    sub = sub.sort_values("fileid")
     sub = sub.reset_index(drop=True)
     outdir.mkdir(parents=True, exist_ok=True)
     sub[["fileid", "etag", "preview"]].to_csv(

@@ -6,7 +6,7 @@ stages:
     do:
       cmd: >-
         python scripts/split.py --manifest export/manifest.tsv
-        --year ${item} --outdir split
+        --year ${item} --outdir split --params params.yaml
       always_changed: true
       deps:
       - export/manifest.tsv
