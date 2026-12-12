@@ -50,16 +50,16 @@ class TestQuality:
         assert q["bright"] == 0.0
         assert q["colorfulness"] == 0.0
 
-    def test_unreadable_previews_fail(self, library, tmp_path):
+    def test_unreadable_previews_fail(self, library):
         """A wrong preview mount must fail, not give an empty year."""
         lib, _ = library
         files = pd.read_csv(
             lib / "manifest.tsv", sep="\t", header=None, keep_default_na=False
         ).rename(columns={0: "fileid", 10: "preview"})[["fileid", "preview"]]
+        features.check_unreadable(files, len(files))
+        features.check_unreadable(files, len(files) // 2 + 1)
         with pytest.raises(RuntimeError, match="mounted"):
-            features.quality_table(files, tmp_path)
-        with pytest.raises(RuntimeError, match="mounted"):
-            features.embed_table(files, tmp_path, features.ThumbEmbedder())
+            features.check_unreadable(files, 0)
 
 
 class TestEmbedders:

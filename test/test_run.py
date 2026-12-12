@@ -51,6 +51,13 @@ def _embed(stage_, embedder, **kwargs):
         return {k: npz[k] for k in npz.files}
 
 
+def _break_preview(state, year):
+    files = _list(state, year)
+    row = files.index[files["preview"] != ""][0]
+    files.loc[row, "preview"] = files.loc[row, "preview"].replace(".jpg", ".png")
+    _rewrite(state, year, files)
+
+
 def _n_previews(state, year):
     return int((_list(state, year)["preview"] != "").sum())
 
@@ -137,18 +144,22 @@ class TestEmbedCache:
         assert 0 < total - again.seen < total
         assert len(out["fileid"]) == total
 
-    def test_unreadable_is_judged_on_the_new_photos(self, stage):
-        """Reused rows do not hide that all the new previews are unreadable."""
+    def test_one_broken_preview_does_not_fail_reruns(self, stage):
+        """A broken preview is never cached; the share is judged on the year."""
         state, year, _ = stage
-        _embed(stage, Counting())
-        files = _list(state, year)
-        rows = files.index[files["preview"] != ""][:2]
-        files.loc[rows, "preview"] = files.loc[rows, "preview"].str.replace(
-            ".jpg", ".png"
-        )
-        _rewrite(state, year, files)
+        _break_preview(state, year)
+        for _ in range(2):
+            again = Counting()
+            out = _embed(stage, again)
+        assert again.seen == 0
+        assert len(out["fileid"]) == _n_previews(state, year) - 1
+
+    def test_wrong_preview_root_fails(self, stage):
+        """No readable preview of a year fails the run."""
+        state, year, feats = stage
+        feats = {**feats, "previews": state / "nowhere"}
         with pytest.raises(RuntimeError, match="mounted"):
-            _embed(stage, Counting())
+            _embed((state, year, feats), Counting())
 
 
 class TestQualityCache:
@@ -184,6 +195,15 @@ class TestQualityCache:
         assert "changed" in set(out["etag"])
         assert out["fileid"].is_monotonic_increasing
         assert len(out) == len(with_preview) - 1
+
+    def test_one_broken_preview_does_not_fail_reruns(self, stage):
+        """A broken preview gives no row and does not fail the reruns."""
+        state, year, feats = stage
+        _break_preview(state, year)
+        for _ in range(2):
+            run.quality_year(year, state, feats)
+        out = pd.read_feather(state / "quality" / f"{year}.feather")
+        assert len(out) == _n_previews(state, year) - 1
 
     def test_other_version_is_recomputed(self, stage):
         """A file of another features version is recomputed in full."""

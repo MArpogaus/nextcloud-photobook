@@ -57,7 +57,26 @@ def _with_preview(files: pd.DataFrame) -> int:
     return int((files["preview"] != "").sum())
 
 
-def _check_unreadable(files: pd.DataFrame, n_ok: int) -> None:
+# %% Public functions
+def check_unreadable(files: pd.DataFrame, n_ok: int) -> None:
+    """Fail when too many previews of a list cannot be read.
+
+    Call it with the whole list of a year and the count of all photos that
+    have features, reused and new, so that a few broken previews do not
+    fail every rerun.
+
+    Parameters
+    ----------
+    files : pd.DataFrame
+        Output of :func:`photobook.data.read_list`.
+    n_ok : int
+        Number of previews of ``files`` that were read.
+
+    Raises
+    ------
+    RuntimeError
+        If more than half of the previews cannot be read.
+    """
     with_preview = _with_preview(files)
     if with_preview and (with_preview - n_ok) / with_preview > MAX_UNREADABLE:
         raise RuntimeError(
@@ -66,7 +85,6 @@ def _check_unreadable(files: pd.DataFrame, n_ok: int) -> None:
         )
 
 
-# %% Public functions
 def file_sha256(path: Path) -> str:
     """Return the hex SHA-256 of a file.
 
@@ -178,17 +196,12 @@ def quality_table(files: pd.DataFrame, root: Path) -> pd.DataFrame:
     pd.DataFrame
         ``fileid``, ``dhash`` and the ``QUALITY_COLUMNS``, sorted by fileid.
 
-    Raises
-    ------
-    RuntimeError
-        If more than half of the previews cannot be read.
     """
     rows = [
         {"fileid": fid, **quality(img)}
         for fid, img in _images(files, root, QUALITY_SIZE)
         if img is not None
     ]
-    _check_unreadable(files, len(rows))
     columns = ["fileid", "dhash", *QUALITY_COLUMNS]
     df = pd.DataFrame(rows, columns=columns)
     df = df.astype({"fileid": "int64", "dhash": "uint64"})
@@ -357,11 +370,6 @@ def embed_table(
     -------
     tuple[np.ndarray, np.ndarray]
         Fileids (int64) and embeddings (float32), in list order.
-
-    Raises
-    ------
-    RuntimeError
-        If more than half of the previews cannot be read.
     """
     size = embedder.decode_size
     total = _with_preview(files)
@@ -388,7 +396,6 @@ def embed_table(
             batch_ids, batch = [], []
     if batch:
         run_batch(batch_ids, batch)
-    _check_unreadable(files, len(ids))
     emb = np.concatenate(chunks) if chunks else np.zeros((0, embedder.dim), np.float32)
     return np.asarray(ids, dtype=np.int64), emb
 

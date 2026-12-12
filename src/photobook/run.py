@@ -29,6 +29,7 @@ from photobook.data import (
 )
 from photobook.features import (
     QUALITY_COLUMNS,
+    check_unreadable,
     embed_table,
     make_embedder,
     progress_printer,
@@ -221,7 +222,8 @@ def embed_year(
     etag and preview path match and the file holds the same model hash and
     features version. A file that lacks a key is recomputed in full.
     The file is written again at most every ``every`` seconds while the
-    embedding runs, and at the end.
+    embedding runs, and at the end. Then the run fails when more than half of
+    the previews of the whole list have no embedding.
 
     Parameters
     ----------
@@ -268,13 +270,16 @@ def embed_year(
     )
     save(ids.tolist(), [emb])
     print(f"embed {year}: {len(ids)} photos in {time.monotonic() - start:.0f} s")
+    check_unreadable(files, len(kept) + len(ids))
 
 
 def quality_year(year: int, state: Path, features: dict) -> None:
     """Compute the quality features of the photos that the cache does not hold.
 
     The cache is ``quality/<year>.feather``. It follows the rules of
-    :func:`embed_year`, with ``features_version`` as the only version.
+    :func:`embed_year`, with ``features_version`` as the only version. The
+    run fails in the same way when more than half of the previews have no
+    features.
 
     Parameters
     ----------
@@ -299,6 +304,7 @@ def quality_year(year: int, state: Path, features: dict) -> None:
     result = result.sort_values("fileid").reset_index(drop=True)
     columns = [*KEYS, "dhash", *QUALITY_COLUMNS, "features_version"]
     _replace(out, lambda tmp: result[columns].to_feather(tmp))
+    check_unreadable(files, len(result))
 
 
 def select_year(year: int, state: Path, params: dict, config: dict) -> None:
