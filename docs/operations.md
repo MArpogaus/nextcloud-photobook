@@ -61,12 +61,12 @@ Edit the parameters with
 
 | Key | Meaning |
 |---|---|
-| `years` | Every year to process. |
+| `years` | Every year to process. Each run embeds every listed year once, 40 to 80 min per year on the host, so list only the years that you need. |
 | `books.book_years` | Years with a printed book. Their favorites are the labels. |
 | `assisted.assisted_years` | Book years whose favorites came from these suggestions. They train, but they are no test years. |
 | `variants` | Variants that the backtest compares. |
 | `variant` | Variant that the yearly run uses. |
-| `k` | Number of suggestions. 0 gives 2 x the median book size, clipped to 200 to 500. |
+| `k` | Number of suggestions, at most 500. 0 gives 2 x the median book size, clipped to 200 to 500. |
 
 A test year is a book year after 2 earlier book years that is not
 assisted. The backtest needs 2 test years, so at least 4 book years.
@@ -101,8 +101,10 @@ stopped run resumes at the year that it was working on.
 Step 2 adds an Ansible role, which is not built yet. The role will
 install `nextcloud-photobook@.service` and `/etc/nextcloud-photobook.env`
 (example: `host/nextcloud-photobook.env.example`).
-Each year, add the new year to `years`. After the book is printed, add it
-to `book_years`.
+Each year, add the new year to `years`. After the book is printed, add
+the year to `book_years`. Its favorites came from these suggestions, so
+also add it to `assisted_years`. Else the next backtest tests on years
+that the tool helped to pick.
 
 | Task | Command |
 |---|---|
@@ -111,7 +113,9 @@ to `book_years`.
 | Stop | `run0 systemctl stop nextcloud-photobook@<year>.service` |
 
 The run exports the manifest, ranks the year and sets the restricted tag
-`photobook-<year>`. Review the suggestions in Memories, Tags,
+`photobook-<year>`. `select/<year>.json` in the state directory lists the
+photos without a preview; backfill them as in the inventory, then run
+the year again. Review the suggestions in Memories, Tags,
 `photobook-<year>`, and mark the photos for the book as favorites. A
 second run changes the tag only after new photos, a new K or a new
 variant. After the book, remove the tag: find its id with

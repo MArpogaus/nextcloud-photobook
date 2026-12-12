@@ -329,7 +329,8 @@ slower (estimate):
 | dHash, Laplacian, exposure | 6 |
 | total | 132 |
 
-- Step 1: photos in all book years × 132 ms; 8 book years of 10k: 3 h
+- Step 1: photos in all years of `years` × 132 ms (`evaluate` and
+  `select` depend on every year); 8 book years of 10k: 3 h
   sandbox, 4.5 to 9 h on an idle host. If S4 projects more than a day
   under load, cap `book_years` to the newest 5 or 6.
 - A yearly run: 40 to 80 min for the new year on the host.
@@ -349,7 +350,8 @@ slower (estimate):
   status, log and result commands. The last log line says "done" and
   the counts. Step 1 has no alert; the user checks the log.
 - Step 2: set the variables and run the playbook once; each year add
-  the new year to `years`, and after the book to `book_years`. Start
+  the new year to `years`, and after the book to `book_years` and
+  `assisted_years` (its favorites came from the suggestions). Start
   with `run0 systemctl start --no-block nextcloud-photobook@2026.service`.
   A failure alerts through ntfy. Review in Memories → Tags →
   `photobook-2026`; favorites stay in the tag. A re-run changes the tag
@@ -380,8 +382,8 @@ slower (estimate):
   pinned models, `.containerignore` keeps photos and fixtures out. CI:
   build job without secrets; the sign job runs cosign only, by digest,
   in the GitHub environment `release`. That environment holds
-  `SIGNING_SECRET` and admits only `main`, `dev` and `v*` tags. The step 1 commands pin the image
-  by digest.
+  `SIGNING_SECRET` and admits only `main`, `dev` and `v*` tags. The
+  step 1 commands pin the image by digest.
 - Host data stays in the 0700 subvolume, out of backups.
 
 ## 10. Build order and spikes
@@ -392,8 +394,9 @@ slower (estimate):
    first, engine and tests on synthetic data, image and CI.
    User-owned actions: create the GitHub repo and allow pushes, add
    the environment `release` with `SIGNING_SECRET` and deployment
-   branches `main`, `dev` and tags `v*`, set the package visibility (Q2). The user runs S1,
-   then the backtest on the host; the agent runs S2 on the test VM.
+   branches `main`, `dev` and tags `v*`, set the package visibility
+   (Q2). The user runs S1, then the backtest on the host; the agent runs
+   S2 on the test VM.
 2. After a pass in S6: step 2, with the selfhosted cycle (fresh VM,
    deploy, second deploy `changed=0`, `functional_test.sh` with checks
    that the unit is installed and inactive and `data/photobook` is a

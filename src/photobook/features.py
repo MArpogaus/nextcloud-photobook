@@ -26,6 +26,7 @@ QUALITY_COLUMNS = (
     "colorfulness",
 )
 MAX_UNREADABLE = 0.5
+BATCH_SIZE = 32
 
 Embedder = Callable[[list[Image.Image]], np.ndarray]
 
@@ -323,7 +324,7 @@ def make_embedder(name: str, weights: Path | None, sha256: str) -> Embedder:
 
 
 def embed_table(
-    files: pd.DataFrame, root: Path, embedder: Embedder, batch_size: int = 32
+    files: pd.DataFrame, root: Path, embedder: Embedder
 ) -> tuple[np.ndarray, np.ndarray]:
     """Embed every readable preview of a list.
 
@@ -334,9 +335,8 @@ def embed_table(
     root : Path
         Preview root.
     embedder : Embedder
-        From :func:`make_embedder`.
-    batch_size : int, optional
-        Images per forward pass, by default 32.
+        From :func:`make_embedder`. It embeds ``BATCH_SIZE`` images per
+        forward pass.
 
     Returns
     -------
@@ -358,7 +358,7 @@ def embed_table(
             continue
         batch_ids.append(fid)
         batch.append(img)
-        if len(batch) == batch_size:
+        if len(batch) == BATCH_SIZE:
             chunks.append(embedder(batch))
             ids.extend(batch_ids)
             batch_ids, batch = [], []

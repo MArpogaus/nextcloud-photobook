@@ -25,7 +25,7 @@ uv run --no-sync pytest -m "not slow"
 The tests use synthetic data only (`src/photobook/simulations.py`). The
 host script tests need the dev stack and run with `PHOTOBOOK_DEVSTACK=1`;
 the docstring of `test/test_host.py` lists their variables. CI runs the
-fast tests on Python 3.12 and 3.14 for each push, and all tests on a
+fast tests on Python 3.12, 3.13 (the image) and 3.14 for each push, and all tests on a
 schedule.
 
 ## Code conventions

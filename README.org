@@ -33,7 +33,8 @@ The design and its options are in
 *** Installation
 
 CI builds and signs the image =ghcr.io/marpogaus/nextcloud-photobook=.
-The host needs no other installation. The development setup is in
+The host needs only the one-time setup in docs/operations.md. The
+development setup is in
 [[https://github.com/MArpogaus/nextcloud-photobook/blob/main/CONTRIBUTING.md][CONTRIBUTING.md]].
 
 *** Usage
