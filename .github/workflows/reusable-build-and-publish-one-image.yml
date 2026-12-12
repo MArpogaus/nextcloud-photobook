@@ -57,6 +57,7 @@ on:
 jobs:
   build_and_push_image:
     runs-on: ubuntu-latest
+    environment: release
     outputs:
       FULL_IMAGE_REF: ${{ steps.build.outputs.full-image-ref }}
       IMAGE_DIGEST: ${{ steps.build.outputs.image-digest }}
