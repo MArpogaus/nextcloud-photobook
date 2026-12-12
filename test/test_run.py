@@ -154,6 +154,14 @@ class TestEmbedCache:
         assert again.seen == 0
         assert len(out["fileid"]) == _n_previews(state, year) - 1
 
+    def test_year_without_previews_keeps_the_width(self, stage):
+        """No embedding at all still has the width of the embedder."""
+        state, year, _ = stage
+        files = _list(state, year)
+        _rewrite(state, year, files.assign(preview=""))
+        out = _embed(stage, Counting())
+        assert out["emb"].shape == (0, features.ThumbEmbedder.dim)
+
     def test_wrong_preview_root_fails(self, stage):
         """No readable preview of a year fails the run."""
         state, year, feats = stage

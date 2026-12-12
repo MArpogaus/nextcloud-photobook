@@ -234,7 +234,8 @@ def embed_year(
     features : dict
         ``previews``, ``model_sha256`` and ``features_version``.
     get_embedder : Callable[[], Callable]
-        Builds the embedder; called only when a photo needs it.
+        Builds the embedder; called when a photo needs it, and for the width
+        of the result when no photo has an embedding.
     every : float, optional
         Seconds between two checkpoints. By default ``CHECKPOINT_SECONDS``.
     clock : Callable[[], float], optional
@@ -252,14 +253,18 @@ def embed_year(
     def save(ids: list[int], chunks: list[np.ndarray]) -> None:
         keys = pd.concat([kept, _keys_of(todo, ids)], ignore_index=True)
         parts = [e for e in (kept_emb, *chunks) if len(e)]
-        emb = np.concatenate(parts) if parts else np.zeros((0, 0), np.float32)
+        emb = (
+            np.concatenate(parts)
+            if parts
+            else np.zeros((0, get_embedder().dim), np.float32)
+        )
         order = _list_order(keys, files)
         _save_embed(out, sha256, version, keys.iloc[order], emb[order])
 
     if not len(todo):
         save([], [])
         return
-    start = time.monotonic()
+    start = clock()
     embedder = get_embedder()
     ids, emb = embed_table(
         todo,
@@ -269,7 +274,7 @@ def embed_year(
         _throttled(save, every, clock),
     )
     save(ids.tolist(), [emb])
-    print(f"embed {year}: {len(ids)} photos in {time.monotonic() - start:.0f} s")
+    print(f"embed {year}: {len(ids)} photos in {clock() - start:.0f} s")
     check_unreadable(files, len(kept) + len(ids))
 
 

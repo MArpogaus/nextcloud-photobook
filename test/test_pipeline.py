@@ -1,5 +1,6 @@
 """S5: the driver through the image entry point."""
 
+import csv
 import json
 import os
 import shutil
@@ -7,9 +8,12 @@ import subprocess
 import sys
 from pathlib import Path
 
+import pandas as pd
 import pytest
 import yaml
 from conftest import REPO
+
+from photobook import data
 
 pytestmark = pytest.mark.slow
 
@@ -55,6 +59,17 @@ def _setup(root, library, **changes):
 def run(library, tmp_path_factory):
     """Return a function that runs the entry point on a fresh state."""
     return _setup(tmp_path_factory.mktemp("pipeline"), library)
+
+
+def _edit_manifest(state, edit):
+    """Apply ``edit`` to the manifest of a state, one string column each."""
+    path = state / "export" / "manifest.tsv"
+    table = pd.read_csv(
+        path, sep="\t", header=None, names=data.MANIFEST_COLUMNS, dtype=str,
+        keep_default_na=False, quoting=csv.QUOTE_NONE,
+    )  # fmt: skip
+    edit(table)
+    table.to_csv(path, sep="\t", header=False, index=False, quoting=csv.QUOTE_NONE)
 
 
 def _select(state, year):
@@ -142,12 +157,26 @@ def test_bad_config_stops_before_any_work(library, tmp_path, target, changes, me
 def test_years_without_favorites_stop_the_run(library, tmp_path):
     """Book years without favorites in the manifest exit 2 before any split."""
     run = _setup(tmp_path, library)
-    manifest = run.state / "export" / "manifest.tsv"
-    rows = [line.split("\t") for line in manifest.read_text().splitlines()]
-    for row in rows:
-        row[9] = "f"
-    manifest.write_text("".join("\t".join(r) + "\n" for r in rows))
+
+    def edit(table):
+        table["favorite"] = "f"
+
+    _edit_manifest(run.state, edit)
     proc = run("2024", check=False)
     assert proc.returncode == 2
     assert "need 2 years with favorites before 2024" in proc.stderr
     assert not (run.state / "split").exists()
+
+
+def test_training_year_without_previews(library, tmp_path):
+    """A training year with no preview gives an empty year; the run goes on."""
+    run = _setup(tmp_path, library)
+    blank = str(run.truth["years"][-3])
+
+    def edit(table):
+        table.loc[table["year"] == blank, "preview"] = ""
+
+    _edit_manifest(run.state, edit)
+    year = run.truth["years"][-1]
+    run(str(year))
+    assert (run.state / "select" / f"{year}.txt").read_text().split()
