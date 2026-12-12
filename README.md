@@ -18,6 +18,9 @@ earlier books. They appear in Memories as the restricted tag
   one photo per moment.
 - `host/photobook-apply.sh` sets the tag with `occ` and touches nothing
   else.
+- The Nextcloud app (`app/photobook`) shows the last run and the
+  backtest in the administration settings and requests a run. A root
+  path unit on the host reads the request and starts the run.
 
 The design and its options are in
 [docs/design.md](https://github.com/MArpogaus/nextcloud-photobook/blob/main/docs/design.md).
@@ -35,7 +38,8 @@ development setup is in
 
 First run the backtest on the host. It shows whether the suggestions
 beat simple baselines on your earlier books. After a pass, step 2
-installs the unit. Then start the yearly run:
+installs the unit. Then start the yearly run with "Suggest photos" in
+the app, or on the host:
 
 ``` bash
 run0 systemctl start --no-block nextcloud-photobook@2026.service
