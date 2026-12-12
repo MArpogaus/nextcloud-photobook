@@ -65,6 +65,10 @@ and the logs are in
 Commit messages follow Conventional Commits; see
 [[https://github.com/MArpogaus/nextcloud-photobook/blob/main/CONTRIBUTING.md][CONTRIBUTING.md]].
 
+** Use of LLM Coding Tools
+
+This project was developed with the help of LLM coding assistants. The authors reviewed and take responsibility for all content.
+
 ** License
 
 Distributed under the [[https://github.com/MArpogaus/nextcloud-photobook/blob/main/LICENSE][MIT License]]. The bundled SigLIP 2 weights are

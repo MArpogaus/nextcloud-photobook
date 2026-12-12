@@ -59,6 +59,10 @@ and the logs are in
 Commit messages follow Conventional Commits; see
 [CONTRIBUTING.md](https://github.com/MArpogaus/nextcloud-photobook/blob/main/CONTRIBUTING.md).
 
+## Use of LLM Coding Tools
+
+This project was developed with the help of LLM coding assistants. The authors reviewed and take responsibility for all content.
+
 ## License
 
 Distributed under the [MIT
