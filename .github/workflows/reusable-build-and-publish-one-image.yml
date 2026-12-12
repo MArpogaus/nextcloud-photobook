@@ -52,7 +52,7 @@ on:
         default: true
     secrets:
       SIGNING_SECRET:
-        required: true
+        required: false
 
 jobs:
   build_and_push_image:
