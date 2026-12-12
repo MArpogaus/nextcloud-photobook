@@ -142,7 +142,9 @@ left. The last log line starts with
 table with the preview coverage per test year, the recall of the model
 and of 3 baselines, and the verdict. Only the variants with one photo
 per moment (`moment`, `event`) can pass. A
-stopped run keeps the photos that it embedded. The next run resumes there.
+stopped run keeps the embedded photos up to the last checkpoint, at most
+10 minutes before the stop. The next run resumes there. The quality step
+has no checkpoint.
 
 ## Step 2: yearly run
 

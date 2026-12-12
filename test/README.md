@@ -29,7 +29,7 @@ container names, the URL and the admin password).
 | File | Covers |
 |---|---|
 | `conftest.py` | One synthetic library per worker; split, quality and thumb embeddings of all years |
-| `test_data.py` | Manifest validation, split determinism, the split script with a window, preview paths, year loading |
+| `test_data.py` | Manifest validation, split determinism, preview paths, year loading |
 | `test_features.py` | dHash, sharpness and exposure, embedders, sha256 check, unreadable previews |
 | `test_models.py` | Moments, rule recovery, PU mask, training years, K, selection, suggest |
 | `test_metrics.py` | Recall, baselines, test years, label-leak guard, backtest pass and fail |

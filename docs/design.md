@@ -240,12 +240,15 @@ year with the chosen `variant` and writes `select/<year>.txt`,
 writes identical files when nothing changed. `embed` and `quality` keep
 a cache for each photo. The driver reuses a row when its fileid, etag
 and preview path match and the file holds the same `model_sha256` and
-`features_version`. It computes only the other photos and drops the rows
-of photos that left the list. It writes the file through a temporary
-file and a rename. It recomputes in full a file that it cannot read,
-with a warning, or that has other versions. `embed` also writes its file at most every 10
-minutes, so a killed run keeps its progress. `features_version` is the
-manual switch for a change of the feature code.
+`features_version`. It computes only the other photos of the list and
+drops the rows of photos that left the year in the manifest. A `window`
+does not drop rows: the file keeps the photos of the year outside the
+window, and `select` and `evaluate` read only the windowed rows. It
+writes the file through a temporary file and a rename. It recomputes in
+full a file that it cannot read or that lacks a column, with a warning,
+or that has other versions. `embed` also writes its file at most every
+10 minutes, so a killed run keeps its progress. `features_version` is
+the manual switch for a change of the feature code.
 
 A late upload or a preview backfill costs only the new photos. A full
 embed takes 40 to 80 min per year on the host.
@@ -433,8 +436,11 @@ slower (estimate):
 | dHash, Laplacian, exposure | 6 |
 | total | 132 |
 
-- Step 1: photos in all years of `years` × 132 ms, because `evaluate`
-  and `select` depend on every year. 8 book years of 10k take 3 h in the
+- Step 1: photos in the years that the target uses × 132 ms. `select`
+  uses the target year and its training years. These are the N latest
+  book years before it. `evaluate` uses the test years and their training
+  years.
+  Other years are not embedded. 8 book years of 10k take 3 h in the
   sandbox and 4.5 to 9 h on an idle host. If S4 projects more than a day
   under load, cap `book_years` to the newest 5 or 6.
 - A yearly run: 40 to 80 min for the new year on the host.
