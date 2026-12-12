@@ -252,8 +252,9 @@ def backtest(
         }
         fileid = target.fileid
         positives = fileid[target.favorite]
+        book = len(positives) + len(target.missing_favorites)
         for mult in (1, 2):
-            k = mult * len(positives)
+            k = mult * book
             picks = {
                 "model": select(fileid, score, moment, k, per_moment),
                 "time": baseline_time(fileid, moment, k),
