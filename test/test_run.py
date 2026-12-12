@@ -137,16 +137,18 @@ class TestEmbedCache:
         assert 0 < total - again.seen < total
         assert len(out["fileid"]) == total
 
-    def test_unreadable_is_judged_on_the_new_photos(self, stage, tmp_path):
+    def test_unreadable_is_judged_on_the_new_photos(self, stage):
         """Reused rows do not hide that all the new previews are unreadable."""
-        state, year, feats = stage
+        state, year, _ = stage
         _embed(stage, Counting())
         files = _list(state, year)
-        files.loc[files.index[files["preview"] != ""][:2], "etag"] = "changed"
+        rows = files.index[files["preview"] != ""][:2]
+        files.loc[rows, "preview"] = files.loc[rows, "preview"].str.replace(
+            ".jpg", ".png"
+        )
         _rewrite(state, year, files)
-        nowhere = {**feats, "previews": tmp_path / "nowhere"}
         with pytest.raises(RuntimeError, match="mounted"):
-            _embed((state, year, nowhere), Counting())
+            _embed(stage, Counting())
 
 
 class TestQualityCache:
@@ -180,6 +182,7 @@ class TestQualityCache:
         out = pd.read_feather(state / "quality" / f"{year}.feather")
         assert files.loc[with_preview[1], "fileid"] not in set(out["fileid"])
         assert "changed" in set(out["etag"])
+        assert out["fileid"].is_monotonic_increasing
         assert len(out) == len(with_preview) - 1
 
     def test_other_version_is_recomputed(self, stage):
