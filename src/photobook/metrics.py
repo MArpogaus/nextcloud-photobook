@@ -13,6 +13,11 @@ RANDOM_REPEATS = 20
 PASS_MARGIN = 0.10
 DECISION = "recall@2fav"
 BASELINES = ("random", "time", "quality")
+LEGEND = (
+    "recall: share of the favorites picked; mrecall: share of the moments "
+    "with a favorite that have a pick; @fav: K = favorites; @2fav: K = 2 x "
+    "favorites"
+)
 
 
 # %% Private helpers
@@ -219,7 +224,8 @@ def backtest(
     -------
     dict
         ``rows`` (one per test year, method and metric), ``summary`` (means
-        per method and metric) and ``decision`` (margin and pass).
+        per method and metric), ``coverage`` (photos and favorites without
+        a preview per test year) and ``decision`` (margin and pass).
 
     Raises
     ------
@@ -228,12 +234,22 @@ def backtest(
     """
     tests = backtest_years(book_years, assisted_years)
     if len(tests) < 2:
-        raise ValueError(f"need at least 2 test years, have {tests}")
+        raise ValueError(
+            f"need at least 2 test years, have {tests}: a test year is a book "
+            "year after 2 earlier book years and not an assisted year"
+        )
     per_moment = bool(config["select"]["per_moment"])
     rows = []
+    coverage = {}
     for year in tests:
         moment, score = blind_rank(years, year, book_years, config)
         target = years[year]
+        coverage[year] = {
+            "photos": len(target.fileid) + len(target.missing),
+            "without_preview": len(target.missing),
+            "favorites": int(target.favorite.sum()) + len(target.missing_favorites),
+            "favorites_without_preview": len(target.missing_favorites),
+        }
         fileid = target.fileid
         positives = fileid[target.favorite]
         for mult in (1, 2):
@@ -274,6 +290,7 @@ def backtest(
         "test_years": tests,
         "rows": long.drop(columns="mult").to_dict(orient="records"),
         "summary": table.round(4).to_dict(orient="index"),
+        "coverage": coverage,
         "decision": {
             "metric": DECISION,
             "per_moment": per_moment,
@@ -297,16 +314,26 @@ def report(name: str, result: dict) -> str:
     Returns
     -------
     str
-        Table of the mean metrics, then the margin and "pass" or "fail".
+        Preview coverage, a legend, the table of the mean metrics, then the
+        margin and "pass" or "fail".
     """
-    table = pd.DataFrame.from_dict(result["summary"], orient="index")
     d = result["decision"]
+    table = pd.DataFrame.from_dict(result["summary"], orient="index")
+    table = table[[d["metric"], *sorted(set(table.columns) - {d["metric"]})]]
     verdict = "pass" if d["pass"] else "fail"
     if not d["per_moment"]:
         verdict += " (only a per-moment variant can pass)"
-    return (
-        f"variant {name}, test years {result['test_years']}\n"
-        f"{table.to_string(float_format=lambda v: f'{v:.3f}')}\n"
+    lines = [f"variant {name}, test years {result['test_years']}"]
+    for year, c in result["coverage"].items():
+        lines.append(
+            f"{year}: {c['without_preview']} of {c['photos']} photos and "
+            f"{c['favorites_without_preview']} of {c['favorites']} favorites "
+            "without preview"
+        )
+    lines += [
+        LEGEND,
+        table.to_string(float_format=lambda v: f"{v:.3f}"),
         f"margin {d['metric']}: {d['margin']:+.3f} over the best baseline "
-        f"(required {d['required']:+.2f}): {verdict}"
-    )
+        f"(required {d['required']:+.2f}): {verdict}",
+    ]
+    return "\n".join(lines)

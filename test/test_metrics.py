@@ -19,10 +19,12 @@ class TestRecall:
         assert np.isnan(metrics.recall(np.array([1]), np.array([], int)))
 
     def test_moment_recall(self):
-        """Moments with a favorite count as hit when any of their photos is picked."""
+        """Moments with a favorite count as hit when any of their photos is picked.
+
+        Favorites 1 and 3 sit in moments 0 and 1; picking 2 hits moment 0.
+        """
         fileid = np.array([1, 2, 3, 4, 5])
         moment = np.array([0, 0, 1, 1, 2])
-        # Favorites 1 and 3 sit in moments 0 and 1; picking 2 hits moment 0.
         got = metrics.moment_recall(np.array([2, 5]), np.array([1, 3]), fileid, moment)
         assert got == 0.5
 

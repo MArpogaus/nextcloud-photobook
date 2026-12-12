@@ -1,6 +1,4 @@
 #!/bin/sh
-# Image entry point: run one DVC target in the state directory.
-# Usage: entrypoint.sh <dvc repro target>, e.g. select@2026 or evaluate.
 set -eu
 src=${PHOTOBOOK_SRC:-/opt/photobook}
 state=${PHOTOBOOK_STATE:-/state}
@@ -19,4 +17,3 @@ cp "$src/dvc.yaml" dvc.yaml
 rm -rf params scripts
 cp -R "$src/params" "$src/scripts" .
 dvc repro "$@"
-echo "photobook: done $*"

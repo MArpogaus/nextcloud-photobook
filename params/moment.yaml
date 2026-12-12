@@ -1,4 +1,3 @@
-# Variant (ii): top K with at most one photo per moment.
 train:
   n_years: 4
   seed: 0

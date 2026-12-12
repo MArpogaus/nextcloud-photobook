@@ -1,6 +1,5 @@
-# Photobook pipeline. The DVC root is /state (no SCM); the image entry point
-# copies this file, params/ and scripts/ there. /state/params.yaml holds the
-# host values (template: params.yaml).
+vars:
+- params/features.yaml
 stages:
   split:
     foreach: ${years}
@@ -8,6 +7,7 @@ stages:
       cmd: >-
         python scripts/split.py --manifest export/manifest.tsv
         --year ${item} --outdir split
+      always_changed: true
       deps:
       - export/manifest.tsv
       outs:
@@ -24,14 +24,15 @@ stages:
       cmd: >-
         python scripts/embed.py --list split/${item}.list.tsv
         --previews ${features.previews} --embedder ${features.embedder}
-        --weights ${features.weights} --model-sha256 ${features.model_sha256}
+        --weights ${features.weights} --model_sha256 ${features.model_sha256}
         --out embed/${item}.npz
       deps:
       - split/${item}.list.tsv
       params:
-      - features.embedder
-      - features.features_version
-      - features.model_sha256
+      - params/features.yaml:
+        - features.embedder
+        - features.features_version
+        - features.model_sha256
       outs:
       - embed/${item}.npz:
           cache: false
@@ -45,7 +46,8 @@ stages:
       deps:
       - split/${item}.list.tsv
       params:
-      - features.features_version
+      - params/features.yaml:
+        - features.features_version
       outs:
       - quality/${item}.feather:
           cache: false
@@ -56,6 +58,8 @@ stages:
       cmd: >-
         python scripts/evaluate.py --variant ${item} --config params/${item}.yaml
         --state . ${books} ${assisted} --out evaluate/${item}.json
+        --report evaluate/${item}.txt
+      always_changed: true
       deps:
       - split
       - embed
@@ -67,6 +71,9 @@ stages:
       metrics:
       - evaluate/${item}.json:
           cache: false
+      outs:
+      - evaluate/${item}.txt:
+          cache: false
 
   select:
     foreach: ${years}
@@ -75,6 +82,7 @@ stages:
         python scripts/suggest.py --year ${item} --variant ${variant}
         --config params/${variant}.yaml --k ${k} --state . ${books}
         --outdir select
+      always_changed: true
       deps:
       - split
       - embed

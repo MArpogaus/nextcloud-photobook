@@ -1,4 +1,3 @@
-# Variant (i): top K by score.
 train:
   n_years: 4
   seed: 0
