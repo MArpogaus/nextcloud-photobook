@@ -9,7 +9,7 @@ the trips table in the app and the variant `event` (design 4.4).
 |---|---|---|---|
 | 1 | Push `dev`, `main` and the tags to the private repo; CI builds the image | agent | code off the ephemeral container, image `ghcr.io/marpogaus/nextcloud-photobook:dev` |
 | 2 | S1: `sql/inventory.sql` (read-only) | user, host | photos, favorites, previews, `no_exif_date` per year; `book_years` |
-| 3 | Image on the host: pull the signed CI image (needs the environment `release` with `SIGNING_SECRET`, Q2, Q3) or `podman build` from a checkout | user, host | the engine on the host |
+| 3 | Image on the host: pull the signed CI image by digest | user, host | the engine on the host |
 | 4 | S6 on a subset: `years` and `book_years` = the 4 latest book years, then `photobook-run.sh evaluate` | user, host | backtest tables, S4 times; embeddings that later runs reuse |
 | 5 | Release 0.3.0: docs, code review (at most 3 rounds), tag, merge | agent | trips and `event` in a release |
 | 6 | S2 on the test VM: units, path unit, bridge, app, apply | agent on the VM | the write path checked |

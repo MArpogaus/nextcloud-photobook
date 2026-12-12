@@ -476,10 +476,10 @@ slower (estimate):
   entry per assignment and user with access, no mail by default.
 - Supply chain: packages from `uv.lock` (one source archive, see 3.2),
   pinned models, `.containerignore` keeps photos and fixtures out. CI:
-  build job without secrets; the sign job runs cosign only, by digest,
-  in the GitHub environment `release`. That environment holds
-  `SIGNING_SECRET` and admits only `main`, `dev` and `v*` tags. The
-  step 1 commands pin the image by digest.
+  `MArpogaus/image-builder-action` builds, verifies and pins every base
+  image, signs with the repository secret `SIGNING_SECRET` (the key of
+  `cosign.pub`, shared with the other home-server images) and attaches
+  SLSA provenance. The step 1 commands pin the image by digest.
 - Host data stays in the 0700 subvolume, out of backups.
 
 ## 10. Build order and spikes
@@ -489,8 +489,7 @@ slower (estimate):
 1. Step 1: repo `nextcloud-photobook`, `export.sql` and the S1 queries
    first, engine and tests on synthetic data, image and CI.
    User-owned actions: create the GitHub repo and allow pushes, add
-   the environment `release` with `SIGNING_SECRET` and deployment
-   branches `main`, `dev` and tags `v*`, set the package visibility
+   the repository secret `SIGNING_SECRET`, set the package visibility
    (Q2). The user runs S1, then the backtest on the host; the agent runs
    S2 on the test VM.
 2. After a pass in S6: step 2, with the selfhosted cycle (fresh VM,
