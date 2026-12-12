@@ -183,6 +183,12 @@ def _favorites(manifest: pd.DataFrame, params: dict, year: int) -> int:
     return int((rows["favorite"] & (rows["preview"] != "")).sum())
 
 
+def _check_embed(manifest: pd.DataFrame, years: list[int]) -> None:
+    empty = [y for y in years if not (manifest["year"] == y).any()]
+    if empty:
+        raise ValueError(f"embed years {empty} have no rows in the manifest")
+
+
 def _check_names(names: list) -> None:
     bad = [n for n in names if not VARIANT.fullmatch(str(n))]
     if bad:
@@ -426,16 +432,20 @@ def run(target: str, src: Path, state: Path) -> int:
     -------
     int
         0 on success, 2 when a variant name or the config does not fit the target.
+        After the target, the years of the optional ``embed`` list that the
+        target did not use get split, embed and quality.
     """
     params = yaml.safe_load((state / "params.yaml").read_text())
     params["window"] = params.get("window") or {}
     features = yaml.safe_load((src / "params" / "features.yaml").read_text())[
         "features"
     ]
+    embed = [int(y) for y in params.get("embed") or []]
     names = params["variants"] if target == "evaluate" else [params["variant"]]
     manifest = read_manifest(state / "export" / "manifest.tsv")
     try:
         _check_names(names)
+        _check_embed(manifest, embed)
         configs = {
             n: with_overrides(
                 yaml.safe_load((src / "params" / f"{n}.yaml").read_text()), params
@@ -455,15 +465,21 @@ def run(target: str, src: Path, state: Path) -> int:
         )
     )
     used = _used(params, _targets(params, target), configs)
-    for year in used:
+
+    def prepare(year: int) -> None:
         split(manifest, year, state, _window(params["window"], year))
         keep = year_rows(manifest, year)[KEYS]
         embed_year(year, state, features, get_embedder, keep=keep)
         quality_year(year, state, features, keep)
+
+    for year in used:
+        prepare(year)
     if target == "evaluate":
         evaluate_variants(state, params, configs, used)
     else:
         select_year(int(target), state, params, configs[params["variant"]])
+    for year in dict.fromkeys(y for y in embed if y not in used):
+        prepare(year)
     return 0
 
 

@@ -366,3 +366,50 @@ def test_two_used_years_build_the_embedder_once(library, tmp_path, monkeypatch):
     driver.run(str(year), run.src, run.state)
     assert len(list((run.state / "embed").glob("*.npz"))) > 1
     assert len(built) == 1
+
+
+def test_embed_years_are_prepared_after_the_target(library, tmp_path):
+    """A listed year that the target does not use gets embed and quality files."""
+    years = library[1]["years"]
+    run = _setup(tmp_path, library, embed=[years[0]])
+    out = run(str(years[-1])).stdout
+    assert (run.state / "embed" / f"{years[0]}.npz").exists()
+    assert (run.state / "quality" / f"{years[0]}.feather").exists()
+    assert out.index(f"select {years[-1]}:") < out.index(f"embed {years[0]}:")
+
+
+def test_select_output_exists_before_a_backfill_year_fails(library, tmp_path):
+    """A failing backfill year fails the run after select wrote its files."""
+    years = library[1]["years"]
+    run = _setup(tmp_path, library, embed=[years[0]])
+
+    def edit(table):
+        rows = table["year"] == str(years[0])
+        table.loc[rows, "preview"] = table.loc[rows, "preview"].str.replace(
+            r"/[0-9]+-[0-9]+\.", "/1-1.", regex=True
+        )
+
+    _edit_manifest(run.state, edit)
+    proc = run(str(years[-1]), check=False)
+    assert proc.returncode != 0
+    assert "mounted" in proc.stderr
+    assert (run.state / "select" / f"{years[-1]}.txt").read_text().split()
+
+
+def test_embed_year_that_the_target_used_runs_once(library, tmp_path):
+    """A listed year that the target used, or a repeated one, is not done twice."""
+    years = library[1]["years"]
+    listed = [years[-1], years[-2], years[0], years[0]]
+    run = _setup(tmp_path, library, embed=listed)
+    out = run(str(years[-1])).stdout
+    for year in (years[-1], years[-2], years[0]):
+        assert len(re.findall(rf"embed {year}: \d+ reused", out)) == 1
+
+
+def test_embed_year_without_manifest_rows_stops_the_run(library, tmp_path):
+    """A listed year that has no rows in the manifest exits 2 before any split."""
+    run = _setup(tmp_path, library, embed=[1999])
+    proc = run(str(run.truth["years"][-1]), check=False)
+    assert proc.returncode == 2
+    assert "[1999] have no rows" in proc.stderr
+    assert not (run.state / "split").exists()

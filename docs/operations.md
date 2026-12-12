@@ -68,6 +68,7 @@ Edit the parameters with
 | Key | Meaning |
 |---|---|
 | `years` | Every year that a run may use: the book years and the years to select. A run embeds only the years that it needs. The first run embeds every photo, 40 to 80 min per year on the host. A later run embeds only new or changed photos. |
+| `embed` | Optional list of years. After its own work, a run also embeds these years and computes their quality features, for years that the run did not use. A listed year needs rows in the manifest, but no favorites. Else the run exits 2 before any work. |
 | `books.book_years` | Years with a printed book. Their favorites are the labels. |
 | `assisted.assisted_years` | Book years whose favorites came from these suggestions. They train, but they are no test years. |
 | `variants` | Variants that the backtest compares. A name has only the characters `a-z`, `0-9`, `_` and `-`. |

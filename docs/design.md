@@ -209,7 +209,7 @@ reads `params/` from the image directory and writes into `/state`.
 `/state/params.yaml` holds the host values (template: `params.yaml`):
 `years` (every year that a run may use), `books.book_years`,
 `assisted.assisted_years`, `variants`, `variant` and `k` (0: rule in
-4.2). `params/features.yaml` comes from the image: embedder,
+4.2). The optional `embed` lists years that a run embeds after its own work. `params/features.yaml` comes from the image: embedder,
 `features_version`, `model_sha256`, the weights path and the preview
 mount. A new image therefore brings new weights and their hash
 together. The year to select comes only from the unit instance.
