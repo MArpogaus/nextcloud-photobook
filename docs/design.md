@@ -404,7 +404,7 @@ slower (estimate):
 | ID | Question | Who, where |
 |---|---|---|
 | S1 | Favorites per year against book sizes (gives `book_years`); photos outside the home storage; 1024 preview coverage incl. pre-NC-33 previews; no EXIF date; production `dbuser` | user, host, read-only SQL from the agent |
-| S2 | `--cgroups=split` limits, SELinux `:Z`, preview permissions, nested `systemd-run`, journal commands, activity entries | agent on the test VM (user starts it) |
+| S2 | `--cgroups=split` limits, SELinux `:Z` with the nested `export:ro` mount, preview permissions, nested `systemd-run`, a stop of the root unit stops the inner unit, journal commands, activity entries | agent on the test VM (user starts it) |
 | S3 | CI build and sign by digest; host pulls; image size | agent (CI), agent on the VM |
 | S4 | Time and peak RSS per photo and of `evaluate` under load | user, host |
 | S5 | DVC with the production run flags: no SCM, read-only root, foreach lists, folder deps, unchanged lists compute nothing | agent, sandbox |

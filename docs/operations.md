@@ -13,7 +13,7 @@ test VM first.
 root-gate on --timer 12h
 IMAGE=ghcr.io/marpogaus/nextcloud-photobook@sha256:<digest>
 NC_USER=<your Nextcloud user id>
-nc() { run0 systemd-run --machine=nextcloud@ --user --wait --pipe --collect --quiet "$@"; }
+ncu() { run0 systemd-run --machine=nextcloud@ --user --wait --pipe --collect --quiet "$@"; }
 ```
 
 The digest is in the step summary of the image workflow run. Always pin
@@ -28,10 +28,10 @@ template out of the image.
 ```sh
 run0 -u nextcloud btrfs subvolume create /var/services/nextcloud/data/photobook
 run0 -u nextcloud chmod 0700 /var/services/nextcloud/data/photobook
-nc sh -c 'mkdir -p ~/bin && for f in photobook-run.sh photobook-apply.sh; do
-  podman run --rm --network=none --entrypoint cat "$1" /opt/photobook/host/$f > ~/bin/$f
+ncu sh -c 'mkdir -p ~/bin && for f in photobook-run.sh photobook-apply.sh; do
+  podman run --rm --network=none --cap-drop=all --read-only --entrypoint cat "$1" /opt/photobook/host/$f > ~/bin/$f
   chmod 0755 ~/bin/$f; done' sh "$IMAGE"
-nc sh -c 'podman run --rm --network=none --entrypoint cat "$1" /opt/photobook/params.yaml \
+ncu sh -c 'podman run --rm --network=none --cap-drop=all --read-only --entrypoint cat "$1" /opt/photobook/params.yaml \
   > ~/data/photobook/params.yaml' sh "$IMAGE"
 ```
 
@@ -41,7 +41,7 @@ The inventory query prints photos, favorites and preview coverage per
 year. It runs in a read-only database session.
 
 ```sh
-nc sh -c 'podman run --rm --network=none --entrypoint cat "$1" /opt/photobook/sql/inventory.sql |
+ncu sh -c 'podman run --rm --network=none --cap-drop=all --read-only --entrypoint cat "$1" /opt/photobook/sql/inventory.sql |
   podman exec -i -u postgres -e PGOPTIONS="-c default_transaction_read_only=on" nextcloud-db \
   psql -U nextcloud -d nextcloud -v ON_ERROR_STOP=1 -v uid="$2"' sh "$IMAGE" "$NC_USER"
 ```
@@ -52,12 +52,12 @@ nc sh -c 'podman run --rm --network=none --entrypoint cat "$1" /opt/photobook/sq
   and a favorite without a preview loses its label. `no_1024_gb` is the
   size of the originals that a backfill reads.
 - Backfill the previews of one folder before a run:
-  `podman exec -u www-data nextcloud-app php occ preview:generate-all --path="/<user>/files/<folder>"`.
+  `ncu podman exec -u www-data nextcloud-app php occ preview:generate-all --path="/<user>/files/<folder>"`.
 
 ## Parameters
 
-Edit `/var/services/nextcloud/data/photobook/params.yaml` with
-`run0 -u nextcloud vi`.
+Edit the parameters with
+`run0 -u nextcloud vi /var/services/nextcloud/data/photobook/params.yaml`.
 
 | Key | Meaning |
 |---|---|
@@ -89,7 +89,7 @@ run0 systemd-run --unit=photobook-backtest --collect \
 |---|---|
 | Follow the log | `run0 journalctl -u photobook-backtest -f` |
 | Stop | `run0 systemctl --machine=nextcloud@ --user stop photobook-run` |
-| Read the result | `nc sh -c 'cat ~/data/photobook/evaluate/*.txt'` |
+| Read the result | `ncu sh -c 'cat ~/data/photobook/evaluate/*.txt'` |
 
 The last log line starts with `photobook: done evaluate`. Each variant has a
 table with the preview coverage per test year, the recall of the model
@@ -114,7 +114,9 @@ The run exports the manifest, ranks the year and sets the restricted tag
 `photobook-<year>`. Review the suggestions in Memories, Tags,
 `photobook-<year>`, and mark the photos for the book as favorites. A
 second run changes the tag only after new photos, a new K or a new
-variant. After the book, remove the tag with `occ tag:delete <id>`.
+variant. After the book, remove the tag: find its id with
+`ncu podman exec -u www-data nextcloud-app php occ tag:list`, then run
+`ncu podman exec -u www-data nextcloud-app php occ tag:delete <id>`.
 
 ## Host scripts
 
@@ -138,5 +140,7 @@ service user.
 
 The unit reads `PHOTOBOOK_SERVICE_USER`, `PHOTOBOOK_SERVICE_HOME`,
 `PHOTOBOOK_IMAGE`, `PHOTOBOOK_USER`, `PHOTOBOOK_MEMORY` and
-`PHOTOBOOK_CPU` from `/etc/nextcloud-photobook.env`. For the memory
+`PHOTOBOOK_CPU` from `/etc/nextcloud-photobook.env`. It passes only the
+image and the user to the scripts; the other variables keep their
+defaults. A lower `PHOTOBOOK_CPU` slows the 3 engine threads down. For the memory
 limit, see the peak memory in `docs/design.md`, section 6.

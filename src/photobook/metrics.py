@@ -14,9 +14,9 @@ PASS_MARGIN = 0.10
 DECISION = "recall@2fav"
 BASELINES = ("random", "time", "quality")
 LEGEND = (
-    "recall: share of the favorites picked; mrecall: share of the moments "
-    "with a favorite that have a pick; @fav: K = favorites; @2fav: K = 2 x "
-    "favorites"
+    "means over the test years; recall: share of the favorites picked; "
+    "mrecall: share of the moments with a favorite that have a pick; "
+    "@2fav: K = 2 x favorites; @fav: K = favorites"
 )
 
 
@@ -24,6 +24,11 @@ LEGEND = (
 def _zscore(x: np.ndarray) -> np.ndarray:
     sd = x.std()
     return (x - x.mean()) / sd if sd > 0 else np.zeros_like(x)
+
+
+def _column_order(metric: str) -> tuple[bool, bool]:
+    family, k = metric.split("@")
+    return family != "recall", k != "2fav"
 
 
 # %% Public functions
@@ -320,7 +325,7 @@ def report(name: str, result: dict) -> str:
     """
     d = result["decision"]
     table = pd.DataFrame.from_dict(result["summary"], orient="index")
-    table = table[[d["metric"], *sorted(set(table.columns) - {d["metric"]})]]
+    table = table[sorted(table.columns, key=_column_order)]
     verdict = "pass" if d["pass"] else "fail"
     if not d["per_moment"]:
         verdict += " (only a per-moment variant can pass)"
