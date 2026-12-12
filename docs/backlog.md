@@ -23,6 +23,10 @@ engine's state.
 - The time goes into embedding the training years: 40 to 80 min per year
   on 3 threads. One book year trains a smoke run; the backtest showed
   that 4 book years rank better.
+- The host's `/etc/containers/policy.json` rejects every image it does
+  not list. `ghcr.io/marpogaus` needs a signature for
+  `marpogaus-cosign.pub`, the key of `cosign.pub`. A host build fails on
+  the unlisted uv and python bases, so the CI image is the only path.
 - `image-builder-action` resolves each `FROM` tag itself and refuses a
   `tag@digest` reference.
 - A window holds no home photos, so the trips table of a window needs
