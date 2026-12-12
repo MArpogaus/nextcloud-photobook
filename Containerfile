@@ -33,7 +33,6 @@ LABEL org.opencontainers.image.source="https://github.com/MArpogaus/nextcloud-ph
 ENV PATH=/opt/photobook/venv/bin:$PATH \
 	PYTHONDONTWRITEBYTECODE=1 \
 	PYTHONUNBUFFERED=1 \
-	HF_HUB_OFFLINE=1 \
 	DVC_NO_ANALYTICS=1
 COPY --from=build /opt/photobook /opt/photobook
 COPY dvc.yaml params.yaml entrypoint.sh /opt/photobook/

@@ -171,14 +171,13 @@ def read_list(path: Path) -> pd.DataFrame:
     pd.DataFrame
         Columns ``fileid``, ``etag`` and ``preview`` (empty when missing).
     """
-    df = pd.read_csv(
+    return pd.read_csv(
         path,
         sep="\t",
         dtype={"fileid": "int64", "etag": str, "preview": str},
         keep_default_na=False,
         quoting=csv.QUOTE_NONE,
     )
-    return df
 
 
 def load_preview(root: Path, rel: str, size: int) -> Image.Image:

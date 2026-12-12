@@ -18,14 +18,11 @@ def main() -> None:
     parser.add_argument("--embedder", required=True)
     parser.add_argument("--weights", type=Path)
     parser.add_argument("--model_sha256", default="")
-    parser.add_argument("--batch_size", type=int, default=32)
     parser.add_argument("--out", type=Path, required=True)
     args = parser.parse_args()
     start = time.monotonic()
     embedder = make_embedder(args.embedder, args.weights, args.model_sha256)
-    fileid, emb = embed_table(
-        read_list(args.list), args.previews, embedder, args.batch_size
-    )
+    fileid, emb = embed_table(read_list(args.list), args.previews, embedder)
     args.out.parent.mkdir(parents=True, exist_ok=True)
     with open(args.out, "wb") as fh:
         np.savez(fh, fileid=fileid, emb=emb)

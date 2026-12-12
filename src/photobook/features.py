@@ -82,7 +82,7 @@ def file_sha256(path: Path) -> str:
 
 
 def dhash(img: Image.Image) -> int:
-    """Return the 64-bit difference hash of an image as a signed integer.
+    """Return the 64-bit difference hash of an image.
 
     Parameters
     ----------
