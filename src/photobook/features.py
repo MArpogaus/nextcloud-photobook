@@ -53,8 +53,12 @@ def _images(
             yield int(fileid), None
 
 
+def _with_preview(files: pd.DataFrame) -> int:
+    return int((files["preview"] != "").sum())
+
+
 def _check_unreadable(files: pd.DataFrame, n_ok: int) -> None:
-    with_preview = int((files["preview"] != "").sum())
+    with_preview = _with_preview(files)
     if with_preview and (with_preview - n_ok) / with_preview > MAX_UNREADABLE:
         raise RuntimeError(
             f"only {n_ok} of {with_preview} previews readable; "
@@ -356,7 +360,7 @@ def embed_table(
         If more than half of the previews cannot be read.
     """
     size = embedder.decode_size
-    total = int((files["preview"] != "").sum())
+    total = _with_preview(files)
     ids: list[int] = []
     chunks: list[np.ndarray] = []
     batch_ids: list[int] = []
@@ -389,7 +393,8 @@ def progress_printer(
 
     The rate counts from the creation of the callback, so create it after
     the model is loaded. It prints at most once per ``every`` seconds, and
-    always when the last photo is done.
+    always when the count reaches the total. Unreadable previews keep the
+    count below the total; the stage summary then gives the last line.
 
     Parameters
     ----------
