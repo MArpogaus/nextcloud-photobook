@@ -8,7 +8,7 @@ import yaml
 
 from photobook.data import load_year
 from photobook.models import suggest, training_years
-from photobook.trips import table
+from photobook.trips import table, with_overrides
 
 
 def main() -> None:
@@ -23,6 +23,9 @@ def main() -> None:
     parser.add_argument("--outdir", type=Path, required=True)
     args = parser.parse_args()
     config = yaml.safe_load(args.config.read_text())
+    params = args.state / "params.yaml"
+    if params.exists():
+        config = with_overrides(config, yaml.safe_load(params.read_text()))
     names = training_years(args.year, args.book_years, config["train"]["n_years"])
     years = {y: load_year(args.state, y) for y in {args.year, *names}}
     ids, summary = suggest(years, args.year, args.book_years, config, args.k)

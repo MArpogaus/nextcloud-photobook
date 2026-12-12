@@ -8,6 +8,7 @@ import yaml
 
 from photobook.data import load_year
 from photobook.metrics import backtest, report
+from photobook.trips import with_overrides
 
 
 def main() -> None:
@@ -22,6 +23,9 @@ def main() -> None:
     parser.add_argument("--report", type=Path, required=True)
     args = parser.parse_args()
     config = yaml.safe_load(args.config.read_text())
+    params = args.state / "params.yaml"
+    if params.exists():
+        config = with_overrides(config, yaml.safe_load(params.read_text()))
     years = {y: load_year(args.state, y) for y in sorted(set(args.book_years))}
     result = backtest(years, args.book_years, args.assisted_years, config)
     args.out.parent.mkdir(parents=True, exist_ok=True)

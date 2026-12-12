@@ -50,6 +50,23 @@ class TestDistance:
         assert trips.distance_km(*HOME, *HOME) == 0
 
 
+class TestConfig:
+    """The trip rule from a variant config and params.yaml."""
+
+    def test_params_override_the_variant(self):
+        """Keys of params.yaml win; the others keep the variant's values."""
+        config = {"select": {}, "trips": {"away_km": 50, "min_days": 2}}
+        merged = trips.with_overrides(config, {"trips": {"home": [47.1, 8.2]}})
+        rule = trips.TripRule.from_config(merged)
+        assert rule == trips.TripRule(away_km=50, min_days=2, home=(47.1, 8.2))
+        assert config["trips"] == {"away_km": 50, "min_days": 2}
+
+    def test_no_block_keeps_the_defaults(self):
+        """Without trips blocks the rule has its defaults."""
+        merged = trips.with_overrides({"select": {}}, {"years": [2024]})
+        assert trips.TripRule.from_config(merged) == trips.TripRule()
+
+
 class TestHome:
     """The home estimate."""
 

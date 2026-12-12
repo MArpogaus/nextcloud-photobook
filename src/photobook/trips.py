@@ -83,6 +83,25 @@ def _mode(values: pd.Series) -> str:
 
 
 # %% Public functions
+def with_overrides(config: dict, params: dict | None) -> dict:
+    """Put the ``trips`` keys of ``params.yaml`` over those of a variant.
+
+    Parameters
+    ----------
+    config : dict
+        Variant config.
+    params : dict | None
+        Content of ``params.yaml``; its optional ``trips`` block wins.
+
+    Returns
+    -------
+    dict
+        A copy of ``config`` with the merged ``trips`` block.
+    """
+    overrides = (params or {}).get("trips") or {}
+    return {**config, "trips": {**(config.get("trips") or {}), **overrides}}
+
+
 def distance_km(lat1, lon1, lat2, lon2) -> np.ndarray:
     """Great-circle distance by the haversine formula.
 
