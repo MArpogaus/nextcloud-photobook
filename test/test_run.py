@@ -115,7 +115,7 @@ class TestEmbedCache:
         assert len(out["fileid"]) == _n_previews(_list(state, year))
 
     def test_removed_photo_is_dropped(self, stage):
-        """A photo that left the list leaves the file; the file is sorted by fileid."""
+        """A photo that left the list leaves the file; the others keep their vectors."""
         state, year, _ = stage
         first = _embed(stage, Counting())
         files = _list(state, year)
@@ -125,7 +125,6 @@ class TestEmbedCache:
         out = _embed(stage, again)
         assert again.seen == 0
         assert gone["fileid"] not in out["fileid"]
-        assert list(out["fileid"]) == sorted(out["fileid"])
         before = dict(zip(first["fileid"], first["emb"], strict=True))
         for fileid, vector in zip(out["fileid"], out["emb"], strict=True):
             np.testing.assert_array_equal(vector, before[fileid])
@@ -425,7 +424,7 @@ class TestQualityCache:
     """The quality features are reused for each photo."""
 
     def test_second_run_computes_nothing(self, stage, monkeypatch, capsys):
-        """Unchanged photos are reused; the table is sorted by fileid."""
+        """Unchanged photos are reused and the file stays the same."""
         state, year, _ = stage
         _quality(stage)
         first = pd.read_feather(state / "quality" / f"{year}.feather")
@@ -437,7 +436,6 @@ class TestQualityCache:
         assert f"quality {year}: {len(first)} reused, 0 to compute" in (
             capsys.readouterr().out
         )
-        assert first["fileid"].is_monotonic_increasing
         assert {"etag", "preview", "features_version"} <= set(first.columns)
 
     def test_changed_etag_and_removed_photo(self, stage):
@@ -452,7 +450,6 @@ class TestQualityCache:
         out = pd.read_feather(state / "quality" / f"{year}.feather")
         assert files.loc[with_preview[1], "fileid"] not in set(out["fileid"])
         assert "changed" in set(out["etag"])
-        assert out["fileid"].is_monotonic_increasing
         assert len(out) == len(with_preview) - 1
 
     def test_one_broken_preview_does_not_fail_reruns(self, stage):

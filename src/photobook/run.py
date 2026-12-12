@@ -255,8 +255,8 @@ def embed_year(
     a warning on stderr. Examples are a file that lacks a key or is cut off.
     The file is written again at most every ``every`` seconds while the
     embedding runs, and at the end. After that write, the run fails when more
-    than half of the previews of the list have no embedding. The file is sorted
-    by fileid, like the quality file.
+    than half of the previews of the list have no embedding. The file keeps the
+    rows that were reused, then the new rows.
 
     Parameters
     ----------
@@ -294,8 +294,7 @@ def embed_year(
             if parts
             else np.zeros((0, get_embedder().dim), np.float32)
         )
-        order = np.argsort(keys["fileid"].to_numpy())
-        _save_embed(out, sha256, version, keys.iloc[order], emb[order])
+        _save_embed(out, sha256, version, keys, emb)
 
     if not len(todo):
         save([], [])
@@ -317,9 +316,9 @@ def embed_year(
 def quality_year(year: int, state: Path, features: dict, keep: pd.DataFrame) -> None:
     """Compute the quality features of the photos that the cache does not hold.
 
-    The cache is ``quality/<year>.feather``, sorted by fileid. It follows
-    :func:`embed_year`, with ``features_version`` as its only version. The
-    run fails when more than half of the previews have no features.
+    The cache is ``quality/<year>.feather``. It follows :func:`embed_year`, with
+    ``features_version`` as its only version. The run fails when more than half
+    of the previews have no features.
 
     Parameters
     ----------
@@ -343,7 +342,6 @@ def quality_year(year: int, state: Path, features: dict, keep: pd.DataFrame) -> 
     computed = computed.merge(todo[KEYS], on="fileid").assign(features_version=version)
     parts = [p for p in (kept, computed) if len(p)]
     result = pd.concat(parts or [computed], ignore_index=True)
-    result = result.sort_values("fileid").reset_index(drop=True)
     _replace(out, lambda tmp: result[QUALITY_FILE].to_feather(tmp))
     check_unreadable(files, int(_isin(result, files).sum()))
 

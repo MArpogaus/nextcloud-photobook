@@ -301,7 +301,7 @@ def test_window_run_then_full_run(library, tmp_path):
         with np.load(run.state / "embed" / f"{year}.npz") as npz:
             embedded = npz["fileid"].tolist()
         saved = pd.read_feather(run.state / "quality" / f"{year}.feather")
-        return embedded, saved["fileid"].tolist()
+        return set(embedded), set(saved["fileid"])
 
     out = run(str(year)).stdout
     assert f"split {year}: {n_in} photos from {window[0]} to {window[1]}\n" in out
@@ -318,13 +318,13 @@ def test_window_run_then_full_run(library, tmp_path):
     assert _counts(out, "embed", year) == (cut[1], cut[0] - cut[1])
     assert _counts(out, "quality", year) == (cut[1], cut[0] - cut[1])
     assert sum(_to_do(out)) == 2 * (cut[0] - cut[1])
-    assert cached() == (previews, sorted(previews))
+    assert cached() == (set(previews),) * 2
 
     _with_window(run.state, year, window)
     out = run(str(year)).stdout
     assert _counts(out, "embed", year) == (cut[0], 0)
     assert _counts(out, "quality", year) == (cut[0], 0)
-    assert cached() == (previews, sorted(previews))
+    assert cached() == (set(previews),) * 2
     assert _select(run.state, year) == windowed
 
 
