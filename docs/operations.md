@@ -70,8 +70,8 @@ Edit the parameters with
 | `years` | Every year that a run may use: the book years and the years to select. A run embeds only the years that it needs. The first run embeds every photo, 40 to 80 min per year on the host. A later run embeds only new or changed photos. |
 | `books.book_years` | Years with a printed book. Their favorites are the labels. |
 | `assisted.assisted_years` | Book years whose favorites came from these suggestions. They train, but they are no test years. |
-| `variants` | Variants that the backtest compares. |
-| `variant` | Variant that the yearly run uses. |
+| `variants` | Variants that the backtest compares. A name has only the characters `a-z`, `0-9`, `_` and `-`. |
+| `variant` | Variant that the yearly run uses. The name rule of `variants` applies. |
 | `k` | Number of suggestions, at most 500. 0 gives 2 x the median book size, clipped to 200 to 500. |
 | `window` | Optional. First and last day per year, for example `2026: [2026-11-06, 2026-11-25]`. The year keeps only these photos, for a quick look at one trip. Set `trips.home` with it: a window holds no home photos. A windowed run reports the reused rows of the whole year, also those outside the window. |
 | `trips` | Optional. Overrides the trip thresholds of the variants: `away_km` (50), `min_days` (2), `max_gap_days` (1), `cell_deg` (0.1) and `home` (`[lat, lon]`; empty estimates it per year). |

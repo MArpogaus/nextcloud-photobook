@@ -48,7 +48,7 @@ KEYS = ["fileid", "etag", "preview"]
 CHECKPOINT_SECONDS = 600
 QUALITY_FILE = [*KEYS, "dhash", *QUALITY_COLUMNS, "features_version"]
 TARGET = re.compile(r"evaluate|[0-9]{4}")
-VARIANT = re.compile(r"[a-z0-9_]+")
+VARIANT = re.compile(r"^[a-z0-9_-]+$")
 UNREADABLE = (OSError, EOFError, KeyError, ValueError, zipfile.BadZipFile)
 
 
@@ -181,6 +181,12 @@ def _used(params: dict, targets: list[int], configs: dict) -> list[int]:
 def _favorites(manifest: pd.DataFrame, params: dict, year: int) -> int:
     rows = year_rows(manifest, year, _window(params["window"], year))
     return int((rows["favorite"] & (rows["preview"] != "")).sum())
+
+
+def _check_names(names: list) -> None:
+    bad = [n for n in names if not VARIANT.fullmatch(str(n))]
+    if bad:
+        raise ValueError(f"bad variant name {bad[0]!r}")
 
 
 def _check_training(
@@ -427,18 +433,15 @@ def run(target: str, src: Path, state: Path) -> int:
         "features"
     ]
     names = params["variants"] if target == "evaluate" else [params["variant"]]
-    bad = [n for n in names if not VARIANT.fullmatch(str(n))]
-    if bad:
-        print(f"photobook: bad variant name {bad[0]!r}", file=sys.stderr)
-        return 2
-    configs = {
-        n: with_overrides(
-            yaml.safe_load((src / "params" / f"{n}.yaml").read_text()), params
-        )
-        for n in names
-    }
-    manifest = read_manifest(state / "export" / "manifest.tsv")
     try:
+        _check_names(names)
+        configs = {
+            n: with_overrides(
+                yaml.safe_load((src / "params" / f"{n}.yaml").read_text()), params
+            )
+            for n in names
+        }
+        manifest = read_manifest(state / "export" / "manifest.tsv")
         if target == "evaluate":
             _check_evaluate(manifest, params, configs)
         else:

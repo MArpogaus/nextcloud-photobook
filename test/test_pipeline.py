@@ -171,6 +171,10 @@ def test_assisted_years_reach_the_backtest(library, tmp_path):
         ("٢٠٢٤", {}, "target must be"),
         ("2024", {"variant": "../x"}, "bad variant name '../x'"),
         ("evaluate", {"variants": ["moment", "../x"]}, "bad variant name '../x'"),
+        ("2024", {"variant": "moment/../x"}, "bad variant name 'moment/../x'"),
+        ("2024", {"variant": "moment\n"}, "bad variant name 'moment\\n'"),
+        ("2024", {"variant": "moment x"}, "bad variant name 'moment x'"),
+        ("2024", {"variant": ""}, "bad variant name ''"),
         ("2020", {}, "need 2 book years, have [2019]"),
         ("2024", {"k": 501}, "k must be in 1..500"),
         (
