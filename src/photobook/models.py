@@ -118,6 +118,10 @@ def _pick(
     return picks
 
 
+def _labeled(train: list[YearData]) -> list[int]:
+    return [y.year for y in train if y.favorite.any()]
+
+
 # %% Public functions
 def moments(meta: pd.DataFrame, emb: np.ndarray, rule: MomentRule) -> np.ndarray:
     """Label the moments of one year.
@@ -270,6 +274,50 @@ def training_years(year: int, book_years: list[int], n_years: int) -> list[int]:
     return sorted(b for b in set(book_years) if b < year)[-n_years:]
 
 
+def check_training(names: list[int], labeled: list[int]) -> None:
+    """Check that a model can be trained on these years.
+
+    Parameters
+    ----------
+    names : list[int]
+        Training years.
+    labeled : list[int]
+        The training years with favorites that have a preview.
+
+    Raises
+    ------
+    ValueError
+        If fewer than 2 training years exist or have favorites.
+    """
+    if len(names) < 2:
+        raise ValueError(f"need 2 book years, have {names}")
+    if len(labeled) < 2:
+        raise ValueError(f"need 2 years with favorites, have {labeled} of {names}")
+
+
+def check_target(year: int, k: int, favorites: int) -> None:
+    """Check K and the favorites of the year to rank.
+
+    Parameters
+    ----------
+    year : int
+        Year to rank.
+    k : int
+        Number of suggestions; 0 means the default.
+    favorites : int
+        Favorites of ``year`` that have a preview.
+
+    Raises
+    ------
+    ValueError
+        If K is outside 1 to 500 or ``favorites`` is above 500.
+    """
+    if k and not 1 <= k <= K_MAX:
+        raise ValueError(f"k must be in 1..{K_MAX}, got {k}")
+    if favorites > K_MAX:
+        raise ValueError(f"{favorites} favorites in {year}, more than {K_MAX}")
+
+
 def default_k(train: list[YearData]) -> int:
     """Return twice the median book size, clipped to [200, 500].
 
@@ -383,11 +431,9 @@ def fit(train: list[YearData], config: dict) -> Ranker:
     Raises
     ------
     ValueError
-        If fewer than 2 training years have favorites with a preview.
+        If :func:`check_training` fails.
     """
-    labeled = [y.year for y in train if y.favorite.any()]
-    if len(labeled) < 2:
-        raise ValueError(f"no positives: need 2 years with favorites, have {labeled}")
+    check_training([y.year for y in train], _labeled(train))
     seed = int(config["train"]["seed"])
     rule = fit_moment_rule(
         train, config["moments"]["grid"], float(config["moments"]["max_fav_share"])
@@ -638,20 +684,15 @@ def suggest(
     Raises
     ------
     ValueError
-        If fewer than 2 book years precede ``year``, K is outside 1 to 500
-        or ``year`` has more than 500 favorites.
+        If :func:`check_training` or :func:`check_target` fails.
     """
     names = training_years(year, book_years, int(config["train"]["n_years"]))
-    if len(names) < 2:
-        raise ValueError(f"need 2 book years before {year}, have {names}")
     train = [years[n] for n in names]
+    check_training(names, _labeled(train))
     target = years[year]
     k = k or default_k(train)
-    if not 1 <= k <= K_MAX:
-        raise ValueError(f"k must be in 1..{K_MAX}, got {k}")
     keep = target.fileid[target.favorite]
-    if len(keep) > K_MAX:
-        raise ValueError(f"{len(keep)} favorites in {year}, more than {K_MAX}")
+    check_target(year, k, len(keep))
     ranker = fit(train, config)
     moment, score = ranker.score(target.meta, target.emb)
     ids = choose(ranker, target.meta, score, moment, k, config, keep)

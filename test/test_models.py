@@ -199,7 +199,7 @@ class TestSuggest:
             y: dataclasses.replace(d, favorite=np.zeros_like(d.favorite))
             for y, d in years.items()
         }
-        with pytest.raises(ValueError, match="no positives"):
+        with pytest.raises(ValueError, match="need 2 years with favorites"):
             models.suggest(blank, truth["years"][-1], truth["years"][:-1],
                            variant("moment"), 10)  # fmt: skip
 

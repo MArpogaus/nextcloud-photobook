@@ -136,7 +136,7 @@ def test_evaluate(run):
     [
         ("1999", {}, "year 1999 is not in years"),
         ("select@2024", {}, "target must be"),
-        ("2020", {}, "need 2 book years before 2020"),
+        ("2020", {}, "need 2 book years, have [2019]"),
         ("2024", {"k": 501}, "k must be in 1..500"),
         (
             "evaluate",
@@ -164,7 +164,7 @@ def test_years_without_favorites_stop_the_run(library, tmp_path):
     _edit_manifest(run.state, edit)
     proc = run("2024", check=False)
     assert proc.returncode == 2
-    assert "need 2 years with favorites before 2024" in proc.stderr
+    assert "need 2 years with favorites, have []" in proc.stderr
     assert not (run.state / "split").exists()
 
 

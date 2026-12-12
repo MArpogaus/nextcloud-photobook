@@ -35,8 +35,8 @@ from photobook.features import (
     progress_printer,
     quality_table,
 )
-from photobook.metrics import backtest, backtest_years, report
-from photobook.models import K_MAX, suggest, training_years
+from photobook.metrics import backtest, check_backtest, report
+from photobook.models import check_target, check_training, suggest, training_years
 from photobook.trips import table, with_overrides
 
 # %% Globals
@@ -130,23 +130,9 @@ def _load_quality(path: Path, version: int) -> pd.DataFrame | None:
         return None
 
 
-def _check_training(
-    manifest: pd.DataFrame, params: dict, year: int, config: dict
-) -> None:
+def _names(params: dict, year: int, config: dict) -> list[int]:
     books = params["books"]["book_years"]
-    names = training_years(year, books, int(config["train"]["n_years"]))
-    if len(names) < 2:
-        raise ValueError(f"need 2 book years before {year}, have {names}")
-    windows = params.get("window") or {}
-    labeled = [
-        n
-        for n in names
-        if year_rows(manifest, n, _window(windows, n))["favorite"].any()
-    ]
-    if len(labeled) < 2:
-        raise ValueError(
-            f"need 2 years with favorites before {year}, have {labeled} of {names}"
-        )
+    return training_years(year, books, int(config["train"]["n_years"]))
 
 
 def _window(windows: dict, year: int) -> tuple[str, str] | None:
@@ -154,26 +140,29 @@ def _window(windows: dict, year: int) -> tuple[str, str] | None:
     return None if window is None else (str(window[0]), str(window[1]))
 
 
+def _favorites(manifest: pd.DataFrame, params: dict, year: int) -> int:
+    rows = year_rows(manifest, year, _window(params["window"], year))
+    return int((rows["favorite"] & (rows["preview"] != "")).sum())
+
+
+def _check_training(
+    manifest: pd.DataFrame, params: dict, year: int, config: dict
+) -> None:
+    names = _names(params, year, config)
+    labeled = [n for n in names if _favorites(manifest, params, n)]
+    check_training(names, labeled)
+
+
 def _check_year(manifest: pd.DataFrame, params: dict, year: int, config: dict) -> None:
     if year not in params["years"]:
         raise ValueError(f"year {year} is not in years {params['years']}")
     _check_training(manifest, params, year, config)
-    k = int(params["k"])
-    if k and not 1 <= k <= K_MAX:
-        raise ValueError(f"k must be in 1..{K_MAX}, got {k}")
-    rows = year_rows(manifest, year, _window(params.get("window") or {}, year))
-    if int(rows["favorite"].sum()) > K_MAX:
-        raise ValueError(f"more than {K_MAX} favorites in {year}")
+    check_target(year, int(params["k"]), _favorites(manifest, params, year))
 
 
 def _check_evaluate(manifest: pd.DataFrame, params: dict, configs: dict) -> None:
     books = params["books"]["book_years"]
-    tests = backtest_years(books, params["assisted"]["assisted_years"])
-    if len(tests) < 2:
-        raise ValueError(
-            f"need at least 2 test years, have {tests}: a test year is a book "
-            "year after 2 earlier book years and not an assisted year"
-        )
+    tests = check_backtest(books, params["assisted"]["assisted_years"])
     for config in configs.values():
         for year in tests:
             _check_training(manifest, params, year, config)
@@ -327,7 +316,7 @@ def select_year(year: int, state: Path, params: dict, config: dict) -> None:
         Variant config with the trip overrides.
     """
     books = params["books"]["book_years"]
-    names = training_years(year, books, int(config["train"]["n_years"]))
+    names = _names(params, year, config)
     years = {y: load_year(state, y) for y in {year, *names}}
     ids, summary = suggest(years, year, books, config, int(params["k"]))
     summary = {"variant": params["variant"], **summary}
@@ -384,6 +373,7 @@ def run(target: str, src: Path, state: Path) -> int:
         0 on success, 2 when the config does not fit the target.
     """
     params = yaml.safe_load((state / "params.yaml").read_text())
+    params["window"] = params.get("window") or {}
     features = yaml.safe_load((src / "params" / "features.yaml").read_text())[
         "features"
     ]
@@ -403,14 +393,13 @@ def run(target: str, src: Path, state: Path) -> int:
     except ValueError as err:
         print(f"photobook: {err}", file=sys.stderr)
         return 2
-    windows = params.get("window") or {}
     get_embedder = functools.cache(
         lambda: make_embedder(
             features["embedder"], Path(features["weights"]), features["model_sha256"]
         )
     )
     for year in params["years"]:
-        split(manifest, year, state, _window(windows, year))
+        split(manifest, year, state, _window(params["window"], year))
         embed_year(year, state, features, get_embedder)
         quality_year(year, state, features)
     if target == "evaluate":

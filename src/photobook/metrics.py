@@ -175,6 +175,35 @@ def backtest_years(book_years: list[int], assisted_years: list[int]) -> list[int
     ]
 
 
+def check_backtest(book_years: list[int], assisted_years: list[int]) -> list[int]:
+    """Return the test years and check that there are at least 2.
+
+    Parameters
+    ----------
+    book_years : list[int]
+        Years with a finished book.
+    assisted_years : list[int]
+        Years whose favorites were picked from this tool's suggestions.
+
+    Returns
+    -------
+    list[int]
+        Sorted test years, see :func:`backtest_years`.
+
+    Raises
+    ------
+    ValueError
+        With fewer than 2 test years.
+    """
+    tests = backtest_years(book_years, assisted_years)
+    if len(tests) < 2:
+        raise ValueError(
+            f"need at least 2 test years, have {tests}: a test year is a book "
+            "year after 2 earlier book years and not an assisted year"
+        )
+    return tests
+
+
 def blind_rank(
     years: dict[int, YearData], year: int, book_years: list[int], config: dict
 ) -> tuple[Ranker, np.ndarray, np.ndarray]:
@@ -238,12 +267,7 @@ def backtest(
     ValueError
         With fewer than 2 test years.
     """
-    tests = backtest_years(book_years, assisted_years)
-    if len(tests) < 2:
-        raise ValueError(
-            f"need at least 2 test years, have {tests}: a test year is a book "
-            "year after 2 earlier book years and not an assisted year"
-        )
+    tests = check_backtest(book_years, assisted_years)
     per_moment = bool(config["select"]["per_moment"])
     rows = []
     coverage = {}
