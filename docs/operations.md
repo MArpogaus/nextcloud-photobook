@@ -10,7 +10,7 @@ Run the commands on the host as `core`. They assume the service user
 test VM first.
 
 ```sh
-root-gate on --timer 12h
+root-gate on --timer 1h
 IMAGE=ghcr.io/marpogaus/nextcloud-photobook@sha256:<digest>
 NC_USER=<your Nextcloud user id>
 ncu() { run0 systemd-run --machine=nextcloud@ --user --wait --pipe --collect --quiet "$@"; }
