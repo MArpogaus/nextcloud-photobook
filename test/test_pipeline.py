@@ -44,9 +44,9 @@ def _setup(root, library, **changes):
         "PHOTOBOOK_STATE": str(state),
     }
 
-    def _run(target: str, check: bool = True) -> subprocess.CompletedProcess:
+    def _run(*args: str, check: bool = True) -> subprocess.CompletedProcess:
         return subprocess.run(
-            ["sh", str(src / "entrypoint.sh"), target],
+            ["sh", str(src / "entrypoint.sh"), *args],
             env=env, capture_output=True, text=True, check=check,
         )  # fmt: skip
 
@@ -201,3 +201,23 @@ def test_only_the_years_a_target_needs_are_embedded(library, tmp_path, target, u
     names = {p.stem for p in (run.state / "embed").glob("*.npz")}
     assert str(run.truth["years"][unused]) not in names
     assert len(names) == len(run.truth["years"]) - 1
+
+
+def test_planted_modules_in_the_state_do_not_run(library, tmp_path):
+    """The state is writable; its yaml.py and photobook/ must not be imported."""
+    run = _setup(tmp_path, library)
+    marker = run.state / "planted"
+    code = f"open({str(marker)!r}, 'a').close()\n"
+    (run.state / "yaml.py").write_text(code)
+    (run.state / "photobook").mkdir()
+    (run.state / "photobook" / "__init__.py").write_text(code)
+    run(str(run.truth["years"][-1]))
+    assert not marker.exists()
+
+
+def test_missing_target_is_a_usage_error(library, tmp_path):
+    """No target exits 2 with the usage of the driver."""
+    run = _setup(tmp_path, library)
+    proc = run(check=False)
+    assert proc.returncode == 2
+    assert "usage: photobook.run" in proc.stderr
