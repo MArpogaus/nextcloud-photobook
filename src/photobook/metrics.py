@@ -6,7 +6,7 @@ import numpy as np
 import pandas as pd
 
 from photobook.data import YearData
-from photobook.models import Ranker, choose, fit, select, training_years
+from photobook.models import Ranker, choose, fit, groups, select, training_years
 
 # %% Globals
 RANDOM_REPEATS = 20
@@ -283,10 +283,11 @@ def backtest(
         fileid = target.fileid
         positives = fileid[target.favorite]
         book = len(positives) + len(target.missing_favorites)
+        group = groups(ranker, target.meta, target.emb, moment, config)
         for mult in (1, 2):
             k = mult * book
             picks = {
-                "model": choose(ranker, target.meta, score, moment, k, config),
+                "model": choose(ranker, target.meta, score, group, k, config),
                 "time": baseline_time(fileid, moment, k),
                 "quality": baseline_quality(target.meta, moment, k),
             }

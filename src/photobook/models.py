@@ -20,6 +20,7 @@ from sklearn.preprocessing import StandardScaler
 
 from photobook.data import YearData
 from photobook.features import QUALITY_COLUMNS, hamming
+from photobook.motives import fit_tau, motives
 from photobook.trips import (
     TripRule,
     detect,
@@ -116,6 +117,12 @@ def _pick(
         picks.append(int(i))
         used.add(moment[i])
     return picks
+
+
+def _motive_info(ranker: "Ranker", group: np.ndarray) -> dict:
+    if ranker.tau is None:
+        return {}
+    return {"motives": len(np.unique(group)), "tau": ranker.tau}
 
 
 def _labeled(train: list[YearData]) -> list[int]:
@@ -352,12 +359,16 @@ class Ranker:
         Training years.
     exponent : float | None
         Exponent of the event quotas; ``None`` without events.
+    tau : float | None
+        Smallest cosine similarity inside a motive; ``None`` without a
+        ``motives`` block.
     """
 
     rule: MomentRule
     pipeline: Pipeline
     years: list[int]
     exponent: float | None = None
+    tau: float | None = None
 
     def score(self, meta: pd.DataFrame, emb: np.ndarray) -> tuple[np.ndarray, ...]:
         """Score the photos of one year without its labels.
@@ -421,7 +432,8 @@ def fit(train: list[YearData], config: dict) -> Ranker:
     config : dict
         Variant config: ``train.seed``, ``moments.grid``,
         ``moments.max_fav_share``; with ``select.events`` also the
-        ``trips`` block for the quota exponent.
+        ``trips`` block for the quota exponent; with ``motives`` also
+        ``motives.grid.tau`` and ``motives.max_fav_share``.
 
     Returns
     -------
@@ -458,8 +470,13 @@ def fit(train: list[YearData], config: dict) -> Ranker:
     )
     pipeline = make_pipeline(StandardScaler(), clf).fit(x, target)
     exponent = event_exponent(train, config) if config["select"].get("events") else None
+    tau = fit_tau(train, config) if "motives" in config else None
     return Ranker(
-        rule=rule, pipeline=pipeline, years=[y.year for y in train], exponent=exponent
+        rule=rule,
+        pipeline=pipeline,
+        years=[y.year for y in train],
+        exponent=exponent,
+        tau=tau,
     )
 
 
@@ -558,6 +575,40 @@ def select_events(
     picked = np.zeros(len(fileid), dtype=bool)
     picked[strict + loose] = True
     return np.asarray(chosen + list(fileid[order][picked[order]]), dtype=np.int64)
+
+
+def groups(
+    ranker: Ranker,
+    meta: pd.DataFrame,
+    emb: np.ndarray,
+    moment: np.ndarray,
+    config: dict,
+) -> np.ndarray:
+    """Return the labels that the selection treats as one shot.
+
+    Parameters
+    ----------
+    ranker : Ranker
+        The fitted model.
+    meta : pd.DataFrame
+        Metadata of the ranked year, rows sorted by ``epoch``.
+    emb : np.ndarray
+        Embeddings in the same row order.
+    moment : np.ndarray
+        Moment labels per row.
+    config : dict
+        Variant config with an optional ``trips`` block.
+
+    Returns
+    -------
+    np.ndarray
+        The motive labels (see :func:`photobook.motives.motives`) when the
+        ranker has a ``tau``, else ``moment``.
+    """
+    if ranker.tau is None:
+        return moment
+    event = events(meta, detect(meta, TripRule.from_config(config)))
+    return motives(meta["fileid"].to_numpy(), emb, event, ranker.tau)
 
 
 def choose(
@@ -694,7 +745,8 @@ def suggest(
     check_target(year, k, len(keep))
     ranker = fit(train, config)
     moment, score = ranker.score(target.meta, target.emb)
-    ids = choose(ranker, target.meta, score, moment, k, config, keep)
+    group = groups(ranker, target.meta, target.emb, moment, config)
+    ids = choose(ranker, target.meta, score, group, k, config, keep)
     summary = {
         "year": year,
         "k": k,
@@ -705,6 +757,7 @@ def suggest(
         "training_years": ranker.years,
         "moment_rule": ranker.rule.__dict__,
         "moments": int(moment.max() + 1) if len(moment) else 0,
+        **_motive_info(ranker, group),
         "alpha": ranker.alpha,
         "exponent": ranker.exponent,
         **trip_summary(target.meta, ids, config),

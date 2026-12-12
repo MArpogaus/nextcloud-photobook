@@ -1,0 +1,130 @@
+"""Tests of photobook.motives and the motive variant."""
+
+import numpy as np
+import pandas as pd
+import pytest
+from conftest import variant
+
+from photobook import models, motives
+from photobook.data import YearData
+
+
+def _unit(degrees):
+    rad = np.radians(np.asarray(degrees, dtype=np.float64))
+    return np.stack([np.cos(rad), np.sin(rad)], axis=1).astype(np.float32)
+
+
+def _year(degrees, favorite, fileid=None):
+    n = len(degrees)
+    meta = pd.DataFrame(
+        {
+            "fileid": np.arange(1, n + 1) if fileid is None else fileid,
+            "datetaken": pd.Timestamp("2020-05-01 10:00")
+            + pd.to_timedelta(np.arange(n), unit="min"),
+            "lat": np.nan,
+            "lon": np.nan,
+            "place": "",
+        }
+    )
+    empty = np.zeros(0, dtype=np.int64)
+    return YearData(2020, meta, _unit(degrees), np.asarray(favorite), empty, empty)
+
+
+def _config(grid, share=0.05):
+    return {"motives": {"max_fav_share": share, "grid": {"tau": grid}}}
+
+
+class TestMotives:
+    """Complete-linkage clusters inside an event."""
+
+    def test_complete_linkage_splits_a_chain(self):
+        """A chain A-B-C with A and C far apart is no single motive.
+
+        A-B and B-C have a cosine of 0.94, A-C of 0.77. Single linkage joins
+        all three at tau 0.9. Complete linkage keeps A and C apart.
+        """
+        emb = _unit([0, 20, 40])
+        label = motives.motives(np.array([1, 2, 3]), emb, np.zeros(3, int), 0.9)
+        assert len(set(label)) == 2
+        assert label[0] != label[2]
+
+    def test_id_is_the_smallest_fileid(self):
+        """Every row carries the smallest fileid of its motive."""
+        emb = _unit([0, 1, 90, 91])
+        label = motives.motives(np.array([9, 4, 7, 2]), emb, np.zeros(4, int), 0.9)
+        np.testing.assert_array_equal(label, [4, 4, 2, 2])
+
+    def test_motives_stay_inside_events(self):
+        """Identical photos of two events are two motives."""
+        emb = _unit([0, 0])
+        label = motives.motives(np.array([1, 2]), emb, np.array([0, 1]), 0.9)
+        np.testing.assert_array_equal(label, [1, 2])
+
+
+GRID = [0.95, 0.9, 0.5]
+
+
+class TestFitTau:
+    """The loosest tau that keeps favorites apart."""
+
+    def _train(self):
+        return [_year([0, 45, 120, 165], [True, True, False, False])]
+
+    def test_smallest_allowed_tau(self):
+        """Taus 0.95 and 0.9 are allowed; 0.5 puts both favorites together.
+
+        The loosest allowed value is the smallest one, 0.9.
+        """
+        assert motives.fit_tau(self._train(), _config(GRID)) == 0.9
+
+    def test_grid_order_does_not_matter(self):
+        """The result does not depend on the order of the grid."""
+        grid = sorted(GRID)[::-1]
+        assert motives.fit_tau(self._train(), _config(grid)) == 0.9
+
+    def test_none_allowed(self):
+        """When every tau merges the favorites, no photos merge."""
+        got = motives.fit_tau(self._train(), _config([0.5]))
+        assert got == motives.NO_MERGE
+
+
+class TestVariant:
+    """The motive variant on the synthetic library."""
+
+    def test_differs_from_event_by_the_motives_block(self):
+        """Motive is the event variant plus a motives block."""
+        motive, event = variant("motive"), variant("event")
+        assert "motives" in motive
+        assert {**motive, "motives": None} == {**event, "motives": None}
+
+    def test_picks_use_motives(self, years, library):
+        """The fit stores tau and the picks hold one photo per motive."""
+        _, truth = library
+        year, books = truth["years"][-1], truth["years"][:-1]
+        ids, info = models.suggest(years, year, books, variant("motive"), 40)
+        target = years[year]
+        assert info["tau"] is not None
+        assert info["motives"] > 0
+        keep = target.fileid[target.favorite]
+        label = dict(zip(target.fileid, _group(years, year, books), strict=True))
+        picked = [label[i] for i in ids if i not in set(keep)]
+        assert len(picked) == len(set(picked))
+        assert not {label[i] for i in keep} & set(picked)
+
+
+def _group(years, year, books):
+    config = variant("motive")
+    names = models.training_years(year, books, int(config["train"]["n_years"]))
+    ranker = models.fit([years[n] for n in names], config)
+    target = years[year]
+    moment, _ = ranker.score(target.meta, target.emb)
+    return models.groups(ranker, target.meta, target.emb, moment, config)
+
+
+@pytest.mark.parametrize("name", ["moment", "event", "topk"])
+def test_other_variants_have_no_tau(years, library, name):
+    """Variants without a motives block report no tau."""
+    _, truth = library
+    year, books = truth["years"][-1], truth["years"][:-1]
+    _, info = models.suggest(years, year, books, variant(name), 40)
+    assert "tau" not in info

@@ -350,6 +350,17 @@ failed `nextcloud-photobook@` unit.
 - `select` keeps favorites already in Y in the result, and K counts
   them. The default K is 2 × the median book size of the training
   years, clipped to 200 and 500.
+- Variant `motive` (`params/motive.yaml`): it is `event` plus a
+  `motives` block. A motive is a group of photos of one event that look
+  alike. Complete-linkage clustering on the cosine distance makes the
+  groups: every pair in a motive has a cosine of at least tau. The id of
+  a motive is its smallest fileid, so it stays when other photos join.
+  The selection takes one photo per motive, where `event` takes one per
+  moment. Tau comes from the training years. It is the smallest value of
+  `motives.grid.tau` that keeps the favorites apart. At most
+  `motives.max_fav_share` (0.05) of the motives with a favorite may hold
+  2 or more favorites. When no value fits, no photos merge. A variant
+  without a `motives` block works as before.
 
 ### 4.3 Backtest
 

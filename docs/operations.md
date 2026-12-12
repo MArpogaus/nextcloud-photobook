@@ -77,6 +77,15 @@ Edit the parameters with
 | `window` | Optional. First and last day per year, for example `2026: [2026-11-06, 2026-11-25]`. The year keeps only these photos, for a quick look at one trip. Set `trips.home` with it: a window holds no home photos. A windowed run reports the reused rows of the whole year, also those outside the window. |
 | `trips` | Optional. Overrides the trip thresholds of the variants: `away_km` (50), `min_days` (2), `max_gap_days` (1), `cell_deg` (0.1) and `home` (`[lat, lon]`; empty estimates it per year). |
 
+The variant files in the image (`params/<variant>.yaml`) hold the
+settings of one variant. Change them only in a new image. The variant
+`motive` adds these rows to `event`:
+
+| Key | Meaning |
+|---|---|
+| `motives.grid.tau` | Candidates for the smallest cosine inside a motive. The fit takes the smallest one that keeps the favorites apart. |
+| `motives.max_fav_share` | Allowed share of the motives with a favorite that hold 2 or more favorites (0.05). |
+
 A test year is a book year after 2 earlier book years that is not
 assisted. The backtest needs 2 test years, so at least 4 book years.
 For a first test, list only the 4 latest book years in both `years` and
@@ -142,7 +151,7 @@ left. The last log line starts with
 `photobook: done evaluate`. Each variant has a
 table with the preview coverage per test year, the recall of the model
 and of 3 baselines, and the verdict. Only the variants with one photo
-per moment (`moment`, `event`) can pass. A
+per moment or motive (`moment`, `event`, `motive`) can pass. A
 stopped run keeps the embedded photos up to the last checkpoint, at most
 10 minutes before the stop. The next run resumes there. The quality step
 has no checkpoint.
