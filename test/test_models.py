@@ -8,7 +8,7 @@ import pandas as pd
 import pytest
 from conftest import variant
 
-from photobook import models
+from photobook import metrics, models
 from photobook.data import YearData
 
 
@@ -202,6 +202,17 @@ class TestSuggest:
         with pytest.raises(ValueError, match="need 2 years with favorites"):
             models.suggest(blank, truth["years"][-1], truth["years"][:-1],
                            variant("moment"), 10)  # fmt: skip
+
+    def test_no_positives_stop_the_backtest_fit(self, years, library):
+        """The backtest fit checks its training years too."""
+        _, truth = library
+        blank = {
+            y: dataclasses.replace(d, favorite=np.zeros_like(d.favorite))
+            for y, d in years.items()
+        }
+        with pytest.raises(ValueError, match="need 2 years with favorites"):
+            metrics.blind_rank(blank, truth["years"][-1], truth["years"][:-1],
+                               variant("moment"))  # fmt: skip
 
     def test_year_without_previews_trains(self, years, library):
         """A training year without any preview adds no rows and no crash."""

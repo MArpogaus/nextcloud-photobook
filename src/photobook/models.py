@@ -427,7 +427,13 @@ def fit(train: list[YearData], config: dict) -> Ranker:
     -------
     Ranker
         The fitted model.
+
+    Raises
+    ------
+    ValueError
+        If :func:`check_training` fails.
     """
+    check_training([y.year for y in train], _labeled(train))
     seed = int(config["train"]["seed"])
     rule = fit_moment_rule(
         train, config["moments"]["grid"], float(config["moments"]["max_fav_share"])
