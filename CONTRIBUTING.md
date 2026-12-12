@@ -32,30 +32,14 @@ schedule. Its lint job runs `php -l` on the app and checks that
 
 ## Code conventions
 
-[Ruff](https://github.com/astral-sh/ruff) lints and formats the Python
-code. Docstrings follow the numpy convention. The pre-commit hooks guard
-these rules:
-
-- `ruff-check`, `ruff-format`: lint rules, format, McCabe complexity at
-  most 12.
-- `complexipy`: cognitive complexity at most 15 in `src/`, `scripts/`
-  and `tools/`, at most 10 in `test/`.
-- `pylint-size`: no duplicate code of 8 lines or more, no module over
-  1250 lines.
-- `codespell`: spelling in files and commit messages.
-- `shellcheck`: the shell scripts in `host/` and `entrypoint.sh`.
-- `actionlint`: the GitHub workflows.
-- `uv-lock`: `uv.lock` matches `pyproject.toml`.
-- `no-python-comments`, `no-config-comments`: no comments in Python and
-  config files. Tool directives and pin tags stay.
-- `error-message-style`: error messages start in lowercase and end
-  without a period.
-- `vale`: Simplified Technical English in the docs and commit messages.
-- `no-agent-attribution`: no agent attribution in commit messages.
+Docstrings follow the numpy convention. The hooks in
+`.pre-commit-config.yaml` guard the code. They check lint, format,
+complexity, duplicate code and spelling. They check the shell scripts,
+the workflows and the lock file. They refuse comments, bad error
+messages, prose that breaks Simplified Technical English and agent
+attribution. The limits live in that file and in `pyproject.toml`.
 
 ```
-ruff check .
-ruff format --check .
 pre-commit run --all-files
 ```
 
