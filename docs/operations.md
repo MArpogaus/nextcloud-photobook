@@ -23,14 +23,15 @@ the image by digest.
 
 Create the state directory as a Btrfs subvolume, so that it stays out of
 snapshots and backups. Then copy the host scripts and the parameter
-template out of the image. After a new image, copy the scripts again.
+template out of the image. The script copy replaces each file in one
+step, so a running script keeps its old copy.
 
 ```sh
 run0 -u nextcloud btrfs subvolume create /var/services/nextcloud/data/photobook
 run0 -u nextcloud chmod 0700 /var/services/nextcloud/data/photobook
 ncu sh -c 'mkdir -p ~/bin && for f in photobook-run.sh photobook-apply.sh photobook-bridge.sh; do
-  podman run --rm --network=none --cap-drop=all --read-only --entrypoint cat "$1" /opt/photobook/host/$f > ~/bin/$f
-  chmod 0755 ~/bin/$f; done' sh "$IMAGE"
+  podman run --rm --network=none --cap-drop=all --read-only --entrypoint cat "$1" /opt/photobook/host/$f > ~/bin/$f.new &&
+  chmod 0755 ~/bin/$f.new && mv -f ~/bin/$f.new ~/bin/$f; done' sh "$IMAGE"
 ncu sh -c 'podman run --rm --network=none --cap-drop=all --read-only --entrypoint cat "$1" /opt/photobook/params.yaml \
   > ~/data/photobook/params.yaml' sh "$IMAGE"
 ```
@@ -91,8 +92,8 @@ run0 systemd-run --unit=photobook-backtest --collect \
 | Stop | `run0 systemctl --machine=nextcloud@ --user stop photobook-run` |
 | Read the result | `ncu sh -c 'cat ~/data/photobook/evaluate/*.txt'` |
 
-Once the units of step 2 are installed, start the backtest with "Run
-the backtest" in the app or with
+Once the units are installed (see "The app"), start the backtest with
+"Run the backtest" in the app or with
 `run0 systemctl start --no-block nextcloud-photobook@evaluate.service`
 instead. The command above reports to the app as well, if the bridge
 script is in `~/bin`.
@@ -106,7 +107,8 @@ stopped run resumes at the year that it was working on.
 
 Step 2 adds an Ansible role, which is not built yet. The role will
 install `nextcloud-photobook@.service` and `/etc/nextcloud-photobook.env`
-(example: `host/nextcloud-photobook.env.example`).
+(example: `host/nextcloud-photobook.env.example`). Until then, install
+the units by hand as in "The app".
 Each year, add the new year to `years`. After the book is printed, add
 the year to `book_years`. Its favorites came from these suggestions, so
 also add it to `assisted_years`. Else the next backtest tests on years
@@ -141,7 +143,7 @@ by hand:
 ncu sh -c 'podman run --rm --network=none --cap-drop=all --read-only --entrypoint tar "$1" -C /opt/photobook/app -c photobook |
   podman exec -i -u www-data nextcloud-app sh -c "rm -rf /var/www/html/custom_apps/photobook && tar -x -C /var/www/html/custom_apps"' sh "$IMAGE"
 ncu podman exec -u www-data nextcloud-app php occ app:enable photobook
-ID=$(ncu podman exec -u www-data nextcloud-app php occ config:system:get instanceid)
+ID=$(ncu podman exec -u www-data nextcloud-app php occ config:system:get instanceid) && test -n "$ID" &&
 for f in nextcloud-photobook@.service nextcloud-photobook-request.service nextcloud-photobook-request.path; do
   run0 sh -c 'systemd-run --machine=nextcloud@ --user --wait --pipe --collect --quiet \
     podman run --rm --network=none --cap-drop=all --read-only --entrypoint cat "$1" "/opt/photobook/host/$2" |
@@ -159,24 +161,36 @@ run0 systemctl enable --now nextcloud-photobook-request.path
 Fill the environment file with the image digest and your user id. Read
 the units before you enable them.
 
-After a new image: set `IMAGE` and `PHOTOBOOK_IMAGE` in the environment
-file to the new digest, and repeat the copies of the one-time setup and
-of this section (host scripts, app, units). Then run
-`run0 systemctl daemon-reload` and
-`ncu podman exec -u www-data nextcloud-app php occ upgrade`.
+Update to a new image only while no run is active:
+`run0 systemctl list-units 'nextcloud-photobook@*'` and
+`run0 systemctl --machine=nextcloud@ --user list-units 'photobook-*'`
+list nothing. Then:
+
+1. Set `IMAGE` in your shell to the new digest.
+2. Copy the host scripts with the `~/bin` command of the one-time
+   setup. Skip its `params.yaml` copy, which would overwrite your
+   parameters.
+3. Copy the app and the units with the commands above. The environment
+   file stays.
+4. Set `PHOTOBOOK_IMAGE` in `/etc/nextcloud-photobook.env` to the new
+   digest.
+5. Run `run0 systemctl daemon-reload`,
+   `run0 systemctl restart nextcloud-photobook-request.path` and
+   `ncu podman exec -u www-data nextcloud-app php occ upgrade`. The
+   upgrade does nothing when the app version is unchanged.
 
 The page shows one of 4 states. `running`: the engine works. `ranked`:
 the run picked the suggestions, and the apply script sets the tag.
 `done`: the tag holds the suggestions, or the backtest finished. `failed`:
 the journal of `nextcloud-photobook@<target>` holds the error. While a
 request waits or a run is `running` or `ranked`, the page offers no new
-run. A state that is older than 37 hours counts as stale, and the page
-offers runs again. A request that stays on the page means the path unit
-does not watch: `run0 systemctl status nextcloud-photobook-request.path`.
-A request during an active run is dropped; its journal line is in
-`run0 journalctl -u nextcloud-photobook-request`. The run unit skips
-while `photobook-run` or `photobook-apply` of the service user runs,
-for example a backtest started by hand.
+run. A `running` or `ranked` state older than 37 hours counts as stale,
+and the page offers runs again. A request waits while a run is active,
+also a backtest started by hand, and starts when that run ends. "Withdraw
+the request" removes it. A request that stays while no run is active
+means the path unit does not watch:
+`run0 systemctl status nextcloud-photobook-request.path`. The run unit
+skips while any `photobook-*` unit of the service user runs.
 
 ## Host scripts
 

@@ -100,20 +100,22 @@ per NC major. E came first; F was built on top of it as 0.2.0.
   `report-<variant>.txt` from `<datadirectory>/appdata_<instanceid>/photobook`
   and writes `request`. A request holds the target only: a year or
   `evaluate`; no K and no uid. The route needs an admin and the CSRF
-  token (AppFramework defaults).
+  token (AppFramework defaults). "Withdraw the request" removes a
+  waiting request.
 - The app refuses a request while one waits or a run is `running` or
   `ranked`. Such a status older than 37 h (the 36 h run limit plus 1 h)
   is stale, for example after a power loss; the page says so. The app
   publishes a request with `link()` from a unique temporary file, so of
   2 concurrent requests exactly one wins.
 - A root `.path` unit (`PathExists`) starts the fixed
-  `nextcloud-photobook-request.service`. Its inline shell reads the
-  request through `photobook-bridge.sh request` in the service user's
-  manager. The bridge reads and deletes the file inside `nextcloud-app`
-  as `www-data`, so no host process opens a file of the web user.
-  Root checks the target again by regex, drops the request while a
-  `nextcloud-photobook@` unit is active, activating or deactivating, and
-  starts
+  `nextcloud-photobook-request.service`. While a `nextcloud-photobook@`
+  unit or a `photobook-*` unit of the service user is active, activating
+  or deactivating, its inline shell leaves the request unread and checks
+  again after 30 s, so the request starts when that run ends. Else it
+  reads the request through `photobook-bridge.sh request` in the service
+  user's manager. The bridge reads and deletes the file inside
+  `nextcloud-app` as `www-data`, so no host process opens a file of the
+  web user. Root checks the target again by regex and starts
   `nextcloud-photobook@<target>` with `--no-block`. Root runs no file
   that the service user or the web user can write. A failed read waits
   30 s, so a request that cannot be read (container down) does not spin
@@ -123,10 +125,11 @@ per NC major. E came first; F was built on top of it as 0.2.0.
   and `report`, again as `www-data` inside the container (umask 027).
   The status detail passes a character allowlist; the page escapes all
   output. `ExecStopPost` of the run unit reports `failed`, also after a
-  SIGKILL. `ExecCondition` skips the run unit while the user units
-  `photobook-run` or `photobook-apply` are active (a backtest started by
-  hand), and `ExecStopPost` leaves a skipped run alone, so a skipped run
-  neither stops the running one nor overwrites its status.
+  SIGKILL. The inner units carry the instance (`photobook-run-<target>`,
+  `photobook-apply-<target>`), so `ExecStopPost` stops only its own.
+  `ExecCondition` skips the run unit while any `photobook-*` unit of the
+  service user is active (a backtest started by hand is
+  `photobook-run`), and `ExecStopPost` leaves a skipped run alone.
 - Proven on the dev stack (NC 35, nginx, PHP-FPM): endpoint codes (303,
   400, 409, 412), the form with its token in a browser, the stale rule,
   the page, the bridge, and a backtest and a yearly run that report
@@ -410,7 +413,7 @@ slower (estimate):
 | Engine fails, reboot | no tag change; DVC resumes at the failed year |
 | Apply fails halfway | re-run; the diff finishes it |
 | NC upgrade changes a table | `export.sql` test per NC major |
-| Request while a run is active | dropped; a journal line of the request unit |
+| Request while a run is active | waits unread; starts when the run ends; the page can withdraw it |
 | Host does not read a request | the page shows it and names the path unit |
 | Run killed without its traps (power loss) | `running` until 37 h old, then the page calls it stale and accepts requests |
 | Unit run while a backtest started by hand runs | `ExecCondition` skips the unit; the backtest goes on |
