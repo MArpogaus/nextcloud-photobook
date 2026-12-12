@@ -159,7 +159,9 @@ Python package `photobook` with a DVC pipeline. Layout (ml-project):
   `features.py` (embedding, quality), `models.py` (moments, training,
   scoring, selection), `metrics.py` (recall, baselines, report table),
   `simulations.py` (synthetic data with known truth).
-- `scripts/`: one CLI per stage; arguments only.
+- `scripts/`: one CLI per stage; arguments only. The stage `select`
+  runs `scripts/suggest.py`, because a script `select.py` would shadow
+  the standard library module `select`.
 - `dvc.yaml`, `params.yaml` (template of the host values),
   `params/features.yaml` (image values), `params/<variant>.yaml`.
 
@@ -171,7 +173,7 @@ and runs `dvc repro <target>`. `/state/params.yaml` holds the host values
 `books.book_years`, `assisted.assisted_years`, `variants`, `variant` and
 `k` (0: rule in 4.2). `params/features.yaml` comes from the image:
 embedder, `features_version`, `model_sha256`, the weights path and the
-preview mount. A new image thus brings new weights and their hash
+preview mount. A new image therefore brings new weights and their hash
 together. The year to select comes only from the unit instance; DVC
 refuses a year that is not in `years`. Outs have `cache: false`;
 `DVC_SITE_CACHE_DIR=/tmp/dvc`.
@@ -201,8 +203,8 @@ dvc. timm loads the SigLIP 2 vision tower
 (`timm/vit_base_patch16_siglip_224.v2_webli`, the same pooled output as
 open_clip's image tower) without the text tower; dHash is a few lines of
 numpy instead of imagehash. The image builds with `uv sync --frozen` and
-bakes in the weights (pinned revision and sha256, safetensors,
-`HF_HUB_OFFLINE=1`). All packages are wheels from `uv.lock`, except
+bakes in the weights (pinned revision and sha256, safetensors). All
+packages are wheels from `uv.lock`, except
 antlr4-python3-runtime (dvc -> hydra-core). It has only a source
 archive; `uv.lock` pins its hash, but its build fetches setuptools from
 PyPI without a hash. This gap is accepted.
@@ -224,9 +226,11 @@ PyPI without a hash. This gap is accepted.
 `photobook-run.sh <year>` (`set -euo pipefail`): export (3.1), then
 `podman run --rm --cgroups=split --network=none --cap-drop=all
 --security-opt=no-new-privileges --read-only --tmpfs /tmp:size=256m
---pids-limit=512` with `OMP_NUM_THREADS=3`, `HOME=/tmp`,
-`DVC_NO_ANALYTICS=1`, the preview root `:ro` and `data/photobook` as
-`/state:Z`. The preview root comes from `occ config:system:get
+--pids-limit=512` with `OMP_NUM_THREADS=3`, `HOME=/tmp`, the preview
+root `:ro`, `data/photobook` as `/state:Z` and `data/photobook/export`
+again as `/state/export:ro`. The engine therefore cannot change the
+manifest that the apply script checks the suggestions against. The
+preview root comes from `occ config:system:get
 instanceid`. `data/photobook` is one nested Btrfs subvolume (like
 `custom_apps`), owned by the service user, mode 0700, so manifest,
 features and results stay out of snapshots and backups.
@@ -289,7 +293,8 @@ the role asserts that their keys equal the containers. A Loki rule in
 - Forward chaining over book years that are not assisted and have at
   least 2 earlier book years. All fitting uses only training years.
   `evaluate` calls the selection without the labels of the test year.
-- K = |favorites of Y| and 2 × |favorites of Y|. Metrics: recall@K and
+- K = |favorites of Y| and 2 × |favorites of Y|, favorites without a
+  preview included. Metrics: recall@K and
   moment recall@K.
 - Baselines: random; uniform in time with at most 1 per moment; quality
   only with moment dedupe.
@@ -374,7 +379,8 @@ slower (estimate):
 - Supply chain: packages from `uv.lock` (one source archive, see 3.2),
   pinned models, `.containerignore` keeps photos and fixtures out. CI:
   build job without secrets; the sign job runs cosign only, by digest,
-  and only for `main`, `dev` and tags. The step 1 commands pin the image
+  in the GitHub environment `release`. That environment holds
+  `SIGNING_SECRET` and admits only `main`, `dev` and `v*` tags. The step 1 commands pin the image
   by digest.
 - Host data stays in the 0700 subvolume, out of backups.
 
@@ -385,7 +391,8 @@ slower (estimate):
 1. Step 1: repo `nextcloud-photobook`, `export.sql` and the S1 queries
    first, engine and tests on synthetic data, image and CI.
    User-owned actions: create the GitHub repo and allow pushes, add
-   `SIGNING_SECRET`, set the package visibility (Q2). The user runs S1,
+   the environment `release` with `SIGNING_SECRET` and deployment
+   branches `main`, `dev` and tags `v*`, set the package visibility (Q2). The user runs S1,
    then the backtest on the host; the agent runs S2 on the test VM.
 2. After a pass in S6: step 2, with the selfhosted cycle (fresh VM,
    deploy, second deploy `changed=0`, `functional_test.sh` with checks

@@ -98,8 +98,9 @@ stopped run resumes at the year that it was working on.
 
 ## Step 2: yearly run
 
-The Ansible role installs `nextcloud-photobook@.service` and
-`/etc/nextcloud-photobook.env` (example: `host/nextcloud-photobook.env.example`).
+Step 2 adds an Ansible role, which is not built yet. The role will
+install `nextcloud-photobook@.service` and `/etc/nextcloud-photobook.env`
+(example: `host/nextcloud-photobook.env.example`).
 Each year, add the new year to `years`. After the book is printed, add it
 to `book_years`.
 
@@ -120,17 +121,22 @@ variant. After the book, remove the tag with `occ tag:delete <id>`.
 `photobook-run.sh <year>|evaluate` exports the manifest and runs the
 engine. `photobook-apply.sh <year>` makes the tag hold exactly the
 suggestions and touches no other tag and no favorite. Both run as the
-service user and read these variables:
+service user.
 
-| Variable | Default | Meaning |
-|---|---|---|
-| `PHOTOBOOK_IMAGE` | required | Engine image, pinned by digest |
-| `PHOTOBOOK_USER` | required | Nextcloud user id |
-| `PHOTOBOOK_STATE` | `~/data/photobook` | State directory, a 0700 subvolume |
-| `PHOTOBOOK_DATA` | `~/data/data` | Nextcloud data directory on the host |
-| `PHOTOBOOK_THREADS` | 3 | CPU threads of the engine |
+| Variable | Default | Read by | Meaning |
+|---|---|---|---|
+| `PHOTOBOOK_IMAGE` | required | run | Engine image, pinned by digest |
+| `PHOTOBOOK_USER` | required | run | Nextcloud user id |
+| `PHOTOBOOK_STATE` | `~/data/photobook` | run, apply | State directory, a 0700 subvolume |
+| `PHOTOBOOK_DATA` | `~/data/data` | run | Nextcloud data directory on the host |
+| `PHOTOBOOK_THREADS` | 3 | run | CPU threads of the engine |
+| `PHOTOBOOK_PODMAN` | `podman` | run, apply | Container command |
+| `PHOTOBOOK_APP_CONTAINER` | `nextcloud-app` | run, apply | Nextcloud container |
+| `PHOTOBOOK_DB_CONTAINER` | `nextcloud-db` | run, apply | Database container |
+| `PHOTOBOOK_DB_USER` | `nextcloud` | run, apply | Database user |
+| `PHOTOBOOK_DB_NAME` | `nextcloud` | run, apply | Database name |
 
 The unit reads `PHOTOBOOK_SERVICE_USER`, `PHOTOBOOK_SERVICE_HOME`,
 `PHOTOBOOK_IMAGE`, `PHOTOBOOK_USER`, `PHOTOBOOK_MEMORY` and
-`PHOTOBOOK_CPU` from `/etc/nextcloud-photobook.env`. Peak memory on
-synthetic years of 12k photos is about 1.4 GB, so 2G is the minimum.
+`PHOTOBOOK_CPU` from `/etc/nextcloud-photobook.env`. For the memory
+limit, see the peak memory in `docs/design.md`, section 6.

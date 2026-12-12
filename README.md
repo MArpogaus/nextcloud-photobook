@@ -27,18 +27,14 @@ The design and its options are in
 ### Installation
 
 CI builds and signs the image `ghcr.io/marpogaus/nextcloud-photobook`.
-For development:
-
-``` bash
-uv sync --extra develop
-uv run --no-sync pytest
-```
+The host needs no other installation. The development setup is in
+[CONTRIBUTING.md](https://github.com/MArpogaus/nextcloud-photobook/blob/main/CONTRIBUTING.md).
 
 ### Usage
 
 First run the backtest on the host. It shows whether the suggestions
-beat simple baselines on your earlier books. After a pass, start the
-yearly run:
+beat simple baselines on your earlier books. After a pass, step 2
+installs the unit. Then start the yearly run:
 
 ``` bash
 run0 systemctl start --no-block nextcloud-photobook@2026.service

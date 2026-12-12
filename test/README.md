@@ -1,9 +1,9 @@
 # Test suite
 
-The suite guarantees that the engine learns a planted taste from earlier
-favorites, never reads the labels of the year it ranks, suggests only
-photos of the manifest, and that the pipeline and the host scripts change
-only what they own.
+The suite guarantees four things. The engine learns a planted taste from
+earlier favorites. It never reads the labels of the year that it ranks.
+It suggests only photos of the manifest. The pipeline and the host
+scripts change only what they own.
 
 `-m "not slow"` skips the tests that fit models or run DVC.
 `test_host.py` runs only with `PHOTOBOOK_DEVSTACK=1` against a running
