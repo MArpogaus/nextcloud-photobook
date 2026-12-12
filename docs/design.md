@@ -220,7 +220,7 @@ refuses a year that is not in `years`. Outs have `cache: false`;
 
 | Stage | Deps | Outs |
 |---|---|---|
-| `split@<year>` (foreach `years`) | `export/manifest.tsv` | `split/<year>.list.tsv` (fileid, etag, preview; sorted), `split/<year>.meta.feather`, `split/<year>.labels.tsv` |
+| `split@<year>` (foreach `years`) | `export/manifest.tsv`; param `window` | `split/<year>.list.tsv` (fileid, etag, preview; sorted), `split/<year>.meta.feather`, `split/<year>.labels.tsv` |
 | `embed@<year>` | `split/<year>.list.tsv`; params `embedder`, `features_version`, `model_sha256` | `embed/<year>.npz` (fileids, float32 SigLIP 2) |
 | `quality@<year>` | `split/<year>.list.tsv`; param `features_version` | `quality/<year>.feather` (dHash, Laplacian, exposure) |
 | `evaluate@<variant>` (foreach `variants`) | `split/`, `embed/`, `quality/`, `params/<variant>.yaml` | `evaluate/<variant>.json`, `evaluate/<variant>.txt` (the printed table) |
@@ -284,7 +284,7 @@ writes an environment file (image, uid, limits). Root unit
 `systemd-run -p RuntimeMaxSec=36h -p MemoryMax=… -p CPUQuota=…
 -p CPUWeight=20`, `ExecStartPost` the apply script, `ExecStopPost` stops
 the inner unit on failure and reports `failed` to the app. The run
-script holds a `flock` on `data/photobook/.lock`, so a manual step 1 run
+script holds a `flock` on the state directory, so a manual step 1 run
 and a unit run cannot overlap.
 
 Role changes in the deployment (step 2): the subvolume, the
@@ -431,7 +431,7 @@ slower (estimate):
 ## 7. Usability
 
 - Step 1: the agent hands over exact commands: `root-gate on --timer
-  12h`, one-time setup, start, stop
+  1h`, one-time setup, start, stop
   (`run0 systemctl --machine=nextcloud@ --user stop photobook-run`),
   status, log and result commands. The last log line says "done" and
   the counts. Step 1 has no alert; the user checks the log.
@@ -477,9 +477,10 @@ slower (estimate):
 - Supply chain: packages from `uv.lock` (one source archive, see 3.2),
   pinned models, `.containerignore` keeps photos and fixtures out. CI:
   `MArpogaus/image-builder-action` builds, verifies and pins every base
-  image, signs with the repository secret `SIGNING_SECRET` (the key of
+  image, signs in the environment `release` with `SIGNING_SECRET` (the key of
   `cosign.pub`, shared with other images of the author) and attaches
-  SLSA provenance. The step 1 commands pin the image by digest.
+  SLSA provenance. The environment admits only `main`, `dev` and `v*`
+  tags. The step 1 commands pin the image by digest.
 - Host data stays in the 0700 subvolume, out of backups.
 
 ## 10. Build order and spikes
@@ -489,7 +490,7 @@ slower (estimate):
 1. Step 1: repo `nextcloud-photobook`, `export.sql` and the S1 queries
    first, engine and tests on synthetic data, image and CI.
    User-owned actions: create the GitHub repo and allow pushes, add
-   the repository secret `SIGNING_SECRET`, set the package visibility
+   the secret `SIGNING_SECRET`, set the package visibility
    (Q2). The user runs S1, then the backtest on the host; the agent runs
    S2 on the test VM.
 2. After a pass in S6: step 2, with the selfhosted cycle (fresh VM,
@@ -517,8 +518,8 @@ slower (estimate):
   only on the host. The user's instruction was cut off.
 - Q2: Package visibility. Default: public (code and Apache-2.0 models,
   no pull secret). Alternative: private with a pull secret.
-- Q3: Signing key. Default: the existing key in a sign job without
-  third-party code. Alternative: a separate key (host policy code and
+- Q3: Signing key. Default: the existing key, used by
+  `image-builder-action` in the environment `release`. Alternative: a separate key (host policy code and
   Ignition change).
 - Q4: Per-photo reuse of embeddings. Default: a year is embedded as a
   whole, so a late upload or preview backfill costs 40 to 80 min per
