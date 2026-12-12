@@ -84,27 +84,57 @@ management UI, several Nextcloud users per deployment, live use.
 | C. Facet plus glue | Culling with a keeper budget, taste ranker from favorites. | One maintainer; 8 GB of images and models; 0.8 to 2 s per photo, so 11 to 28 h of CPU for the history; no Nextcloud write-back. (photo_platforms.md) | fallback if the backtest fails |
 | D. Immich | Large community. | No quality score, no learning from favorites, favorites stay in Immich; no migrator exists. (photo_platforms.md) | rejected |
 | E. Engine, SQL export, occ script | Cheapest; no PHP and no NC-major upkeep; reuses C2; engine without secrets or network. | SQL couples to NC tables; write-back is a shell script; no UI. | **first build** |
-| F. Thin PHP app on top of E | Settings page and status inside Nextcloud. | Second language; app install task; `max-version` bump per NC major or the playbook fails; same tag events as E; the bridge to the host job is unproven (below). | **later**, when the user wants a UI |
+| F. Thin PHP app on top of E | Settings page and status inside Nextcloud. | Second language; app install task; `max-version` bump per NC major or the playbook fails; same tag events as E; a root path unit reads a file of the web user (below). | **built second** (0.2.0) |
 | G. App with the engine inside | One install through `custom_apps`. | 2 GB runtime and models in `custom_apps`, runs with the DB and a writable data directory. | rejected |
 | H. Other tools | `selects` has SigLIP 2, burst pick, taste learning. | `selects`: v0.1.x, writes into the photo folder, learns from XMP keep/reject. `photo-sorter`: 1 star. PhotoPrism, LibrePhotos: no aesthetic score. digiKam: no headless mode. czkawka and imagededup find duplicates without time context. (photo_platforms.md, digikam.md, ml_models.md) | rejected |
 
-### The app question
+### The app and its bridge
 
 A Nextcloud app is feasible, but it is not the more maintainable route
 for this job. F is E plus a PHP app: it buys a settings page and a
 status view, and it costs a second language and a `max-version` bump
-per NC major. The bridge from the app to the host job is unproven:
+per NC major. E came first; F was built on top of it as 0.2.0.
 
-- The app runs in `nextcloud-app`, which does not mount
-  `data/photobook`. The host job must copy a status file into the app's
-  appdata (`podman unshare chown 33:33`).
-- A start button writes a request file (year, K; never the uid). A root
-  `.path` unit starts a fixed `nextcloud-photobook-request.service`,
-  which validates year and K by regex and then starts
-  `nextcloud-photobook@<year>`. Root reads a file written by the web
-  user; that is a trust boundary.
-- A spike proves the bridge before the app is built. Cost: 1 to 1.5
-  sessions plus the spike.
+- The app (`app/photobook`) is an admin settings section with plain
+  HTML forms and no JavaScript build. It reads `status.json` and
+  `report-<variant>.txt` from `<datadirectory>/appdata_<instanceid>/photobook`
+  and writes `request`. A request holds the target only: a year or
+  `evaluate`; no K and no uid. The route needs an admin and the CSRF
+  token (AppFramework defaults). "Withdraw the request" removes a
+  waiting request.
+- The app refuses a request while one waits or a run is `running` or
+  `ranked`. Such a status older than 37 h (the 36 h run limit plus 1 h)
+  is stale, for example after a power loss; the page says so. The app
+  publishes a request with `link()` from a unique temporary file, so of
+  2 concurrent requests exactly one wins.
+- A root `.path` unit (`PathExists`) starts the fixed
+  `nextcloud-photobook-request.service`. While a `nextcloud-photobook@`
+  unit or a `photobook-*` unit of the service user is active, activating
+  or deactivating, its inline shell leaves the request unread and checks
+  again after 30 s, so the request starts when that run ends. Else it
+  reads the request through `photobook-bridge.sh request` in the service
+  user's manager. The bridge reads and deletes the file inside
+  `nextcloud-app` as `www-data`, so no host process opens a file of the
+  web user. Root checks the target again by regex and starts
+  `nextcloud-photobook@<target>` with `--no-block`. Root runs no file
+  that the service user or the web user can write. A failed read waits
+  30 s, so a request that cannot be read (container down) does not spin
+  the path unit.
+- The run and apply scripts report `running`, `ranked`, `done` or
+  `failed` and the backtest tables through `photobook-bridge.sh status`
+  and `report`, again as `www-data` inside the container (umask 027).
+  The status detail passes a character allowlist; the page escapes all
+  output. `ExecStopPost` of the run unit reports `failed`, also after a
+  SIGKILL. The inner units carry the instance (`photobook-run-<target>`,
+  `photobook-apply-<target>`), so `ExecStopPost` stops only its own.
+  `ExecCondition` skips the run unit while any `photobook-*` unit of the
+  service user is active (a backtest started by hand is
+  `photobook-run`), and `ExecStopPost` leaves a skipped run alone.
+- Proven on the dev stack (NC 35, nginx, PHP-FPM): endpoint codes (303,
+  400, 409, 412), the form with its token in a browser, the stale rule,
+  the page, the bridge, and a backtest and a yearly run that report
+  through it. Not proven: the path unit on the host with SELinux and
+  the rootless user namespace (S2).
 
 ### Answers to the user's questions
 
@@ -135,6 +165,15 @@ Step 2: yearly run, after the backtest passes
 ```
 
 Step 1 runs the same chain with the target `evaluate` and no apply.
+
+```
+App (0.2.0): Administration settings -> Photobook -> Suggest photos
+  app writes appdata_<id>/photobook/request (target only)
+   └─ nextcloud-photobook-request.path (root) -> .service:
+       photobook-bridge.sh request (www-data in nextcloud-app), regex, no active run
+       -> systemctl start --no-block nextcloud-photobook@<target>.service
+  run and apply scripts -> photobook-bridge.sh status|report -> status.json, report-<variant>.txt
+```
 
 ### 3.1 Export
 
@@ -235,14 +274,17 @@ instanceid`. `data/photobook` is one nested Btrfs subvolume (like
 `custom_apps`), owned by the service user, mode 0700, so manifest,
 features and results stay out of snapshots and backups.
 
-The host files (`photobook-run.sh`, `photobook-apply.sh`, the unit) live
-in the image under `/opt/photobook/host/`; one source. Step 1: the user
+The host files (`photobook-run.sh`, `photobook-apply.sh`,
+`photobook-bridge.sh`, the units) and the app live in the image under
+`/opt/photobook/host/` and `/opt/photobook/app/`; one source. Step 1: the user
 copies them out once. Step 2: the role copies them out at deploy and
 writes an environment file (image, uid, limits). Root unit
 `nextcloud-photobook@.service` as in C2, `TimeoutStartSec=36h`, nested
 `systemd-run -p RuntimeMaxSec=36h -p MemoryMax=… -p CPUQuota=…
 -p CPUWeight=20`, `ExecStartPost` the apply script, `ExecStopPost` stops
-the inner unit on failure.
+the inner unit on failure and reports `failed` to the app. The run
+script holds a `flock` on `data/photobook/.lock`, so a manual step 1 run
+and a unit run cannot overlap.
 
 Role changes in `home-server-nextcloud` (step 2): the subvolume, the
 extraction and environment file, an image pull at deploy, variables
@@ -352,7 +394,9 @@ slower (estimate):
 - Step 2: set the variables and run the playbook once; each year add
   the new year to `years`, and after the book to `book_years` and
   `assisted_years` (its favorites came from the suggestions). Start
-  with `run0 systemctl start --no-block nextcloud-photobook@2026.service`.
+  with "Suggest photos" in the app, or with
+  `run0 systemctl start --no-block nextcloud-photobook@2026.service`.
+  The app shows the state and the backtest tables.
   A failure alerts through ntfy. Review in Memories → Tags →
   `photobook-2026`; favorites stay in the tag. A re-run changes the tag
   only after new photos, a new K or a new variant. Remove the tag after
@@ -369,6 +413,10 @@ slower (estimate):
 | Engine fails, reboot | no tag change; DVC resumes at the failed year |
 | Apply fails halfway | re-run; the diff finishes it |
 | NC upgrade changes a table | `export.sql` test per NC major |
+| Request while a run is active | waits unread; starts when the run ends; the page can withdraw it |
+| Host does not read a request | the page shows it and names the path unit |
+| Run killed without its traps (power loss) | `running` until 37 h old, then the page calls it stale and accepts requests |
+| Unit run while a backtest started by hand runs | `ExecCondition` skips the unit; the backtest goes on |
 
 ## 9. Security
 
@@ -376,6 +424,10 @@ slower (estimate):
   previews read-only, own state `:Z`.
 - DB: read-only session, uid quoted by psql.
 - Apply: validated ids; only `photobook-<year>` changes.
+- App bridge: the app writes only the target. The host reads it as
+  `www-data` in the container, root checks it by regex and starts only
+  `nextcloud-photobook@<year|evaluate>`. Status details pass a
+  character allowlist. The route needs an admin and the CSRF token.
 - Tags: visible to everyone who can see the file; one activity stream
   entry per assignment and user with access, no mail by default.
 - Supply chain: packages from `uv.lock` (one source archive, see 3.2),
@@ -402,12 +454,12 @@ slower (estimate):
    that the unit is installed and inactive and `data/photobook` is a
    0700 subvolume, logind session count, tagged release and submodule
    pin).
-3. When the user wants a UI: the bridge spike, then the app (F).
+3. The bridge and the app (F), 0.2.0. The path unit joins S2.
 
 | ID | Question | Who, where |
 |---|---|---|
 | S1 | Favorites per year against book sizes (gives `book_years`); photos outside the home storage; 1024 preview coverage incl. pre-NC-33 previews; no EXIF date; production `dbuser` | user, host, read-only SQL from the agent |
-| S2 | `--cgroups=split` limits, SELinux `:Z` with the nested `export:ro` mount, preview permissions, nested `systemd-run`, a stop of the root unit stops the inner unit, journal commands, activity entries | agent on the test VM (user starts it) |
+| S2 | `--cgroups=split` limits, SELinux `:Z` with the nested `export:ro` mount, preview permissions, nested `systemd-run`, a stop of the root unit stops the inner unit, journal commands, activity entries; the request path unit on the data directory with SELinux, the bridge as `www-data`, the app install from the image | agent on the test VM (user starts it) |
 | S3 | CI build and sign by digest; host pulls; image size | agent (CI), agent on the VM |
 | S4 | Time and peak RSS per photo and of `evaluate` under load | user, host |
 | S5 | DVC with the production run flags: no SCM, read-only root, foreach lists, folder deps, unchanged lists compute nothing | agent, sandbox |

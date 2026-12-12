@@ -1,3 +1,20 @@
+## v0.2.0 (2026-12-12)
+
+### Feat
+
+- **app**: withdraw a waiting request and tell write errors from a busy run
+- **app**: admin section with the last run, the backtest and a run request
+- **host**: bridge requests and status between the app and the host runs
+
+### Fix
+
+- **app**: tell a refused link from a busy run and show the detail in parentheses
+- **host**: keep the failed trap until the last step and write with mktemp
+- **host**: let a request wait while any run is active and name inner units per instance
+- **app**: treat ranked as busy, publish requests with link and explain each state
+- **host**: read the verdict from the report and word the apply summary
+- **host**: skip a unit run while a run of the service user is active
+
 ## v0.1.0 (2026-12-12)
 
 ### Feat

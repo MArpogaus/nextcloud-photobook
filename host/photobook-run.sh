@@ -26,6 +26,15 @@ db=${PHOTOBOOK_DB_CONTAINER:-nextcloud-db}
 db_user=${PHOTOBOOK_DB_USER:-nextcloud}
 db_name=${PHOTOBOOK_DB_NAME:-nextcloud}
 [[ -d $state ]] || die "$state does not exist; create it as a subvolume first"
+exec 9>"$state/.lock"
+flock -n 9 || die "another run holds $state/.lock"
+bridge="$(dirname "$0")/photobook-bridge.sh"
+status() {
+	"$bridge" status "$target" "$@" || echo "photobook: cannot report the status" >&2
+}
+trap 'rm -f "$state/export/manifest.tsv.tmp"; status failed' EXIT
+trap 'exit 143' TERM INT
+status running
 
 instanceid=$("$podman" exec -u www-data "$app" php /var/www/html/occ \
 	config:system:get instanceid </dev/null)
@@ -55,7 +64,24 @@ echo "photobook: engine $dvc_target"
 	"$image" "$dvc_target"
 
 if [[ $target == evaluate ]]; then
+	verdicts=()
+	shopt -s nullglob
+	for report in "$state"/evaluate/*.txt; do
+		variant=$(basename "$report" .txt)
+		"$bridge" report "$variant" "$report" ||
+			echo "photobook: cannot report $variant" >&2
+		verdict=fail
+		[[ $(tail -n 1 "$report") == *": pass" ]] && verdict=pass
+		verdicts+=("$variant $verdict")
+	done
+	shopt -u nullglob
+	detail=$(printf '%s, ' "${verdicts[@]}")
+	trap - EXIT
+	status "done" "${detail%, }"
 	echo "photobook: done evaluate; results in $state/evaluate/"
 else
-	echo "photobook: done $target; $(wc -l <"$state/select/$target.txt") suggestions"
+	count=$(wc -l <"$state/select/$target.txt")
+	trap - EXIT
+	status ranked "$count suggestions"
+	echo "photobook: done $target; $count suggestions"
 fi
