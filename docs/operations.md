@@ -49,6 +49,11 @@ ncu sh -c 'podman run --rm --network=none --cap-drop=all --read-only --entrypoin
 
 - Compare `favorites` with the sizes of the printed books. A year whose
   favorites match a book is a book year.
+- `no_exif_date` counts photos without an EXIF capture date, for example
+  photos saved from messengers. Memories dates them by the file time,
+  which can be years off. `with_gps` counts photos with a position; trip
+  detection needs them. `with_place` counts photos with a Memories place
+  (see "Places").
 - `no_1024` counts photos without a 1024 preview. The engine skips them,
   and a favorite without a preview loses its label. `no_1024_gb` is the
   size of the originals that a backfill reads.
@@ -68,11 +73,21 @@ Edit the parameters with
 | `variants` | Variants that the backtest compares. |
 | `variant` | Variant that the yearly run uses. |
 | `k` | Number of suggestions, at most 500. 0 gives 2 x the median book size, clipped to 200 to 500. |
+| `trips` | Optional. Overrides the trip thresholds of the variants: `away_km` (50), `min_days` (2), `max_gap_days` (1), `cell_deg` (0.1) and `home` (`[lat, lon]`; empty estimates it per year). |
 
 A test year is a book year after 2 earlier book years that is not
 assisted. The backtest needs 2 test years, so at least 4 book years.
 For a first test, list only the 4 latest book years in both `years` and
 `book_years`: about one night of embedding, which later runs reuse.
+
+## Places
+
+Trips get a place name only when Memories knows the places of the
+photos. Without it, the trips table shows the distance from home only.
+The places setup of Memories downloads the boundary data once and
+indexes the photos; see the Memories documentation on places
+(`occ memories:places-setup`). Run it on the test VM first. Trip
+detection itself needs only the GPS positions.
 
 ## Step 1: backtest
 
@@ -124,8 +139,10 @@ that the tool helped to pick.
 | Stop | `run0 systemctl stop nextcloud-photobook@<year>.service` |
 
 The run exports the manifest, ranks the year and sets the restricted tag
-`photobook-<year>`. `select/<year>.json` in the state directory lists the
-photos without a preview; backfill them as in the inventory, then run
+`photobook-<year>`. It also finds the trips of the year (runs of days
+more than 50 km from home) and counts the suggestions per trip in
+`select/<year>.trips.txt`; the app shows the table. `select/<year>.json`
+in the state directory lists the trips and the photos without a preview; backfill them as in the inventory, then run
 the year again. Review the suggestions in Memories, Tags,
 `photobook-<year>`, and mark the photos for the book as favorites. A
 second run changes the tag only after new photos, a new K or a new
@@ -202,7 +219,8 @@ run0 systemctl --machine=nextcloud@ --user list-units --state=active,activating,
 1. Set `IMAGE` in your shell to the new digest.
 2. Copy the host scripts with the `~/bin` command of the one-time
    setup. Skip its `params.yaml` copy, which would overwrite your
-   parameters.
+   parameters. A new variant of the image joins the backtest only once
+   you add it to `variants` (0.3.0: `event`).
 3. Run the blocks "App" and "Units".
 4. Set `PHOTOBOOK_IMAGE` in `/etc/nextcloud-photobook.env` to the new
    digest: `run0 vi /etc/nextcloud-photobook.env`.
@@ -229,8 +247,8 @@ skips while any `photobook-*` unit of the service user runs.
 `photobook-run.sh <year>|evaluate` exports the manifest and runs the
 engine. `photobook-apply.sh <year>` makes the tag hold exactly the
 suggestions and touches no other tag and no favorite.
-`photobook-bridge.sh` reads a request of the app and writes its status
-and reports. All 3 run as the service user. The bridge reads and writes
+`photobook-bridge.sh` reads a request of the app and writes its status,
+the backtest reports and the trips tables. All 3 run as the service user. The bridge reads and writes
 the app's files inside `nextcloud-app` as `www-data`. Without the
 bridge, the run and apply scripts work as before and log that they
 cannot report the status.

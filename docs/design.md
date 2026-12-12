@@ -353,8 +353,10 @@ the role asserts that their keys equal the containers. A Loki rule in
   empty until the admin runs `occ memories:places-setup`. The list file
   of a year does not change, so the new column embeds nothing again.
 - Home: the 0.1° cell with GPS photos on the most distinct days of the
-  year, at the median position of its photos. The variant config can
-  fix it (`trips.home`).
+  year, at the median position of its photos. The variant config holds
+  the thresholds; a `trips` block in `params.yaml` overrides them and
+  can fix the home (`trips.home: [lat, lon]`), since the variant files
+  come from the image.
 - A day is away when the median distance of its GPS photos from home
   exceeds `away_km` (50). A trip is a run of away days. Days without
   GPS photos inside the run join it while the gap between away days is

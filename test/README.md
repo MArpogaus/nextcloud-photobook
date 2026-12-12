@@ -33,10 +33,11 @@ container names, the URL and the admin password).
 | `test_features.py` | dHash, sharpness and exposure, embedders, sha256 check, unreadable previews |
 | `test_models.py` | Moments, rule recovery, PU mask, training years, K, selection, suggest |
 | `test_metrics.py` | Recall, baselines, test years, label-leak guard, backtest pass and fail |
-| `test_simulations.py` | Regeneration and the planted favorites |
+| `test_simulations.py` | Regeneration, the planted favorites, planted trips that leave the other photos |
+| `test_trips.py` | Distances, home, trip detection on planted trips, events, the quota exponent and limits, the event selection, `params.yaml` overrides |
 | `test_pipeline.py` | S5: DVC through the entry point without SCM: select, reruns, evaluate |
-| `test_host.py` | `export.sql` and `inventory.sql` on a stack, `photobook-apply.sh` diff and scope |
-| `test_app.py` | The app's request endpoint, CSRF and stale-run rule, its page, and `photobook-bridge.sh` on a stack |
+| `test_host.py` | `export.sql` (with places in a rolled-back transaction) and `inventory.sql` on a stack, `photobook-apply.sh` diff and scope |
+| `test_app.py` | The app's request endpoint, CSRF and stale-run rule, its page with reports and trips, and `photobook-bridge.sh` on a stack |
 | `test_units.py` | The shell lines of the root units with stand-ins for `systemctl` and `systemd-run` |
 | `test_scripts.py` | `photobook-run.sh` with stand-ins for podman, the engine and the bridge: status order, verdicts, failures, lock |
 
