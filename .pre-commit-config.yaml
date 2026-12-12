@@ -110,4 +110,9 @@ repos:
     language: python
     name: no duplicated code and no module over 1250 lines
     pass_filenames: false
+  - entry: '(^|\s)#(?! (frozen: )?v?\d+\.\d+\.\d+(\.\d+)?$)'
+    files: ^(pyproject\.toml|\.pre-commit-config\.yaml|Containerfile|\.(container|docker)ignore|dvc\.yaml|params\.yaml|params/.*\.yaml|\.github/.*\.ya?ml|host/.*\.(service|path|env\.example))$
+    id: no-config-comments
+    language: pygrep
+    name: config files carry no comments
   repo: local
