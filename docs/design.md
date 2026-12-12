@@ -227,8 +227,8 @@ for each year that the run uses:
 | Step | Reads | Writes |
 |---|---|---|
 | split | `export/manifest.tsv`; param `window` | `split/<year>.list.tsv` (fileid, etag, preview; sorted), `split/<year>.meta.feather`, `split/<year>.labels.tsv` |
-| embed | `split/<year>.list.tsv` | `embed/<year>.npz` (fileid, etag, preview, float32 SigLIP 2 embeddings, `model_sha256`, `features_version`) |
-| quality | `split/<year>.list.tsv` | `quality/<year>.feather` (fileid, etag, preview, dHash, Laplacian, exposure, `features_version`) |
+| embed | `split/<year>.list.tsv`, `export/manifest.tsv` | `embed/<year>.npz` (fileid, etag, preview, float32 SigLIP 2 embeddings, `model_sha256`, `features_version`) |
+| quality | `split/<year>.list.tsv`, `export/manifest.tsv` | `quality/<year>.feather` (fileid, etag, preview, dHash, Laplacian, exposure, `features_version`) |
 
 For `evaluate`, the driver then runs the backtest of each variant in
 `variants`. It writes `evaluate/<variant>.json` and
@@ -239,16 +239,17 @@ year with the chosen `variant` and writes `select/<year>.txt`,
 `split` always runs, so the code of a new image applies at once. It
 writes identical files when nothing changed. `embed` and `quality` keep
 a cache for each photo. The driver reuses a row when its fileid, etag
-and preview path match and the file holds the same `model_sha256` and
-`features_version`. It computes only the other photos of the list and
+and preview path match. The file must also hold the same `model_sha256`
+and `features_version`. It computes only the other photos of the list and
 drops the rows of photos that left the year in the manifest. A `window`
 does not drop rows: the file keeps the photos of the year outside the
 window, and `select` and `evaluate` read only the windowed rows. It
-writes the file through a temporary file and a rename. It recomputes in
-full a file that it cannot read or that lacks a column, with a warning,
-or that has other versions. `embed` also writes its file at most every
-10 minutes, so a killed run keeps its progress. `features_version` is
-the manual switch for a change of the feature code.
+writes the file through a temporary file and a rename. It recomputes a
+file in full when the file has other versions. It does the same, with a
+warning, when it cannot read the file or the file lacks a column.
+`embed` also writes its file at most every 10 minutes, so a killed run
+keeps its progress. `features_version` is the manual switch for a change
+of the feature code.
 
 A late upload or a preview backfill costs only the new photos. A full
 embed takes 40 to 80 min per year on the host.
@@ -319,8 +320,8 @@ failed `nextcloud-photobook@` unit.
 ### 4.1 Data and labels
 
 - The user writes `book_years` by hand after S1. Training for Y uses
-  the N latest book years before Y (N in the variant, default 4). Y is
-  never a training year.
+  the N latest book years before Y (N is `train.n_years` in the
+  variant, default 4). Y is never a training year.
 - `assisted_years`: years in which the user picked the favorites from
   this tool's suggestions. They train, but they are no test years.
 - Positive = favorite. Negative = other photos of a book year, except
