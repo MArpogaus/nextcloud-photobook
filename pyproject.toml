@@ -5,7 +5,8 @@ requires = ["setuptools >= 61", "setuptools_scm>=7"]
 [project]
 classifiers = [
   "Programming Language :: Python :: 3.12",
-  "Programming Language :: Python :: 3.13"
+  "Programming Language :: Python :: 3.13",
+  "Programming Language :: Python :: 3.14"
 ]
 dependencies = [
   "dvc>=3.50",

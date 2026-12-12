@@ -1,4 +1,3 @@
-# Allowlist: only what the image needs; never photos, state or test data.
 *
 !pyproject.toml
 !uv.lock
