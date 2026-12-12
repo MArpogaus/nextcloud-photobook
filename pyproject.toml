@@ -76,7 +76,44 @@ line-length = 88
 target-version = "py312"
 
 [tool.ruff.lint]
-select = ["I", "E", "F", "D", "UP"]
+extend-select = [
+  "I",
+  "E",
+  "D",
+  "UP",
+  "B",
+  "C4",
+  "C90",
+  "NPY",
+  "PERF",
+  "PT",
+  "RUF",
+  "SIM",
+  "A",
+  "DTZ",
+  "FURB",
+  "G",
+  "ICN",
+  "ISC",
+  "LOG",
+  "PIE",
+  "PLW1641",
+  "PTH",
+  "RET"
+]
+ignore = [
+  "RUF001",
+  "RUF002",
+  "RUF003",
+  "C408",
+  "SIM108"
+]
+
+[tool.ruff.lint.mccabe]
+max-complexity = 12
+
+[tool.ruff.lint.per-file-ignores]
+"test/*" = ["D103", "D205", "D401"]
 
 [tool.ruff.lint.pydocstyle]
 convention = "numpy"

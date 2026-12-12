@@ -340,7 +340,9 @@ def report(name: str, result: dict) -> str:
     lines += [
         LEGEND,
         table.to_string(float_format=lambda v: f"{v:.3f}"),
-        f"margin {d['metric']}: {d['margin']:+.3f} over the best baseline "
-        f"(required {d['required']:+.2f}): {verdict}",
+        (
+            f"margin {d['metric']}: {d['margin']:+.3f} over the best baseline "
+            f"(required {d['required']:+.2f}): {verdict}"
+        ),
     ]
     return "\n".join(lines)

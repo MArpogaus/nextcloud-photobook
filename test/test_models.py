@@ -163,7 +163,8 @@ class TestSuggest:
         ids, info = models.suggest(
             years, year, truth["years"][:-1], variant("moment"), 25
         )
-        assert len(ids) <= 25 and len(set(ids)) == len(ids)
+        assert len(ids) <= 25
+        assert len(set(ids)) == len(ids)
         assert set(ids) <= set(years[year].fileid)
         assert info["training_years"] == truth["years"][-5:-1]
 
@@ -176,7 +177,8 @@ class TestSuggest:
         train = [years[y] for y in info["training_years"]]
         assert info["exponent"] == models.event_exponent(train, cfg)
         assert info["exponent"] is not None
-        assert info["trips"] == [] and info["outside_trips"]["suggested"] == len(ids)
+        assert info["trips"] == []
+        assert info["outside_trips"]["suggested"] == len(ids)
         json.dumps(info)
 
     def test_keeps_favorites_of_the_year(self, years, library):
@@ -187,7 +189,8 @@ class TestSuggest:
             years, year, truth["years"][:-1], variant("moment"), 40
         )
         favorites = years[year].fileid[years[year].favorite]
-        assert set(favorites) <= set(ids) and info["kept_favorites"] == len(favorites)
+        assert set(favorites) <= set(ids)
+        assert info["kept_favorites"] == len(favorites)
 
     def test_no_positives_stops(self, years, library):
         """Training years without favorites stop the engine."""
@@ -216,7 +219,8 @@ class TestSuggest:
             {**years, first.year: empty}, truth["years"][-1], truth["years"][:-1],
             variant("moment"), 20,
         )  # fmt: skip
-        assert len(ids) == 20 and first.year in info["training_years"]
+        assert len(ids) == 20
+        assert first.year in info["training_years"]
 
     @pytest.mark.parametrize("index", [0, 1])
     def test_needs_two_earlier_book_years(self, years, library, index):

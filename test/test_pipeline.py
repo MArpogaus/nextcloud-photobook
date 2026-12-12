@@ -69,7 +69,9 @@ def test_select_writes_manifest_ids(run):
     ids = (run.state / "select" / f"{year}.txt").read_text().split()
     manifest = (run.state / "export" / "manifest.tsv").read_text().splitlines()
     known = {line.split("\t")[0] for line in manifest}
-    assert ids and set(ids) <= known and len(ids) <= 500
+    assert ids
+    assert set(ids) <= known
+    assert len(ids) <= 500
     trips = (run.state / "select" / f"{year}.trips.txt").read_text()
     assert trips.startswith(f"Trips of {year}: none found.")
     summary = json.loads((run.state / "select" / f"{year}.json").read_text())
@@ -93,13 +95,15 @@ def test_reordered_rows_keep_features(run):
     lines = manifest.read_text().splitlines(keepends=True)
     manifest.write_text("".join(reversed(lines)))
     ran = _ran(run(f"select@{year}"))
-    assert ran and all(stage.startswith(("split@", "select@")) for stage in ran)
+    assert ran
+    assert all(stage.startswith(("split@", "select@")) for stage in ran)
 
 
 def test_evaluate_group(run):
     """The evaluate target runs every variant; the planted taste passes."""
     proc = run("evaluate")
-    assert "variant moment" in proc.stdout and ": pass" in proc.stdout
+    assert "variant moment" in proc.stdout
+    assert ": pass" in proc.stdout
     assert (run.state / "evaluate" / "topk.json").exists()
     assert "variant event" in (run.state / "evaluate" / "event.txt").read_text()
     event = json.loads((run.state / "evaluate" / "event.json").read_text())
@@ -110,4 +114,5 @@ def test_evaluate_group(run):
 def test_unknown_year_fails(run):
     """A year outside ``years`` is no stage."""
     proc = run("select@1999", check=False)
-    assert proc.returncode != 0 and "not found" in proc.stderr
+    assert proc.returncode != 0
+    assert "not found" in proc.stderr

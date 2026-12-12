@@ -79,7 +79,7 @@ def _mode(values: pd.Series) -> str:
     if named.empty:
         return ""
     counts = named.value_counts()
-    return str(sorted(counts[counts == counts.max()].index)[0])
+    return str(min(counts[counts == counts.max()].index))
 
 
 def _away_runs(known: pd.Series, rule: TripRule) -> list[list[pd.Timestamp]]:
@@ -114,7 +114,7 @@ def _trip_row(
         "days": (end - start).days + 1,
         "photos": int(inside.sum()),
         "place": _mode(meta["place"][inside]),
-        "km": int(round(float(np.median(dist[away])))),
+        "km": round(float(np.median(dist[away]))),
     }
 
 
@@ -370,12 +370,14 @@ def table(year: int, trips: list[dict], outside: dict) -> str:
         return f"Trips of {year}: none found.\n{tail}"
     lines = [
         f"Trips of {year}: {len(trips)}.",
-        f"{'start':<10}  {'end':<10}  {'days':>4}  {'photos':>6}  "
-        f"{'suggested':>9}  {'km':>5}  place",
+        (
+            f"{'start':<10}  {'end':<10}  {'days':>4}  {'photos':>6}  "
+            f"{'suggested':>9}  {'km':>5}  place"
+        ),
     ]
-    for t in trips:
-        lines.append(
-            f"{t['start']:<10}  {t['end']:<10}  {t['days']:>4}  {t['photos']:>6}  "
-            f"{t['suggested']:>9}  {t['km']:>5}  {t['place']}".rstrip()
-        )
+    lines.extend(
+        f"{t['start']:<10}  {t['end']:<10}  {t['days']:>4}  {t['photos']:>6}  "
+        f"{t['suggested']:>9}  {t['km']:>5}  {t['place']}".rstrip()
+        for t in trips
+    )
     return "\n".join([*lines, tail])

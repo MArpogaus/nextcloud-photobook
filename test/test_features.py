@@ -46,7 +46,9 @@ class TestQuality:
         """A black image is all dark and colorless."""
         black = Image.new("RGB", (64, 48))
         q = features.quality(black)
-        assert q["dark"] == 1.0 and q["bright"] == 0.0 and q["colorfulness"] == 0.0
+        assert q["dark"] == 1.0
+        assert q["bright"] == 0.0
+        assert q["colorfulness"] == 0.0
 
     def test_unreadable_previews_fail(self, library, tmp_path):
         """A wrong preview mount must fail, not give an empty year."""
@@ -66,14 +68,16 @@ class TestEmbedders:
     def test_thumb_is_normalized(self):
         """Thumb embeddings are unit rows of 192 floats."""
         emb = features.ThumbEmbedder()([_texture(0), _texture(1)])
-        assert emb.shape == (2, 192) and emb.dtype == np.float32
+        assert emb.shape == (2, 192)
+        assert emb.dtype == np.float32
         np.testing.assert_allclose(np.linalg.norm(emb, axis=1), 1, rtol=1e-6)
 
     def test_year_without_previews(self, tmp_path):
         """A list without previews gives zero rows of the embedder's length."""
         files = pd.DataFrame({"fileid": [1, 2], "etag": ["a", "b"], "preview": ""})
         fileid, emb = features.embed_table(files, tmp_path, features.ThumbEmbedder())
-        assert fileid.shape == (0,) and emb.shape == (0, 192)
+        assert fileid.shape == (0,)
+        assert emb.shape == (0, 192)
 
     def test_siglip_checks_sha256(self, tmp_path):
         """Weights with another hash are refused."""
@@ -98,7 +102,8 @@ class TestEmbedders:
         save_file(model.state_dict(), weights)
         embedder = features.SiglipEmbedder(weights, features.file_sha256(weights))
         emb = embedder([_texture(0), _texture(1).resize((300, 200))])
-        assert emb.shape == (2, 768) and embedder.dim == 768
+        assert emb.shape == (2, 768)
+        assert embedder.dim == 768
         np.testing.assert_allclose(np.linalg.norm(emb, axis=1), 1, rtol=1e-5)
 
 

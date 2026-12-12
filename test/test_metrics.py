@@ -40,8 +40,10 @@ class TestBaselines:
         """Time baseline spreads over moments, one photo each."""
         got = metrics.baseline_time(self.fileid, self.moment, 3)
         picked = self.moment[np.isin(self.fileid, got)]
-        assert len(got) == 3 and len(set(picked)) == 3
-        assert picked[0] == 0 and picked[-1] == 4
+        assert len(got) == 3
+        assert len(set(picked)) == 3
+        assert picked[0] == 0
+        assert picked[-1] == 4
 
     def test_time_caps_at_moments(self):
         """Time baseline never picks more photos than moments."""

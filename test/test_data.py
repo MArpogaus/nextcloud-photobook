@@ -123,7 +123,8 @@ class TestSplitYear:
         assert n == int(((days >= first) & (days <= last)).sum()) > 0
         meta = pd.read_feather(tmp_path / f"{year}.meta.feather")
         kept = meta["datetaken"].dt.strftime("%Y-%m-%d")
-        assert kept.min() == first and kept.max() == last
+        assert kept.min() == first
+        assert kept.max() == last
 
 
 class TestSplitScript:
@@ -176,4 +177,5 @@ class TestLoadYear:
         manifest = data.read_manifest(lib / "manifest.tsv")
         no_preview = set(manifest.loc[manifest["preview"] == "", "fileid"])
         missing = {int(i) for y in years.values() for i in y.missing}
-        assert no_preview and missing == no_preview
+        assert no_preview
+        assert missing == no_preview

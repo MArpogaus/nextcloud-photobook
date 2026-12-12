@@ -38,7 +38,7 @@ def main() -> None:
     embedder = make_embedder(args.embedder, args.weights, args.model_sha256)
     fileid, emb = embed_table(read_list(args.list), args.previews, embedder, report)
     args.out.parent.mkdir(parents=True, exist_ok=True)
-    with open(args.out, "wb") as fh:
+    with args.out.open("wb") as fh:
         np.savez(fh, fileid=fileid, emb=emb)
     seconds = time.monotonic() - start
     print(f"embed {args.list.name}: {len(fileid)} photos in {seconds:.0f} s")

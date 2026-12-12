@@ -309,11 +309,12 @@ class TestWiring:
         got_limited = choose(limited, meta, score, moment, 6, config)
         np.testing.assert_array_equal(got_plain, select(ids, score, moment, 6, True))
         assert set(got_plain) <= on_trip
-        assert len(set(got_limited) & on_trip) == 2 and len(got_limited) == 6
+        assert len(set(got_limited) & on_trip) == 2
+        assert len(got_limited) == 6
 
     def test_summary_counts_the_suggestions(self):
         """Suggestions per trip and outside add up; the rule is reported."""
-        meta, score, moment = self._year()
+        meta, _score, _moment = self._year()
         config = {"trips": {"home": list(HOME)}}
         ids = meta["fileid"].to_numpy()[[0, 1, 6, 7, 8]]
         got = trip_summary(meta, ids, config)

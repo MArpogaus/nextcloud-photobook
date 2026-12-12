@@ -76,7 +76,7 @@ def file_sha256(path: Path) -> str:
         Lower-case hex digest.
     """
     digest = hashlib.sha256()
-    with open(path, "rb") as fh:
+    with path.open("rb") as fh:
         for chunk in iter(lambda: fh.read(1 << 20), b""):
             digest.update(chunk)
     return digest.hexdigest()
