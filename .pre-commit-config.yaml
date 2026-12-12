@@ -102,4 +102,12 @@ repos:
     name: python carries no comments
     types:
     - python
+  - additional_dependencies:
+    - pylint==4.0.10
+    entry: pylint --disable=all --enable=duplicate-code,too-many-lines --min-similarity-lines=8 --max-module-lines=1250 --score=n src scripts tools
+    files: ^(src|scripts|tools)/.*\.py$
+    id: pylint-size
+    language: python
+    name: no duplicated code and no module over 1250 lines
+    pass_filenames: false
   repo: local
