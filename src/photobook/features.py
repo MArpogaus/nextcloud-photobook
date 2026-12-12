@@ -62,8 +62,8 @@ def check_unreadable(files: pd.DataFrame, n_ok: int) -> None:
     """Fail when too many previews of a list cannot be read.
 
     Call it with the whole list of a year and the count of all photos that
-    have features, reused and new, so that a few broken previews do not
-    fail every rerun.
+    have features. Count the reused and the new photos, so that a few broken
+    previews do not fail every rerun.
 
     Parameters
     ----------
@@ -195,7 +195,6 @@ def quality_table(files: pd.DataFrame, root: Path) -> pd.DataFrame:
     -------
     pd.DataFrame
         ``fileid``, ``dhash`` and the ``QUALITY_COLUMNS``, sorted by fileid.
-
     """
     rows = [
         {"fileid": fid, **quality(img)}
@@ -310,6 +309,33 @@ class SiglipEmbedder:
         return _l2(out)
 
 
+def decode_size(name: str) -> int:
+    """Return the long side that the embedder ``name`` decodes previews to.
+
+    Parameters
+    ----------
+    name : str
+        ``siglip2-b16`` or ``thumb`` (tests only).
+
+    Returns
+    -------
+    int
+        Size in pixels.
+
+    Raises
+    ------
+    ValueError
+        For an unknown name.
+    """
+    sizes = {
+        "thumb": ThumbEmbedder.decode_size,
+        "siglip2-b16": SiglipEmbedder.decode_size,
+    }
+    if name not in sizes:
+        raise ValueError(f"unknown embedder {name!r}")
+    return sizes[name]
+
+
 def make_embedder(name: str, weights: Path | None, sha256: str) -> Embedder:
     """Build an embedder by name.
 
@@ -344,7 +370,8 @@ def make_embedder(name: str, weights: Path | None, sha256: str) -> Embedder:
 def embed_table(
     files: pd.DataFrame,
     root: Path,
-    embedder: Embedder,
+    get_embedder: Callable[[], Embedder],
+    size: int,
     progress: Callable[[int, int], None] | None = None,
     checkpoint: Callable[[list[int], list[np.ndarray]], None] | None = None,
 ) -> tuple[np.ndarray, np.ndarray]:
@@ -356,9 +383,13 @@ def embed_table(
         Output of :func:`photobook.data.read_list`.
     root : Path
         Preview root.
-    embedder : Embedder
-        From :func:`make_embedder`. It embeds ``BATCH_SIZE`` images per
-        forward pass.
+    get_embedder : Callable[[], Embedder]
+        Builds the embedder with :func:`make_embedder`. It is called once,
+        when the first preview has been read, so a list without a readable
+        preview does not load the model. The embedder embeds ``BATCH_SIZE``
+        images per forward pass.
+    size : int
+        Long side to decode the previews to, from :func:`decode_size`.
     progress : Callable[[int, int], None] | None
         Called after each forward pass with the number of embedded photos
         and the number of photos with a preview.
@@ -369,14 +400,18 @@ def embed_table(
     Returns
     -------
     tuple[np.ndarray, np.ndarray]
-        Fileids (int64) and embeddings (float32), in list order.
+        Fileids (int64) and embeddings (float32), in list order. The
+        embeddings have the shape ``(0, 0)`` when no preview was embedded.
     """
-    size = embedder.decode_size
     total = _with_preview(files)
     ids: list[int] = []
     chunks: list[np.ndarray] = []
 
+    embedder: Embedder | None = None
+
     def run_batch(batch_ids: list[int], batch: list[Image.Image]) -> None:
+        nonlocal embedder
+        embedder = embedder or get_embedder()
         chunks.append(embedder(batch))
         ids.extend(batch_ids)
         if progress:
@@ -396,7 +431,7 @@ def embed_table(
             batch_ids, batch = [], []
     if batch:
         run_batch(batch_ids, batch)
-    emb = np.concatenate(chunks) if chunks else np.zeros((0, embedder.dim), np.float32)
+    emb = np.concatenate(chunks) if chunks else np.zeros((0, 0), np.float32)
     return np.asarray(ids, dtype=np.int64), emb
 
 
@@ -408,7 +443,8 @@ def progress_printer(
     The rate counts from the creation of the callback, so create it after
     the model is loaded. It prints at most once per ``every`` seconds, and
     always when the count reaches the total. Unreadable previews keep the
-    count below the total; the summary line of the embed step then gives the last count.
+    count below the total. The summary line of the embed step then gives
+    the last count.
 
     Parameters
     ----------

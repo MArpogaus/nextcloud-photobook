@@ -73,11 +73,11 @@ class TestEmbedders:
         np.testing.assert_allclose(np.linalg.norm(emb, axis=1), 1, rtol=1e-6)
 
     def test_year_without_previews(self, tmp_path):
-        """A list without previews gives zero rows of the embedder's length."""
+        """A list without previews gives zero rows and does not build the embedder."""
         files = pd.DataFrame({"fileid": [1, 2], "etag": ["a", "b"], "preview": ""})
-        fileid, emb = features.embed_table(files, tmp_path, features.ThumbEmbedder())
+        fileid, emb = features.embed_table(files, tmp_path, pytest.fail, 64)
         assert fileid.shape == (0,)
-        assert emb.shape == (0, 192)
+        assert emb.shape == (0, 0)
 
     def test_siglip_checks_sha256(self, tmp_path):
         """Weights with another hash are refused."""
@@ -116,7 +116,7 @@ def test_embed_table_reports_progress(library, tmp_path):
     files.loc[files.index[0], "preview"] = ""
     calls = []
     fileid, _ = features.embed_table(
-        files, lib / "previews", features.ThumbEmbedder(),
+        files, lib / "previews", features.ThumbEmbedder, 64,
         lambda done, total: calls.append((done, total)),
     )  # fmt: skip
     assert len(calls) == -(-len(fileid) // features.BATCH_SIZE)

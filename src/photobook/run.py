@@ -32,6 +32,7 @@ from photobook.data import (
 from photobook.features import (
     QUALITY_COLUMNS,
     check_unreadable,
+    decode_size,
     embed_table,
     make_embedder,
     progress_printer,
@@ -44,6 +45,7 @@ from photobook.trips import table, with_overrides
 # %% Globals
 KEYS = ["fileid", "etag", "preview"]
 CHECKPOINT_SECONDS = 600
+QUALITY_FILE = [*KEYS, "dhash", *QUALITY_COLUMNS, "features_version"]
 UNREADABLE = (OSError, EOFError, KeyError, ValueError, zipfile.BadZipFile)
 
 
@@ -99,7 +101,10 @@ def _load_embed(
                 or int(npz["features_version"]) != version
             ):
                 return empty
-            return pd.DataFrame({k: npz[k] for k in KEYS}), npz["emb"]
+            keys, emb = pd.DataFrame({k: npz[k] for k in KEYS}), npz["emb"]
+        if len(keys) != len(emb):
+            raise ValueError(f"{len(keys)} keys but {len(emb)} embeddings")
+        return keys, emb
 
     return _read_cache(path, read, empty)
 
@@ -141,6 +146,9 @@ def _throttled(
 def _load_quality(path: Path, version: int) -> pd.DataFrame | None:
     def read(path: Path) -> pd.DataFrame | None:
         cached = pd.read_feather(path)
+        missing = [c for c in QUALITY_FILE if c not in cached.columns]
+        if missing:
+            raise ValueError(f"lacks the columns {missing}")
         return cached if (cached["features_version"] == version).all() else None
 
     return _read_cache(path, read, None)
@@ -234,16 +242,17 @@ def embed_year(
     get_embedder: Callable[[], Callable],
     every: float = CHECKPOINT_SECONDS,
     clock: Callable[[], float] = time.monotonic,
+    keep: pd.DataFrame | None = None,
 ) -> None:
     """Embed the photos of one year that the cache does not hold.
 
     The cache is ``embed/<year>.npz``. A row is reused when its fileid,
     etag and preview path match and the file holds the same model hash and
-    features version. A file that cannot be read, for example one that lacks a
-    key or is cut off, is recomputed in full with a warning on stderr.
+    features version. A file that cannot be read is recomputed in full with
+    a warning on stderr. Examples are a file that lacks a key or is cut off.
     The file is written again at most every ``every`` seconds while the
-    embedding runs, and at the end. Then the run fails when more than half of
-    the previews of the whole list have no embedding.
+    embedding runs, and at the end. Then the run fails when more than half
+    of the previews of the list have no embedding.
 
     Parameters
     ----------
@@ -254,18 +263,23 @@ def embed_year(
     features : dict
         ``previews``, ``model_sha256`` and ``features_version``.
     get_embedder : Callable[[], Callable]
-        Builds the embedder; called when a photo needs it, and for the width
-        of the result when no photo has an embedding.
+        Builds the embedder. It is called when the first preview is read, and
+        for the width of the result when no photo has an embedding.
     every : float, optional
         Seconds between two checkpoints. By default ``CHECKPOINT_SECONDS``.
     clock : Callable[[], float], optional
         Source of the time in seconds. By default ``time.monotonic``.
+    keep : pd.DataFrame, optional
+        Keys of all photos of the year in the manifest. The file keeps their
+        rows, also when a window has cut them from the list. By default the
+        list.
     """
     files = read_list(state / "split" / f"{year}.list.tsv")
+    keep = files if keep is None else keep
     out = state / "embed" / f"{year}.npz"
     sha256, version = features["model_sha256"], int(features["features_version"])
     cached, cached_emb = _load_embed(out, sha256, version)
-    hit = _isin(cached, files)
+    hit = _isin(cached, keep)
     kept, kept_emb = cached[hit].reset_index(drop=True), cached_emb[hit]
     todo = _todo(files, kept)
     print(f"embed {year}: {len(kept)} reused, {len(todo)} to embed", flush=True)
@@ -278,32 +292,42 @@ def embed_year(
             if parts
             else np.zeros((0, get_embedder().dim), np.float32)
         )
-        order = _list_order(keys, files)
+        order = _list_order(keys, keep)
         _save_embed(out, sha256, version, keys.iloc[order], emb[order])
 
     if not len(todo):
         save([], [])
         return
     start = clock()
-    embedder = get_embedder()
+    progress = None
+
+    def load() -> Callable:
+        nonlocal progress
+        model = get_embedder()
+        progress = progress_printer(str(year))
+        return model
+
     ids, emb = embed_table(
         todo,
         Path(features["previews"]),
-        embedder,
-        progress_printer(str(year)),
+        load,
+        decode_size(features["embedder"]),
+        lambda done, total: progress(done, total),
         _throttled(save, every, clock),
     )
     save(ids.tolist(), [emb])
     print(f"embed {year}: {len(ids)} photos in {clock() - start:.0f} s")
-    check_unreadable(files, len(kept) + len(ids))
+    check_unreadable(files, int(_isin(kept, files).sum()) + len(ids))
 
 
-def quality_year(year: int, state: Path, features: dict) -> None:
+def quality_year(
+    year: int, state: Path, features: dict, keep: pd.DataFrame | None = None
+) -> None:
     """Compute the quality features of the photos that the cache does not hold.
 
     The cache is ``quality/<year>.feather``. It follows the rules of
-    :func:`embed_year`, with ``features_version`` as the only version and the
-    same handling of a file that cannot be read. The
+    :func:`embed_year`. It has ``features_version`` as the only version, the
+    same handling of a file that cannot be read and the same ``keep``. The
     run fails in the same way when more than half of the previews have no
     features.
 
@@ -315,12 +339,15 @@ def quality_year(year: int, state: Path, features: dict) -> None:
         State directory with ``split/<year>.list.tsv``.
     features : dict
         ``previews`` and ``features_version``.
+    keep : pd.DataFrame, optional
+        Keys of all photos of the year in the manifest. By default the list.
     """
     files = read_list(state / "split" / f"{year}.list.tsv")
+    keep = files if keep is None else keep
     out = state / "quality" / f"{year}.feather"
     version = int(features["features_version"])
     cached = _load_quality(out, version)
-    kept = files[:0] if cached is None else cached[_isin(cached, files)]
+    kept = files[:0] if cached is None else cached[_isin(cached, keep)]
     todo = _todo(files, kept)
     print(f"quality {year}: {len(kept)} reused, {len(todo)} to compute", flush=True)
     computed = quality_table(todo, Path(features["previews"]))
@@ -328,9 +355,8 @@ def quality_year(year: int, state: Path, features: dict) -> None:
     parts = [p for p in (kept, computed) if len(p)]
     result = pd.concat(parts or [computed], ignore_index=True)
     result = result.sort_values("fileid").reset_index(drop=True)
-    columns = [*KEYS, "dhash", *QUALITY_COLUMNS, "features_version"]
-    _replace(out, lambda tmp: result[columns].to_feather(tmp))
-    check_unreadable(files, len(result))
+    _replace(out, lambda tmp: result[QUALITY_FILE].to_feather(tmp))
+    check_unreadable(files, int(_isin(result, files).sum()))
 
 
 def select_year(year: int, state: Path, params: dict, config: dict) -> None:
@@ -361,7 +387,9 @@ def select_year(year: int, state: Path, params: dict, config: dict) -> None:
     )
 
 
-def evaluate_variants(state: Path, params: dict, configs: dict) -> None:
+def evaluate_variants(
+    state: Path, params: dict, configs: dict, used: list[int]
+) -> None:
     """Run the backtest of each variant and write ``evaluate/<variant>.{json,txt}``.
 
     Parameters
@@ -372,10 +400,11 @@ def evaluate_variants(state: Path, params: dict, configs: dict) -> None:
         Content of ``params.yaml``: ``books`` and ``assisted``.
     configs : dict
         Variant name to variant config with the trip overrides.
+    used : list[int]
+        Years to load: the test years and their training years.
     """
     books = params["books"]["book_years"]
     assisted = params["assisted"]["assisted_years"]
-    used = _used(params, _targets(params, "evaluate"), configs)
     years = {y: load_year(state, y) for y in used}
     outdir = state / "evaluate"
     outdir.mkdir(parents=True, exist_ok=True)
@@ -418,11 +447,12 @@ def run(target: str, src: Path, state: Path) -> int:
         for n in names
     }
     manifest = read_manifest(state / "export" / "manifest.tsv")
+    config = configs.get(params.get("variant"))
     try:
         if target == "evaluate":
             _check_evaluate(manifest, params, configs)
         else:
-            _check_year(manifest, params, int(target), configs[params["variant"]])
+            _check_year(manifest, params, int(target), config)
     except ValueError as err:
         print(f"photobook: {err}", file=sys.stderr)
         return 2
@@ -431,14 +461,16 @@ def run(target: str, src: Path, state: Path) -> int:
             features["embedder"], Path(features["weights"]), features["model_sha256"]
         )
     )
-    for year in _used(params, _targets(params, target), configs):
+    used = _used(params, _targets(params, target), configs)
+    for year in used:
         split(manifest, year, state, _window(params["window"], year))
-        embed_year(year, state, features, get_embedder)
-        quality_year(year, state, features)
+        keep = year_rows(manifest, year)[KEYS]
+        embed_year(year, state, features, get_embedder, keep=keep)
+        quality_year(year, state, features, keep)
     if target == "evaluate":
-        evaluate_variants(state, params, configs)
+        evaluate_variants(state, params, configs, used)
     else:
-        select_year(int(target), state, params, configs[params["variant"]])
+        select_year(int(target), state, params, config)
     return 0
 
 

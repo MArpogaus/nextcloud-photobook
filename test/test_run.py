@@ -8,7 +8,7 @@ from conftest import variant
 
 from photobook import data, features, models, run
 
-FEATURES = {"model_sha256": "", "features_version": 1}
+FEATURES = {"embedder": "thumb", "model_sha256": "", "features_version": 1}
 
 
 class Counting(features.ThumbEmbedder):
@@ -66,8 +66,19 @@ def _corrupt(path, keep):
     )
 
 
+def _window_list(state, year, n):
+    """Cut the list to its first ``n`` photos; return the full list."""
+    full = _list(state, year)
+    _rewrite(state, year, full.iloc[:n])
+    return full
+
+
+def _n_previews_of(files):
+    return int((files["preview"] != "").sum())
+
+
 def _n_previews(state, year):
-    return int((_list(state, year)["preview"] != "").sum())
+    return _n_previews_of(_list(state, year))
 
 
 class TestEmbedCache:
@@ -128,7 +139,7 @@ class TestEmbedCache:
         assert again.seen == _n_previews(state, year)
 
     def test_file_without_keys_is_recomputed(self, stage):
-        """A file of the old format has no etag and is recomputed in full."""
+        """A file without the cache keys is recomputed in full."""
         state, year, _ = stage
         (state / "embed").mkdir()
         np.savez(
@@ -144,6 +155,27 @@ class TestEmbedCache:
         state, year, _ = stage
         _embed(stage, Counting())
         _corrupt(state / "embed" / f"{year}.npz", keep)
+        capsys.readouterr()
+        again = Counting()
+        _embed(stage, again)
+        assert again.seen == _n_previews(state, year)
+        assert "cannot read" in capsys.readouterr().err
+
+    @pytest.mark.parametrize("kind", ["pickled", "zlib", "short"])
+    def test_other_damaged_files_are_recomputed(self, stage, capsys, kind):
+        """A pickled object, a damaged member or short rows are recomputed."""
+        state, year, _ = stage
+        out = _embed(stage, Counting())
+        path = state / "embed" / f"{year}.npz"
+        if kind == "pickled":
+            np.savez(path, **{**out, "emb": np.array([object()] * len(out["fileid"]))})
+        elif kind == "zlib":
+            np.savez_compressed(path, **out)
+            raw = bytearray(path.read_bytes())
+            raw[len(raw) // 2 : len(raw) // 2 + 64] = bytes(64)
+            path.write_bytes(raw)
+        else:
+            np.savez(path, **{**out, "emb": out["emb"][:-1]})
         capsys.readouterr()
         again = Counting()
         _embed(stage, again)
@@ -174,6 +206,51 @@ class TestEmbedCache:
         assert again.seen == 0
         assert len(out["fileid"]) == _n_previews(state, year) - 1
 
+    def test_changed_preview_path_is_recomputed(self, stage):
+        """A photo whose only change is its preview path is embedded again."""
+        state, year, _ = stage
+        _embed(stage, Counting())
+        files = _list(state, year)
+        first, second = files.index[files["preview"] != ""][:2]
+        files.loc[first, "preview"] = files.loc[second, "preview"]
+        _rewrite(state, year, files)
+        again = Counting()
+        _embed(stage, again)
+        assert again.seen == 1
+
+    def test_unreadable_previews_do_not_build_the_embedder(self, stage):
+        """A run whose only to-do is an unreadable preview never loads the model."""
+        state, year, feats = stage
+        _embed(stage, Counting())
+        _break_preview(state, year)
+        run.embed_year(year, state, feats, pytest.fail)
+
+    def test_window_does_not_drop_the_cache(self, stage):
+        """Rows outside a window stay in the file; the next full run reuses them."""
+        state, year, _ = stage
+        full = _list(state, year)
+        _embed(stage, Counting(), keep=full)
+        _rewrite(state, year, full.iloc[:6])
+        windowed = Counting()
+        _embed(stage, windowed, keep=full)
+        assert windowed.seen == 0
+        _rewrite(state, year, full)
+        again = Counting()
+        out = _embed(stage, again, keep=full)
+        assert again.seen == 0
+        assert len(out["fileid"]) == _n_previews(state, year)
+
+    def test_full_run_after_a_window_embeds_the_rest(self, stage):
+        """A run with a window and then without embeds only the other photos."""
+        state, year, _ = stage
+        full = _window_list(state, year, 6)
+        inside = int((_list(state, year)["preview"] != "").sum())
+        _embed(stage, Counting(), keep=full)
+        _rewrite(state, year, full)
+        again = Counting()
+        _embed(stage, again, keep=full)
+        assert again.seen == _n_previews(state, year) - inside
+
     def test_year_without_previews_keeps_the_width(self, stage):
         """No embedding at all still has the width of the embedder."""
         state, year, _ = stage
@@ -188,6 +265,31 @@ class TestEmbedCache:
         feats = {**feats, "previews": state / "nowhere"}
         with pytest.raises(RuntimeError, match="mounted"):
             _embed((state, year, feats), Counting())
+
+
+class TestSelectSeesTheWindow:
+    """The cache holds more rows than the window; select uses only the window."""
+
+    def test_load_year_returns_the_windowed_rows(self, stage, library):
+        """After a full run, a windowed run loads only the photos of the window."""
+        state, year, feats = stage
+        manifest = data.read_manifest(library[0] / "manifest.tsv")
+        full = _list(state, year)
+        _embed(stage, Counting(), keep=full)
+        run.quality_year(year, state, feats, full)
+        days = manifest.loc[manifest["year"] == year, "datetaken"]
+        first, last = sorted(days.dt.strftime("%Y-%m-%d").unique())[1:3]
+        data.split_year(manifest, year, state / "split", (first, last))
+        windowed = _list(state, year)
+        _embed(stage, Counting(), keep=full)
+        run.quality_year(year, state, feats, full)
+        loaded = data.load_year(state, year)
+        assert 0 < len(windowed) < len(full)
+        assert set(loaded.fileid) == set(
+            windowed.loc[windowed["preview"] != "", "fileid"]
+        )
+        with np.load(state / "embed" / f"{year}.npz") as npz:
+            assert len(npz["fileid"]) == _n_previews_of(full)
 
 
 class TestWrites:
@@ -311,6 +413,37 @@ class TestQualityCache:
         state, year, feats = stage
         run.quality_year(year, state, feats)
         _corrupt(state / "quality" / f"{year}.feather", keep)
+        capsys.readouterr()
+        run.quality_year(year, state, feats)
+        captured = capsys.readouterr()
+        assert f"0 reused, {_n_previews(state, year)} to compute" in captured.out
+        assert "cannot read" in captured.err
+
+    def test_check_unreadable_fails_a_wrong_preview_root(self, stage):
+        """No readable preview of a year fails the run."""
+        state, year, feats = stage
+        with pytest.raises(RuntimeError, match="mounted"):
+            run.quality_year(year, state, {**feats, "previews": state / "nowhere"})
+
+    def test_window_does_not_drop_the_cache(self, stage, monkeypatch):
+        """Rows outside a window stay in the file and are reused by the next run."""
+        state, year, feats = stage
+        full = _list(state, year)
+        run.quality_year(year, state, feats, full)
+        _rewrite(state, year, full.iloc[:6])
+        monkeypatch.setattr(features, "quality", pytest.fail)
+        run.quality_year(year, state, feats, full)
+        _rewrite(state, year, full)
+        run.quality_year(year, state, feats, full)
+        out = pd.read_feather(state / "quality" / f"{year}.feather")
+        assert len(out) == _n_previews(state, year)
+
+    def test_file_without_columns_is_recomputed(self, stage, capsys):
+        """A file that lacks a feature column is recomputed in full."""
+        state, year, feats = stage
+        run.quality_year(year, state, feats)
+        path = state / "quality" / f"{year}.feather"
+        pd.read_feather(path).drop(columns=["dhash"]).to_feather(path)
         capsys.readouterr()
         run.quality_year(year, state, feats)
         captured = capsys.readouterr()
