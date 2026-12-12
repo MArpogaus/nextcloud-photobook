@@ -47,8 +47,8 @@ container names, the URL and the admin password).
 - Recall, moment recall and the selections in the unit tests: by
   construction.
 - `test_planted_taste_passes`: measured on `warm_taste` with seed 0 (recall@2fav
-  0.79, margin +0.34 for variant `moment`); the bounds are the pass rule
-  (margin at least 0.10) and recall at least 0.6, about twice the measured
-  shortfall.
+  0.79, margin +0.34 for variant `moment`). The bounds are the pass rule
+  (margin at least 0.10) and recall at least 0.6, about twice the
+  measured shortfall.
 - `test_rule_recovers_planted_moments`: by construction of the generator
   (moments are hours apart, bursts seconds apart).

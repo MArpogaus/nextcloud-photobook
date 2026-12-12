@@ -1,8 +1,8 @@
 # Photobook suggestions for Nextcloud: design
 
 Status: final after 3 review rounds, 2026-12-12. The review loop stopped
-at the cap of 3 rounds. Command-level details are settled in the code and
-its tests (S5), not in this file. Background research with sources:
+at the cap of 3 rounds. The code and its tests (S5) settle the
+command-level details, not this file. Background research with sources:
 `docs/research/` (notes of the research phase). Host commands:
 `docs/operations.md`.
 
@@ -92,9 +92,9 @@ management UI, several Nextcloud users per deployment, live use.
 ### The app and its bridge
 
 A Nextcloud app is feasible, but it is not the more maintainable route
-for this job. F is E plus a PHP app: it buys a settings page and a
-status view, and it costs a second language and a `max-version` bump
-per NC major. E came first; F was built on top of it as 0.2.0.
+for this job. F is E plus a PHP app. It buys a settings page and a
+status view. It costs a second language and a `max-version` bump
+per NC major. E came first; F builds on it as 0.2.0.
 
 - The app (`app/photobook`) is an admin settings section with plain
   HTML forms and no JavaScript build. It reads `status.json` and
@@ -105,14 +105,14 @@ per NC major. E came first; F was built on top of it as 0.2.0.
   waiting request.
 - The app refuses a request while one waits or a run is `running` or
   `ranked`. Such a status older than 37 h (the 36 h run limit plus 1 h)
-  is stale, for example after a power loss; the page says so. The app
+  is stale, for example after a power loss. The page says so. The app
   publishes a request with `link()` from a unique temporary file, so of
   2 concurrent requests exactly one wins.
 - A root `.path` unit (`PathExists`) starts the fixed
-  `nextcloud-photobook-request.service`. While a `nextcloud-photobook@`
-  unit or a `photobook-*` unit of the service user is active, activating
-  or deactivating, its inline shell leaves the request unread and checks
-  again after 30 s, so the request starts when that run ends. Else it
+  `nextcloud-photobook-request.service`. Its inline shell leaves the
+  request unread while a `nextcloud-photobook@` unit or a `photobook-*`
+  unit of the service user is active, activating or deactivating. It
+  checks again after 30 s, so the request starts when that run ends. Else it
   reads the request through `photobook-bridge.sh request` in the service
   user's manager. The bridge reads and deletes the file inside
   `nextcloud-app` as `www-data`, so no host process opens a file of the
@@ -132,10 +132,10 @@ per NC major. E came first; F was built on top of it as 0.2.0.
   service user is active (a backtest started by hand is
   `photobook-run`), and `ExecStopPost` leaves a skipped run alone.
 - Proven on the dev stack (NC 35, nginx, PHP-FPM): endpoint codes (303,
-  400, 409, 412), the form with its token in a browser, the stale rule,
-  the page, the bridge, and a backtest and a yearly run that report
-  through it. Not proven: the path unit on the host with SELinux and
-  the rootless user namespace (S2).
+  400, 409, 412) and the form with its token in a browser. Also proven:
+  the stale rule, the page, the bridge, and a backtest and a yearly run
+  that report through it. Not proven: the path unit on the host with
+  SELinux and the rootless user namespace (S2).
 
 ### Answers to the user's questions
 
@@ -143,13 +143,13 @@ per NC major. E came first; F was built on top of it as 0.2.0.
   checked).
 - Setting tags like Recognize is easy (F2). The ML core is the hard part.
 - A Recognize fork is not the cheapest way (row A).
-- Classifiers: SigLIP 2, imagehash, numpy sharpness and exposure;
-  Recognize's face boxes and object tags are reused. MediaPipe, pyiqa,
-  DINO and VLMs only when an ablation shows a gap.
+- - Classifiers: SigLIP 2, imagehash, numpy sharpness and exposure; the
+  engine reuses Recognize's face boxes and object tags. MediaPipe,
+  pyiqa, DINO and VLMs only when an ablation shows a gap.
 - digiKam as a tool: no (row H).
 - Better face clusters: no evidence that they help the ranking. Face
-  count and size enter as a candidate variant. A modern face pipeline is
-  pushed back: a second model stack and a UI problem for an unproven
+  count and size enter as a candidate variant. A modern face pipeline
+  waits: it costs a second model stack and a UI problem for an unproven
   gain.
 
 ## 3. Architecture
@@ -234,20 +234,20 @@ the manual switch. A crash loses at most the year in progress. A
 candidate feature set gets its own stage.
 
 One changed photo (new etag or preview) changes the list of its year and
-re-embeds the whole year: 40 to 80 min per year on the host. Per-photo
-reuse of earlier embeddings is open (Q4).
+re-embeds the whole year. This takes 40 to 80 min per year on the host.
+Per-photo reuse of earlier embeddings is open (Q4).
 
 Dependencies: torch and torchvision (CPU index, `explicit = true`),
 timm, safetensors, pillow, numpy, pandas, pyarrow, scikit-learn, pyyaml,
 dvc. timm loads the SigLIP 2 vision tower
 (`timm/vit_base_patch16_siglip_224.v2_webli`, the same pooled output as
-open_clip's image tower) without the text tower; dHash is a few lines of
+open_clip's image tower) without the text tower. dHash is a few lines of
 numpy instead of imagehash. The image builds with `uv sync --frozen` and
 bakes in the weights (pinned revision and sha256, safetensors). All
 packages are wheels from `uv.lock`, except
 antlr4-python3-runtime (dvc -> hydra-core). It has only a source
 archive; `uv.lock` pins its hash, but its build fetches setuptools from
-PyPI without a hash. This gap is accepted.
+PyPI without a hash. The project accepts this gap.
 
 ### 3.3 Write-back (`photobook-apply.sh <year>`)
 
@@ -287,23 +287,23 @@ the inner unit on failure and reports `failed` to the app. The run
 script holds a `flock` on the state directory, so a manual step 1 run
 and a unit run cannot overlap.
 
-Role changes in the deployment (step 2): the subvolume, the
-extraction and environment file, an image pull at deploy, variables
-`nextcloud_service_photobook_image`, `_user` (`^[A-Za-z0-9_.@-]*$`,
-empty allowed), `_memory` (2G), `_cpu` (300%), all in the README
-table. The limits are not in the role's memory and CPU dicts, because
-the role asserts that their keys equal the containers. A log alert rule
-reports a failed `nextcloud-photobook@` unit.
+Role changes in the deployment (step 2): the subvolume, the extraction
+and environment file, and an image pull at deploy. The README table
+lists the new variables: `nextcloud_service_photobook_image`, `_user`
+(`^[A-Za-z0-9_.@-]*$`, empty allowed), `_memory` (2G) and `_cpu` (300%).
+The limits are not in the role's memory and CPU dicts, because the role
+asserts that their keys equal the containers. A log alert rule reports a
+failed `nextcloud-photobook@` unit.
 
 ## 4. ML design
 
 ### 4.1 Data and labels
 
-- `book_years` is written by hand after S1. Training for Y uses the N
-  latest book years before Y (N in the variant, default 4). Y is never a
-  training year.
-- `assisted_years`: years whose favorites were picked from this tool's
-  suggestions. They train, but they are no test years.
+- - The user writes `book_years` by hand after S1. Training for Y uses
+  the N latest book years before Y (N in the variant, default 4). Y is
+  never a training year.
+- `assisted_years`: years in which the user picked the favorites from
+  this tool's suggestions. They train, but they are no test years.
 - Positive = favorite. Negative = other photos of a book year, except
   moment siblings of a favorite (selection_methods.md).
 - The engine stops with an error when fewer than 2 training years have
@@ -322,13 +322,14 @@ reports a failed `nextcloud-photobook@` unit.
 - Variant (i): top K by score. Variant (ii): (i) with at most one photo
   per moment, the best score inside the moment. The pass decision uses
   (ii).
-- Candidate variants (each a new `params/` file, never deleted): pairwise
-  favorite-over-sibling ranker for the pick inside a moment, events with
-  quotas, MMR, Recognize faces, MediaPipe eyes and smile, Recognize
-  object tags. Ablation results go into `docs/ablation.md`.
-- `select` keeps favorites already in Y in the result; they count
-  toward K. K default: 2 × median book size of the training years,
-  clipped to 200 and 500.
+- - Candidate variants, each a new `params/` file that stays: a pairwise
+  favorite-over-sibling ranker for the pick inside a moment, and events
+  with quotas. More candidates: MMR, Recognize faces, MediaPipe eyes and
+  smile, Recognize object tags. Ablation results go into
+  `docs/ablation.md`.
+- `select` keeps favorites already in Y in the result, and K counts
+  them. The default K is 2 × the median book size of the training
+  years, clipped to 200 and 500.
 
 ### 4.3 Backtest
 
@@ -340,9 +341,9 @@ reports a failed `nextcloud-photobook@` unit.
   moment recall@K.
 - Baselines: random; uniform in time with at most 1 per moment; quality
   only with moment dedupe.
-- Pass (proposal; the user confirms before S6): variant (ii) beats the
-  best baseline at recall@2×|fav| by at least 0.10 in the mean over
-  test years. `evaluate` prints one table per variant and baseline
+- Pass: variant (ii) beats the best baseline at recall@2×|fav| by at
+  least 0.10 in the mean over test years. The user confirms this
+  proposal before S6. `evaluate` prints one table per variant and baseline
   with the mean, the margin and "pass" or "fail".
 - Only aggregates leave the host, and only when the user shares them.
 
@@ -353,7 +354,8 @@ reports a failed `nextcloud-photobook@` unit.
   empty until the admin runs `occ memories:places-setup`. The list file
   of a year does not change, so the new column embeds nothing again.
 - Home: the 0.1° cell with GPS photos in the most distinct months of the
-  year (then days, then photos), at the median position of its photos.
+  year (then days, then photos). Its position is the median position of
+  its photos.
   Months first, so that a holiday of a few weeks does not beat a home
   with sparse GPS photos. The variant config holds
   the thresholds; a `trips` block in `params.yaml` overrides them and
@@ -366,42 +368,42 @@ reports a failed `nextcloud-photobook@` unit.
   least `min_days` (2). All photos of its local dates belong to it,
   GPS or not. Its place is the most frequent `place` of its photos; its
   distance is the median distance of its away photos from home.
-- Limits: a trip over New Year splits at the year boundary; a move
-  during the year makes the new home a long trip; a home with GPS in
+- Limits: a trip over New Year splits at the year boundary. A move
+  during the year makes the new home a long trip. A home with GPS in
   fewer months than a long holiday, or without GPS, loses to that
-  holiday; a commute or weekend flat beyond `away_km` gives many short
-  trips; a trip with GPS only every few days falls apart. The runbook
+  holiday. A commute or weekend flat beyond `away_km` gives many short
+  trips. A trip with GPS only every few days falls apart. The runbook
   maps each to a `params.yaml` setting; the rule stays simple.
 - Output: `select/<year>.json` lists the thresholds used and the trips
   (dates, photos, suggestions, place, km from home) and `select/<year>.trips.txt` holds
   the same as a table. The run script sends the table through the
   bridge (`trips <year> <file>`), and the app shows it.
-- Variant `event` (candidate from 4.2): an event is a trip or one day
-  outside trips. Event e may take at most ceil(K · n_e^b / Σ n^b) of
-  the K slots, n_e its ranked photos, and no more than its number of
-  moments. The exponent b comes from the training years: the
+- - Variant `event` (candidate from 4.2): an event is a trip or one day
+  outside trips. Event e may take at most ceil(K · n_e^b / Σ n^b) of the
+  K slots, with n_e its ranked photos. It may also take no more than its
+  number of moments. The exponent b comes from the training years: the
   multinomial likelihood of their favorites per event, on a grid from 0
   to 1.5. Selection takes the best photo of a moment, in score order,
   while its event is below its limit; kept favorites count toward it.
   Slots the limits leave go to the best remaining moments. The limits
-  only stop one event from crowding out the others; forced quotas
-  (largest remainder) were tried first and lost 0.45 recall on a taste
-  that ignores events, because the remainders, not the scores, chose
-  which small events got a slot. The backtest decides between `event`
-  and `moment`; `moment` stays the default.
+  only stop one event from crowding out the others. Forced quotas
+  (largest remainder) came first and lost 0.45 recall on a taste that
+  ignores events. There, the remainders, not the scores, chose which
+  small events got a slot. The backtest decides between `event` and
+  `moment`; `moment` stays the default.
 
 ## 5. Tests
 
 - `simulations.py` writes a seeded manifest, tiny previews and
   `truth.json` with a planted taste rule. Tests: recall on the planted
-  truth beats the baselines; permuting the test year's labels does not
-  change the selection; no positives stops the engine; `select` output
-  holds only manifest ids and at most K lines; reordered manifest rows
-  recompute no features (S5).
+  truth beats the baselines. Permuted labels of the test year do not
+  change the selection. No positives stop the engine. The `select`
+  output holds only manifest ids and at most K lines. Reordered manifest
+  rows recompute no features (S5).
 - Apply script on the dev stack: favorites unchanged; only
   `photobook-<year>` changes; a second run changes nothing.
 - `export.sql` against the dev stack, per NC major.
-- Each test turns red when its guard is removed.
+- Each test turns red when its guard goes.
 
 ## 6. Efficiency
 
@@ -415,14 +417,14 @@ slower (estimate):
 | dHash, Laplacian, exposure | 6 |
 | total | 132 |
 
-- Step 1: photos in all years of `years` × 132 ms (`evaluate` and
-  `select` depend on every year); 8 book years of 10k: 3 h
-  sandbox, 4.5 to 9 h on an idle host. If S4 projects more than a day
+- Step 1: photos in all years of `years` × 132 ms, because `evaluate`
+  and `select` depend on every year. 8 book years of 10k take 3 h in the
+  sandbox and 4.5 to 9 h on an idle host. If S4 projects more than a day
   under load, cap `book_years` to the newest 5 or 6.
 - A yearly run: 40 to 80 min for the new year on the host.
 - `evaluate`: about a minute per test year on synthetic data. Peak RSS
   on synthetic years of 12k photos: 1.3 GB to fit 4 years, 1.5 GB for a
-  backtest over 8 years (S4 measures the host).
+  backtest over 8 years. S4 measures the host.
 - Start when the Recognize queue is empty and in the day.
 - Missing previews: S1 counts them per year with hours and GB; backfill
   per year (`occ preview:generate-all --path`), not for the whole
@@ -435,9 +437,9 @@ slower (estimate):
   (`run0 systemctl --machine=nextcloud@ --user stop photobook-run`),
   status, log and result commands. The last log line says "done" and
   the counts. Step 1 has no alert; the user checks the log.
-- Step 2: set the variables and run the playbook once; each year add
-  the new year to `years`, and after the book to `book_years` and
-  `assisted_years` (its favorites came from the suggestions). Start
+- Step 2: set the variables and run the playbook once. Each year, add
+  the new year to `years`. After the book, add it to `book_years` and
+  `assisted_years`, because its favorites came from the suggestions. Start
   with "Suggest photos" in the app, or with
   `run0 systemctl start --no-block nextcloud-photobook@2026.service`.
   The app shows the state and the backtest tables.
@@ -477,9 +479,9 @@ slower (estimate):
 - Supply chain: packages from `uv.lock` (one source archive, see 3.2),
   pinned models, `.containerignore` keeps photos and fixtures out. CI:
   `MArpogaus/image-builder-action` builds, verifies and pins every base
-  image, signs in the environment `release` with `SIGNING_SECRET` (the key of
-  `cosign.pub`, shared with other images of the author) and attaches
-  SLSA provenance. The environment admits only `main`, `dev` and `v*`
+  image and attaches SLSA provenance. It signs in the environment
+  `release` with `SIGNING_SECRET`, the key of `cosign.pub`, which other
+  images of the author share. The environment admits only `main`, `dev` and `v*`
   tags. The step 1 commands pin the image by digest. Only the provenance
   job gets an OIDC token, because the build job signs with the key. The
   SLSA attester keeps its tag, because verifiers match that tag in its
@@ -498,11 +500,11 @@ slower (estimate):
    the secret `SIGNING_SECRET`, set the package visibility
    (Q2). The user runs S1, then the backtest on the host; the agent runs
    S2 on the test VM.
-2. After a pass in S6: step 2, with the selfhosted cycle (fresh VM,
-   deploy, second deploy `changed=0`, `functional_test.sh` with checks
-   that the unit is installed and inactive and `data/photobook` is a
-   0700 subvolume, logind session count, tagged release and submodule
-   pin).
+2. After a pass in S6: step 2, with the selfhosted cycle. The cycle is
+   a fresh VM, a deploy, a second deploy with `changed=0` and
+   `functional_test.sh`. The test checks that the unit exists and is
+   inactive, that `data/photobook` is a 0700 subvolume, and the logind
+   session count. A tagged release and a submodule pin follow.
 3. The bridge and the app (F), 0.2.0. The path unit joins S2.
 4. Trips and the variant `event`, 0.3.0. The next steps and the
    feature backlog are in `docs/backlog.md`.
@@ -526,8 +528,8 @@ slower (estimate):
 - Q3: Signing key. Default: the existing key, used by
   `image-builder-action` in the environment `release`. Alternative: a separate key (host policy code and
   Ignition change).
-- Q4: Per-photo reuse of embeddings. Default: a year is embedded as a
-  whole, so a late upload or preview backfill costs 40 to 80 min per
+- Q4: Per-photo reuse of embeddings. Default: the engine embeds a year as
+  a whole, so a late upload or preview backfill costs 40 to 80 min per
   year. Alternative: reuse rows with the same fileid and etag (a
   persistent out, about 20 lines). It matters when the app lets the user
   re-run a year.

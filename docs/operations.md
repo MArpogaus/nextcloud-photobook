@@ -86,8 +86,8 @@ For a first test, list only the 4 latest book years in both `years` and
 Trips get a place name only when Memories knows the places of the
 photos. Without it, the trips table shows the distance from home only;
 trip detection itself needs only the GPS positions. The places setup of
-Memories downloads the boundary data once from GitHub, stores it in the
-Nextcloud database (so the database and its backups grow) and then
+Memories downloads the boundary data once from GitHub. It stores the data
+in the Nextcloud database, so the database and its backups grow. Then it
 assigns the places of all photos. It needs no PostGIS. Run it on the
 test VM first, then once on the host:
 
@@ -129,7 +129,7 @@ run0 systemd-run --unit=photobook-backtest --collect \
 | Stop | `run0 systemctl --machine=nextcloud@ --user stop photobook-run`; started in the app: `run0 systemctl stop nextcloud-photobook@evaluate.service` |
 | Read the result | `ncu sh -c 'cat ~/data/photobook/evaluate/*.txt'` |
 
-Once the units are installed (see "The app"), start the backtest with
+Once the units exist (see "The app"), start the backtest with
 "Run the backtest" in the app or with
 `run0 systemctl start --no-block nextcloud-photobook@evaluate.service`
 instead. The command above reports to the app as well, if the bridge
@@ -147,7 +147,7 @@ Step 2 adds an Ansible role, which is not built yet. The role will
 install `nextcloud-photobook@.service` and `/etc/nextcloud-photobook.env`
 (example: `host/nextcloud-photobook.env.example`). Until then, install
 the units by hand as in "The app".
-Each year, add the new year to `years`. After the book is printed, add
+Each year, add the new year to `years`. After the print of the book, add
 the year to `book_years`. Its favorites came from these suggestions, so
 also add it to `assisted_years`. Else the next backtest tests on years
 that the tool helped to pick.
@@ -159,10 +159,11 @@ that the tool helped to pick.
 | Stop | `run0 systemctl stop nextcloud-photobook@<year>.service` |
 
 The run exports the manifest, ranks the year and sets the restricted tag
-`photobook-<year>`. It also finds the trips of the year (runs of days
-away from home, by default more than 50 km) and counts the suggestions per trip in
-`select/<year>.trips.txt`; the app shows the table. `select/<year>.json`
-in the state directory lists the trips and the photos without a preview; backfill them as in the inventory, then run
+`photobook-<year>`. It also finds the trips of the year: runs of days
+away from home, by default more than 50 km. It counts the suggestions
+per trip in `select/<year>.trips.txt`, and the app shows the table.
+`select/<year>.json` in the state directory lists the trips and the
+photos without a preview; backfill them as in the inventory, then run
 the year again. Review the suggestions in Memories, Tags,
 `photobook-<year>`, and mark the photos for the book as favorites. A
 second run changes the tag only after new photos, a new K or a new
@@ -182,7 +183,7 @@ by hand, with the 4 blocks below in order.
 ### App
 
 Copy the app from the image into `custom_apps`, upgrade, and enable it.
-The upgrade does nothing when the app version is unchanged.
+The upgrade does nothing when the app version stays the same.
 
 ```sh
 ncu sh -c 'podman run --rm --network=none --cap-drop=all --read-only --entrypoint tar "$1" -C /opt/photobook/app -c photobook |

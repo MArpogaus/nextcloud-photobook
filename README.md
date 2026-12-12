@@ -16,7 +16,7 @@ earlier books. They appear in Memories as the restricted tag
   with the SigLIP 2 vision tower and groups bursts into moments. Then it
   trains a logistic regression on earlier favorites and picks at most
   one photo per moment. It also finds the trips of the year from the GPS
-  positions and counts the suggestions per trip; the variant `event`
+  positions and counts the suggestions per trip. The variant `event`
   keeps one trip from taking more than its share.
 - `host/photobook-apply.sh` sets the tag with `occ` and touches nothing
   else.

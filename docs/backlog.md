@@ -88,23 +88,22 @@ books. M3.1 renames once the shape is clear; no aliases before 1.0.
     years in `years` (no time window) for each undated photo:
     - copy: dHash distance at most 6 and cosine at least 0.9, mostly a
       messenger copy of a photo of the library;
-    - similar: cosine at least a threshold calibrated on dated photos:
-      the smallest threshold at which the nearest dated photo outside
-      ±10 min lies in the same event (trip or day) for at least 90 % of
+    - similar: cosine at least a threshold. The threshold is the
+      smallest value that puts the nearest dated photo outside ±10 min
+      into the same event (trip or day). This holds for at least 90 % of
       sampled dated photos. No threshold reaches 90 %: no such
       placements.
   - A placed photo takes the date of its match, so it joins that
-    moment and its event; a copy and its original are never both
-    suggested. Its favorite counts in that year.
+    moment and its event. The engine never suggests a copy and its
+    original together. Its favorite counts in that year.
   - Unplaced photos stay out of the suggestions; the year report
     counts them. Years outside `years` hold no matches.
   - Cost: nothing embeds again; the split by file time stays. The
     search over about 50 000 dated photos takes seconds per 1000
     undated photos.
-  - Tests: the generator scrambles the dates of a share of photos
-    (own random stream, unchanged output by default); copies land in
-    their true moment; wrong placements stay under the calibrated
-    share.
+  - Tests: the generator scrambles the dates of a share of photos, with
+    its own random stream and unchanged output by default. Copies land in
+    their true moment. Wrong placements stay under the calibrated share.
 - **Candidate variants from design 4.2:** pairwise favorite-over-sibling
   ranker, MMR, Recognize faces, MediaPipe eyes and smile, object tags.
 
