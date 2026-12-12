@@ -1,3 +1,16 @@
+## v0.3.0 (2026-12-12)
+
+### Feat
+
+- **engine**: let params.yaml override the trip thresholds and fix the home
+- **app**: show the trips of each year run
+- **engine**: detect trips per year, report them and add the event variant
+
+### Fix
+
+- **host**: refuse an empty trips table
+- **engine**: measure trips by the median distance, find home by months and report the trip rule
+
 ## v0.2.0 (2026-12-12)
 
 ### Feat

@@ -15,7 +15,10 @@ if [[ $1 == exec ]]; then cat >/dev/null; printf '1\\tx\\n2\\tx\\n'; exit 0; fi
 if [[ " $* " == *" --entrypoint cat "* ]]; then echo "SELECT 1;"; exit "$EXPORT_RC"; fi
 case $ENGINE in
 fail) exit 1 ;;
-year) mkdir -p "$STATE/select" && printf '1\\n2\\n3\\n' >"$STATE/select/2024.txt" ;;
+year)
+	mkdir -p "$STATE/select" && printf '1\\n2\\n3\\n' >"$STATE/select/2024.txt"
+	echo "Trips of 2024: none found." >"$STATE/select/2024.trips.txt"
+	;;
 evaluate)
 	e=$STATE/evaluate && mkdir -p "$e"
 	printf 'table\\nmargin recall@2fav: +0.27: pass\\n' >"$e/moment.txt"
@@ -38,14 +41,18 @@ def run(tmp_path):
     state.mkdir()
     shutil.copy(REPO / "host" / "photobook-run.sh", bin_dir / "photobook-run.sh")
     log = tmp_path / "bridge.log"
-    _executable(bin_dir / "photobook-bridge.sh", f'#!/bin/bash\necho "$*" >>{log}\n')
+    _executable(
+        bin_dir / "photobook-bridge.sh",
+        f'#!/bin/bash\necho "$*" >>{log}\n[[ $1 != trips ]] || exit "$TRIPS_RC"\n',
+    )
     _executable(bin_dir / "podman", PODMAN)
 
-    def _run(target, engine, export_rc=0):
+    def _run(target, engine, export_rc=0, trips_rc=0):
         env = {**os.environ, "PHOTOBOOK_IMAGE": "img", "PHOTOBOOK_USER": "admin",
                "PHOTOBOOK_STATE": str(state), "PHOTOBOOK_DATA": str(tmp_path),
                "PHOTOBOOK_PODMAN": str(bin_dir / "podman"), "STATE": str(state),
-               "ENGINE": engine, "EXPORT_RC": str(export_rc)}  # fmt: skip
+               "ENGINE": engine, "EXPORT_RC": str(export_rc),
+               "TRIPS_RC": str(trips_rc)}  # fmt: skip
         proc = subprocess.run([str(bin_dir / "photobook-run.sh"), target], env=env,
                               capture_output=True, text=True)  # fmt: skip
         calls = log.read_text().splitlines() if log.exists() else []
@@ -55,10 +62,20 @@ def run(tmp_path):
 
 
 def test_year_reports_running_then_ranked(run):
-    """A year run reports running, then ranked with the count, and nothing else."""
-    proc, calls, _ = run("2024", "year")
+    """A year run reports running, the trips, then ranked with the count."""
+    proc, calls, state = run("2024", "year")
     assert proc.returncode == 0, proc.stderr
-    assert calls == ["status 2024 running", "status 2024 ranked 3 suggestions"]
+    assert calls == ["status 2024 running",
+                     f"trips 2024 {state}/select/2024.trips.txt",
+                     "status 2024 ranked 3 suggestions"]  # fmt: skip
+
+
+def test_failed_trips_report_keeps_the_run(run):
+    """A bridge that cannot take the trips table leaves the run ranked."""
+    proc, calls, _ = run("2024", "year", trips_rc=2)
+    assert proc.returncode == 0, proc.stderr
+    assert calls[-1] == "status 2024 ranked 3 suggestions"
+    assert "cannot report the trips" in proc.stderr
 
 
 def test_evaluate_reports_the_tables_and_verdicts(run):

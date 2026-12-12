@@ -15,16 +15,20 @@ earlier books. They appear in Memories as the restricted tag
   container without network or capabilities. It embeds the 1024 previews
   with the SigLIP 2 vision tower and groups bursts into moments. Then it
   trains a logistic regression on earlier favorites and picks at most
-  one photo per moment.
+  one photo per moment. It also finds the trips of the year from the GPS
+  positions and counts the suggestions per trip; the variant `event`
+  keeps one trip from taking more than its share.
 - `host/photobook-apply.sh` sets the tag with `occ` and touches nothing
   else.
-- The Nextcloud app (`app/photobook`) shows the last run and the
-  backtest in the administration settings and requests a run. A root
+- The Nextcloud app (`app/photobook`) shows the last run, its trips and
+  the backtest in the administration settings and requests a run. A root
   path unit on the host reads the request and starts the run. Its
   install is in docs/operations.md, section "The app".
 
 The design and its options are in
-[docs/design.md](https://github.com/MArpogaus/nextcloud-photobook/blob/main/docs/design.md).
+[docs/design.md](https://github.com/MArpogaus/nextcloud-photobook/blob/main/docs/design.md),
+the next steps and the feature backlog in
+[docs/backlog.md](https://github.com/MArpogaus/nextcloud-photobook/blob/main/docs/backlog.md).
 
 ## Getting Started
 

@@ -8,6 +8,7 @@ import pytest
 from conftest import variant
 
 from photobook import metrics
+from photobook.models import choose
 
 
 class TestRecall:
@@ -75,7 +76,10 @@ class TestBacktestYears:
 class TestBacktest:
     """Forward-chaining backtest on the synthetic library."""
 
-    def test_labels_of_the_test_year_do_not_change_the_ranking(self, years, library):
+    @pytest.mark.parametrize("name", ["moment", "event"])
+    def test_labels_of_the_test_year_do_not_change_the_ranking(
+        self, years, library, name
+    ):
         """Guard against a label leak from the test year into the ranking."""
         _, truth = library
         year, books = truth["years"][-1], truth["years"]
@@ -84,11 +88,15 @@ class TestBacktest:
         shuffled[year] = dataclasses.replace(
             years[year], favorite=rng.permutation(years[year].favorite)
         )
-        cfg = variant("moment")
-        m1, s1 = metrics.blind_rank(years, year, books, cfg)
-        m2, s2 = metrics.blind_rank(shuffled, year, books, cfg)
+        cfg = variant(name)
+        r1, m1, s1 = metrics.blind_rank(years, year, books, cfg)
+        r2, m2, s2 = metrics.blind_rank(shuffled, year, books, cfg)
         np.testing.assert_array_equal(m1, m2)
         np.testing.assert_array_equal(s1, s2)
+        meta = years[year].meta
+        np.testing.assert_array_equal(
+            choose(r1, meta, s1, m1, 40, cfg), choose(r2, meta, s2, m2, 40, cfg)
+        )
 
     def test_planted_taste_passes(self, years, library):
         """Known truth: the planted taste beats every baseline.

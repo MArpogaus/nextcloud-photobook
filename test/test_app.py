@@ -84,9 +84,12 @@ def idle(enabled):
     assert _bridge("status", "1999", "done").returncode == 0
     yield enabled
     _bridge("request")
-    www('rm -f "$1/report-$2.txt"', enabled, REPORT)
+    www('rm -f "$1/report-$2.txt" "$1"/trips-199[89].txt', enabled, REPORT)
     names = www('ls -A "$1"', enabled).stdout.split()
-    assert [n for n in names if n.startswith(("request.", "status.json."))] == []
+    temporary = [
+        n for n in names if n.startswith(("request.", "status.json.")) or ".txt." in n
+    ]
+    assert temporary == []
 
 
 def test_request_reaches_the_bridge_once(idle):
@@ -166,6 +169,24 @@ def test_page_shows_status_and_report(idle, tmp_path):
     assert 'name="requesttoken"' in page
 
 
+def test_page_shows_the_trips(idle, tmp_path):
+    """The trips tables show escaped under their year, the newest year first."""
+    for year in ("1998", "1999"):
+        (tmp_path / "trips.txt").write_text(f"Trips of {year}: 1.\n<Porto & Braga>\n")
+        assert _bridge("trips", year, str(tmp_path / "trips.txt")).returncode == 0
+    page = _http("/settings/admin/photobook")[1]
+    assert "&lt;Porto &amp; Braga&gt;" in page
+    newer = page.index("Trips in 1999, from the run of")
+    assert newer < page.index("Trips in 1998, from the run of")
+
+
+def test_bridge_refuses_an_empty_trips_table(idle, tmp_path):
+    """An empty trips file writes nothing."""
+    (tmp_path / "empty.txt").write_text("")
+    assert _bridge("trips", "1999", str(tmp_path / "empty.txt")).returncode == 2
+    assert www('test -e "$1/trips-1999.txt"', idle).returncode == 1
+
+
 @pytest.mark.parametrize(
     "args",
     [
@@ -173,8 +194,10 @@ def test_page_shows_status_and_report(idle, tmp_path):
         ("status", "1999", "paused"),
         ("status", "../x", "done"),
         ("report", "../x", "/dev/null"),
+        ("trips", "evaluate", "/dev/null"),
+        ("trips", "1999", "/nonexistent"),
     ],  # fmt: skip
 )
 def test_bridge_refuses_bad_values(idle, args):
-    """The bridge writes nothing for a bad target, state, detail or variant."""
+    """The bridge writes nothing for a bad target, state, detail, variant or year."""
     assert _bridge(*args).returncode == 2

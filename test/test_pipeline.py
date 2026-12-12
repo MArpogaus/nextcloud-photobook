@@ -1,5 +1,6 @@
 """S5: the DVC pipeline through the image entry point, without SCM."""
 
+import json
 import os
 import shutil
 import subprocess
@@ -31,6 +32,7 @@ def run(library, tmp_path_factory):
     params = yaml.safe_load((REPO / "params.yaml").read_text())
     params["years"] = truth["years"]
     params["books"]["book_years"] = truth["years"][:-1]
+    params["trips"] = {"away_km": 77}
     (state / "params.yaml").write_text(yaml.safe_dump(params))
     env = {
         **os.environ,
@@ -68,6 +70,10 @@ def test_select_writes_manifest_ids(run):
     manifest = (run.state / "export" / "manifest.tsv").read_text().splitlines()
     known = {line.split("\t")[0] for line in manifest}
     assert ids and set(ids) <= known and len(ids) <= 500
+    trips = (run.state / "select" / f"{year}.trips.txt").read_text()
+    assert trips.startswith(f"Trips of {year}: none found.")
+    summary = json.loads((run.state / "select" / f"{year}.json").read_text())
+    assert summary["trip_rule"]["away_km"] == 77
 
 
 def test_rerun_computes_no_features(run):
@@ -95,6 +101,9 @@ def test_evaluate_group(run):
     proc = run("evaluate")
     assert "variant moment" in proc.stdout and ": pass" in proc.stdout
     assert (run.state / "evaluate" / "topk.json").exists()
+    assert "variant event" in (run.state / "evaluate" / "event.txt").read_text()
+    event = json.loads((run.state / "evaluate" / "event.json").read_text())
+    assert event["trips"]["away_km"] == 77
     assert "without preview" in (run.state / "evaluate" / "moment.txt").read_text()
 
 
