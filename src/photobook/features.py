@@ -324,7 +324,10 @@ def make_embedder(name: str, weights: Path | None, sha256: str) -> Embedder:
 
 
 def embed_table(
-    files: pd.DataFrame, root: Path, embedder: Embedder
+    files: pd.DataFrame,
+    root: Path,
+    embedder: Embedder,
+    progress: Callable[[int, int], None] | None = None,
 ) -> tuple[np.ndarray, np.ndarray]:
     """Embed every readable preview of a list.
 
@@ -337,6 +340,9 @@ def embed_table(
     embedder : Embedder
         From :func:`make_embedder`. It embeds ``BATCH_SIZE`` images per
         forward pass.
+    progress : Callable[[int, int], None] | None
+        Called after each forward pass with the number of embedded photos
+        and the length of the list.
 
     Returns
     -------
@@ -362,9 +368,13 @@ def embed_table(
             chunks.append(embedder(batch))
             ids.extend(batch_ids)
             batch_ids, batch = [], []
+            if progress:
+                progress(len(ids), len(files))
     if batch:
         chunks.append(embedder(batch))
         ids.extend(batch_ids)
+        if progress:
+            progress(len(ids), len(files))
     _check_unreadable(files, len(ids))
     emb = np.concatenate(chunks) if chunks else np.zeros((0, embedder.dim), np.float32)
     return np.asarray(ids, dtype=np.int64), emb

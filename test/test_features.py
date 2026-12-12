@@ -5,7 +5,7 @@ import pandas as pd
 import pytest
 from PIL import Image, ImageFilter
 
-from photobook import features
+from photobook import data, features
 
 
 def _texture(seed: int = 0) -> Image.Image:
@@ -100,3 +100,19 @@ class TestEmbedders:
         emb = embedder([_texture(0), _texture(1).resize((300, 200))])
         assert emb.shape == (2, 768) and embedder.dim == 768
         np.testing.assert_allclose(np.linalg.norm(emb, axis=1), 1, rtol=1e-5)
+
+
+def test_embed_table_reports_progress(library, tmp_path):
+    """Progress rises per forward pass and ends at the embedded count."""
+    lib, truth = library
+    year = truth["years"][0]
+    data.split_year(data.read_manifest(lib / "manifest.tsv"), year, tmp_path)
+    files = data.read_list(tmp_path / f"{year}.list.tsv")
+    calls = []
+    fileid, _ = features.embed_table(
+        files, lib / "previews", features.ThumbEmbedder(),
+        lambda done, total: calls.append((done, total)),
+    )  # fmt: skip
+    assert len(calls) == -(-len(fileid) // features.BATCH_SIZE)
+    assert calls[-1] == (len(fileid), len(files))
+    assert [d for d, _ in calls] == sorted(d for d, _ in calls)
