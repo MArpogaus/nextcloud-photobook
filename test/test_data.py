@@ -1,10 +1,13 @@
 """Tests of photobook.data."""
 
 import hashlib
+import subprocess
+import sys
 
 import numpy as np
 import pandas as pd
 import pytest
+from conftest import REPO
 
 from photobook import data
 
@@ -121,6 +124,32 @@ class TestSplitYear:
         meta = pd.read_feather(tmp_path / f"{year}.meta.feather")
         kept = meta["datetaken"].dt.strftime("%Y-%m-%d")
         assert kept.min() == first and kept.max() == last
+
+
+class TestSplitScript:
+    """The split stage script with the params file."""
+
+    def test_window_from_params(self, library, tmp_path):
+        """A window of the year in the params file limits the split."""
+        lib, truth = library
+        manifest = data.read_manifest(lib / "manifest.tsv")
+        year = truth["years"][1]
+        days = manifest.loc[manifest["year"] == year, "datetaken"].dt.strftime(
+            "%Y-%m-%d"
+        )
+        first, last = sorted(days.unique())[1:3]
+        params = tmp_path / "params.yaml"
+        params.write_text(f"window:\n  {year}: [{first}, {last}]\n")
+        proc = subprocess.run(
+            [sys.executable, str(REPO / "scripts" / "split.py"),
+             "--manifest", str(lib / "manifest.tsv"), "--year", str(year),
+             "--outdir", str(tmp_path), "--params", str(params)],
+            capture_output=True, text=True, check=True,
+        )  # fmt: skip
+        n = int(((days >= first) & (days <= last)).sum())
+        assert 0 < n < len(days)
+        assert proc.stdout == f"split {year}: {n} photos from {first} to {last}\n"
+        assert len(data.read_list(tmp_path / f"{year}.list.tsv")) == n
 
 
 class TestLoadPreview:
