@@ -35,7 +35,7 @@ from photobook.features import (
     progress_printer,
     quality_table,
 )
-from photobook.metrics import backtest, check_backtest, report
+from photobook.metrics import backtest, backtest_years, check_backtest, report
 from photobook.models import check_target, check_training, suggest, training_years
 from photobook.trips import table, with_overrides
 
@@ -140,6 +140,19 @@ def _window(windows: dict, year: int) -> tuple[str, str] | None:
     return None if window is None else (str(window[0]), str(window[1]))
 
 
+def _targets(params: dict, target: str) -> list[int]:
+    if target == "evaluate":
+        return backtest_years(
+            params["books"]["book_years"], params["assisted"]["assisted_years"]
+        )
+    return [int(target)]
+
+
+def _used(params: dict, targets: list[int], configs: dict) -> list[int]:
+    names = (_names(params, t, c) for t in targets for c in configs.values())
+    return sorted({*targets, *(n for group in names for n in group)})
+
+
 def _favorites(manifest: pd.DataFrame, params: dict, year: int) -> int:
     rows = year_rows(manifest, year, _window(params["window"], year))
     return int((rows["favorite"] & (rows["preview"] != "")).sum())
@@ -149,13 +162,14 @@ def _check_training(
     manifest: pd.DataFrame, params: dict, year: int, config: dict
 ) -> None:
     names = _names(params, year, config)
+    missing = [y for y in (year, *names) if y not in params["years"]]
+    if missing:
+        raise ValueError(f"{missing} must be in years {params['years']}")
     labeled = [n for n in names if _favorites(manifest, params, n)]
     check_training(names, labeled)
 
 
 def _check_year(manifest: pd.DataFrame, params: dict, year: int, config: dict) -> None:
-    if year not in params["years"]:
-        raise ValueError(f"year {year} is not in years {params['years']}")
     _check_training(manifest, params, year, config)
     check_target(year, int(params["k"]), _favorites(manifest, params, year))
 
@@ -343,7 +357,8 @@ def evaluate_variants(state: Path, params: dict, configs: dict) -> None:
     """
     books = params["books"]["book_years"]
     assisted = params["assisted"]["assisted_years"]
-    years = {y: load_year(state, y) for y in sorted(set(books))}
+    used = _used(params, _targets(params, "evaluate"), configs)
+    years = {y: load_year(state, y) for y in used}
     outdir = state / "evaluate"
     outdir.mkdir(parents=True, exist_ok=True)
     for name, config in configs.items():
@@ -398,7 +413,7 @@ def run(target: str, src: Path, state: Path) -> int:
             features["embedder"], Path(features["weights"]), features["model_sha256"]
         )
     )
-    for year in params["years"]:
+    for year in _used(params, _targets(params, target), configs):
         split(manifest, year, state, _window(params["window"], year))
         embed_year(year, state, features, get_embedder)
         quality_year(year, state, features)

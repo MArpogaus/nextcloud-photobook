@@ -134,7 +134,7 @@ def test_evaluate(run):
 @pytest.mark.parametrize(
     ("target", "changes", "message"),
     [
-        ("1999", {}, "year 1999 is not in years"),
+        ("1999", {}, "[1999] must be in years"),
         ("select@2024", {}, "target must be"),
         ("2020", {}, "need 2 book years, have [2019]"),
         ("2024", {"k": 501}, "k must be in 1..500"),
@@ -180,3 +180,24 @@ def test_training_year_without_previews(library, tmp_path):
     year = run.truth["years"][-1]
     run(str(year))
     assert (run.state / "select" / f"{year}.txt").read_text().split()
+
+
+@pytest.mark.parametrize("target", ["evaluate", "2021"])
+def test_book_year_outside_years_stops_the_run(library, tmp_path, target):
+    """A training year that is not in years exits 2 before any split."""
+    years = library[1]["years"]
+    run = _setup(tmp_path, library, years=years[1:], books={"book_years": years[:-1]})
+    proc = run(target, check=False)
+    assert proc.returncode == 2
+    assert f"[{years[0]}] must be in years" in proc.stderr
+    assert not (run.state / "split").exists()
+
+
+@pytest.mark.parametrize(("target", "unused"), [("evaluate", -1), ("2024", 0)])
+def test_only_the_years_a_target_needs_are_embedded(library, tmp_path, target, unused):
+    """Evaluate skips a year that is no book year; a year run skips an old year."""
+    run = _setup(tmp_path, library)
+    run(target)
+    names = {p.stem for p in (run.state / "embed").glob("*.npz")}
+    assert str(run.truth["years"][unused]) not in names
+    assert len(names) == len(run.truth["years"]) - 1
