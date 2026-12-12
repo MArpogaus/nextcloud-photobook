@@ -141,22 +141,33 @@ class TestBacktest:
             metrics.backtest(years, truth["years"][:3], [], variant("moment"))
 
 
+def _result(per_moment: bool = True, passed: bool = True) -> dict:
+    return {
+        "test_years": [2023, 2024],
+        "coverage": {},
+        "summary": {
+            "model": {"mrecall@fav": 0.1, "recall@fav": 0.2,
+                      "mrecall@2fav": 0.3, "recall@2fav": 0.4},
+        },
+        "decision": {"metric": "recall@2fav", "per_moment": per_moment,
+                     "margin": 0.2, "required": 0.1, "pass": passed},
+    }  # fmt: skip
+
+
 class TestReport:
     """The printed backtest table."""
 
+    @pytest.mark.parametrize(
+        ("per_moment", "passed"), [(True, True), (True, False), (False, False)]
+    )
+    def test_last_line_ends_with_the_verdict(self, per_moment, passed):
+        """photobook-run.sh reads a pass only from a last line ending ': pass'."""
+        last = metrics.report("v", _result(per_moment, passed)).splitlines()[-1]
+        assert last.endswith(": pass") == passed
+
     def test_decision_metric_first(self):
         """Columns: recall before moment recall, 2 x favorites before favorites."""
-        result = {
-            "test_years": [2023, 2024],
-            "coverage": {},
-            "summary": {
-                "model": {"mrecall@fav": 0.1, "recall@fav": 0.2,
-                          "mrecall@2fav": 0.3, "recall@2fav": 0.4},
-            },
-            "decision": {"metric": "recall@2fav", "per_moment": True,
-                         "margin": 0.2, "required": 0.1, "pass": True},
-        }  # fmt: skip
-        lines = metrics.report("moment", result).splitlines()
+        lines = metrics.report("moment", _result()).splitlines()
         header = next(line for line in lines if line.lstrip().startswith("recall@"))
         assert header.split() == ["recall@2fav", "recall@fav", "mrecall@2fav",
                                   "mrecall@fav"]  # fmt: skip
