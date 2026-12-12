@@ -96,4 +96,10 @@ repos:
     name: no agent attribution in the commit message
     stages:
     - commit-msg
+  - entry: python tools/check_comments.py
+    id: no-python-comments
+    language: python
+    name: python carries no comments
+    types:
+    - python
   repo: local
