@@ -367,7 +367,11 @@ the role asserts that their keys equal the containers. A Loki rule in
   GPS or not. Its place is the most frequent `place` of its photos; its
   distance is the median distance of its away photos from home.
 - Limits: a trip over New Year splits at the year boundary; a move
-  during the year makes the new home a long trip.
+  during the year makes the new home a long trip; a home with GPS in
+  fewer months than a long holiday, or without GPS, loses to that
+  holiday; a commute or weekend flat beyond `away_km` gives many short
+  trips; a trip with GPS only every few days falls apart. The runbook
+  maps each to a `params.yaml` setting; the rule stays simple.
 - Output: `select/<year>.json` lists the thresholds used and the trips
   (dates, photos, suggestions, place, km from home) and `select/<year>.trips.txt` holds
   the same as a table. The run script sends the table through the

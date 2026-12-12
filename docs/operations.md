@@ -96,6 +96,18 @@ ncu podman exec -i -u www-data nextcloud-app php occ memories:places-setup
 
 A second run asks before it downloads the data again.
 
+### When the trips table looks wrong
+
+The engine estimates home per year from the GPS photos: the place with
+photos in the most months. That fails when few photos at home carry a
+position. Set what you know in the `trips` block of `params.yaml`:
+
+| You see | Cause | Set |
+|---|---|---|
+| A trip at your home town, or your longest trip missing | Home has few GPS photos, or none (location off at home) | `home: [lat, lon]` of your home |
+| Many 2-day trips to the same place | A commute or a weekend flat beyond 50 km | `away_km` above that distance |
+| A known trip missing | Its photos carry a position only every few days | `max_gap_days` 2 or 3 |
+
 ## Step 1: backtest
 
 The backtest runs for hours and holds a shutdown inhibitor, so the staged
