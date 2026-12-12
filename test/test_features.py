@@ -113,19 +113,20 @@ def test_embed_table_reports_progress(library, tmp_path):
     year = truth["years"][0]
     data.split_year(data.read_manifest(lib / "manifest.tsv"), year, tmp_path)
     files = data.read_list(tmp_path / f"{year}.list.tsv")
+    files.loc[files.index[0], "preview"] = ""
     calls = []
     fileid, _ = features.embed_table(
         files, lib / "previews", features.ThumbEmbedder(),
         lambda done, total: calls.append((done, total)),
     )  # fmt: skip
     assert len(calls) == -(-len(fileid) // features.BATCH_SIZE)
-    assert calls[-1] == (len(fileid), int((files["preview"] != "").sum()))
+    assert calls[-1] == (len(fileid), len(files) - 1)
     assert [d for d, _ in calls] == sorted(d for d, _ in calls)
 
 
 def test_progress_printer_throttles_and_estimates(capsys):
     """Lines come every 30 s and at the end, with rate and minutes left."""
-    times = iter([0, 10, 30, 50, 61])
+    times = iter([0, 10, 30, 50, 55])
     report = features.progress_printer("y.tsv", clock=lambda: next(times))
     report(100, 7800)
     report(600, 7800)
@@ -134,5 +135,5 @@ def test_progress_printer_throttles_and_estimates(capsys):
     lines = capsys.readouterr().out.splitlines()
     assert lines == [
         "embed y.tsv: 600/7800 photos, 20.0/s, about 6 min left",
-        "embed y.tsv: 7800/7800 photos, 127.9/s, about 0 min left",
+        "embed y.tsv: 7800/7800 photos, 141.8/s, about 0 min left",
     ]
