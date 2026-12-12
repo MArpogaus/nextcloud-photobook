@@ -25,6 +25,7 @@ UTC_OFFSET_S = 3600
 BLUR_LEVELS = (0, 1, 2, 3)
 HOME = (50.0, 10.0)
 HOME_PLACE = "Home town"
+FIRST_FILEID = 100
 
 
 # %% Private helpers
@@ -118,6 +119,96 @@ def _moment(rng, t, hue_center, hue_halfwidth, p_like_warm, p_like_other):
     return is_liked, shots
 
 
+def _trip_moments(trip_rng: np.random.Generator, trip: dict, taste: tuple) -> list:
+    moments = []
+    for day in range(trip["days"]):
+        for _ in range(int(trip_rng.integers(1, 4))):
+            hour = trip_rng.uniform(9, 20)
+            t = trip["start"] + day * 86400 + hour * 3600 - UTC_OFFSET_S
+            moments.append(_moment(trip_rng, t, *taste))
+    return moments
+
+
+def _year_moments(
+    rng: np.random.Generator,
+    trip_rng: np.random.Generator,
+    year: int,
+    plan: list[dict],
+    moments_per_year: int,
+    taste: tuple,
+) -> list:
+    start = datetime(year, 1, 1, tzinfo=UTC).timestamp() + 86400
+    spacing = (365 - 2) * 86400 / moments_per_year
+    moments = [
+        _moment(rng, start + m * spacing + rng.uniform(0, spacing / 2), *taste)
+        for m in range(moments_per_year)
+    ]
+    for trip in plan:
+        moments.extend(_trip_moments(trip_rng, trip, taste))
+    return moments
+
+
+def _trip_record(trip: dict) -> dict:
+    day = datetime.fromtimestamp(trip["start"], tz=UTC).date()
+    return {"start": day.isoformat(), "days": trip["days"], "place": trip["place"]}
+
+
+def _position(
+    plan: list[dict],
+    trip_rng: np.random.Generator,
+    local_epoch: float,
+    gps_share: float,
+) -> tuple:
+    if not plan:
+        return "", "", ""
+    trip = _trip_at(plan, local_epoch)
+    if trip is not None:
+        lat, lon, place = trip["lat"], trip["lon"], trip["place"]
+    elif trip_rng.uniform() < gps_share:
+        lat, lon, place = *HOME, HOME_PLACE
+    else:
+        return "", "", ""
+    lat = round(lat + trip_rng.normal(0, 0.01), 6)
+    lon = round(lon + trip_rng.normal(0, 0.01), 6)
+    return lat, lon, place
+
+
+def _save_preview(previews: Path, fileid: int, pixels: np.ndarray) -> str:
+    rel = _preview_rel(fileid)
+    (previews / rel).parent.mkdir(parents=True, exist_ok=True)
+    Image.fromarray(pixels).save(previews / rel, quality=95)
+    return rel
+
+
+def _photo_row(
+    seed: int,
+    fileid: int,
+    shot: tuple,
+    previews: Path,
+    missing_share: float,
+    position: tuple,
+) -> list:
+    t, pixels, favorite, u = shot
+    rel = _save_preview(previews, fileid, pixels) if u >= missing_share else ""
+    epoch = int(t)
+    local = datetime.fromtimestamp(epoch + UTC_OFFSET_S, tz=UTC)
+    lat, lon, place = position
+    return [
+        fileid,
+        hashlib.md5(f"{seed}:{fileid}".encode()).hexdigest(),
+        local.year,
+        local.strftime("%Y-%m-%d %H:%M:%S"),
+        epoch, 4000, 3000, lat, lon,
+        "t" if favorite else "f",
+        rel, 0, 0, place,
+    ]  # fmt: skip
+
+
+def _write_manifest(path: Path, rows: list[list]) -> None:
+    rows = sorted(rows, key=lambda r: r[0])
+    path.write_text("".join("\t".join(str(v) for v in row) + "\n" for row in rows))
+
+
 # %% Public functions
 def warm_taste(
     outdir: Path,
@@ -170,68 +261,27 @@ def warm_taste(
     taste = (hue_center, hue_halfwidth, p_like_warm, p_like_other)
     previews = outdir / "previews"
     rows, moment_of, liked, trips = [], {}, [], []
-    fileid, moment_id = 100, 0
+    moment_id = 0
     for year in years:
         plan = _plan_trips(trip_rng, year, trips_per_year) if trips_per_year else []
-        drawn = []
-        start = datetime(year, 1, 1, tzinfo=UTC).timestamp() + 86400
-        spacing = (365 - 2) * 86400 / moments_per_year
-        for m in range(moments_per_year):
-            t = start + m * spacing + rng.uniform(0, spacing / 2)
-            drawn.append(_moment(rng, t, *taste))
-        for trip in plan:
-            for day in range(trip["days"]):
-                for _ in range(int(trip_rng.integers(1, 4))):
-                    hour = trip_rng.uniform(9, 20)
-                    t = trip["start"] + day * 86400 + hour * 3600 - UTC_OFFSET_S
-                    drawn.append(_moment(trip_rng, t, *taste))
-            trips.append(
-                {
-                    "start": datetime.fromtimestamp(trip["start"], tz=UTC)
-                    .date()
-                    .isoformat(),
-                    "days": trip["days"],
-                    "place": trip["place"],
-                }
-            )
-        for is_liked, shots in drawn:
+        trips.extend(_trip_record(trip) for trip in plan)
+        for is_liked, shots in _year_moments(
+            rng, trip_rng, year, plan, moments_per_year, taste
+        ):
             if is_liked:
                 liked.append(moment_id)
-            for t, pixels, favorite, u in shots:
-                has_preview = u >= missing_share
-                rel = _preview_rel(fileid) if has_preview else ""
-                if has_preview:
-                    (previews / rel).parent.mkdir(parents=True, exist_ok=True)
-                    Image.fromarray(pixels).save(previews / rel, quality=95)
-                epoch = int(t)
-                local = datetime.fromtimestamp(epoch + UTC_OFFSET_S, tz=UTC)
-                lat, lon, place = "", "", ""
-                if plan:
-                    trip = _trip_at(plan, epoch + UTC_OFFSET_S)
-                    if trip is not None:
-                        lat, lon, place = trip["lat"], trip["lon"], trip["place"]
-                    elif trip_rng.uniform() < gps_share:
-                        lat, lon, place = *HOME, HOME_PLACE
-                    if lat != "":
-                        lat = round(lat + trip_rng.normal(0, 0.01), 6)
-                        lon = round(lon + trip_rng.normal(0, 0.01), 6)
-                rows.append([
-                    fileid,
-                    hashlib.md5(f"{seed}:{fileid}".encode()).hexdigest(),
-                    local.year,
-                    local.strftime("%Y-%m-%d %H:%M:%S"),
-                    epoch, 4000, 3000, lat, lon,
-                    "t" if favorite else "f",
-                    rel, 0, 0, place,
-                ])  # fmt: skip
+            for shot in shots:
+                fileid = FIRST_FILEID + len(rows)
+                position = _position(
+                    plan, trip_rng, int(shot[0]) + UTC_OFFSET_S, gps_share
+                )
+                rows.append(
+                    _photo_row(seed, fileid, shot, previews, missing_share, position)
+                )
                 moment_of[fileid] = moment_id
-                fileid += 1
             moment_id += 1
-    rows.sort(key=lambda r: r[0])
     outdir.mkdir(parents=True, exist_ok=True)
-    with open(outdir / "manifest.tsv", "w") as fh:
-        for row in rows:
-            fh.write("\t".join(str(v) for v in row) + "\n")
+    _write_manifest(outdir / "manifest.tsv", rows)
     truth = {
         "generator": "warm_taste",
         "seed": seed,
