@@ -427,13 +427,7 @@ def fit(train: list[YearData], config: dict) -> Ranker:
     -------
     Ranker
         The fitted model.
-
-    Raises
-    ------
-    ValueError
-        If :func:`check_training` fails.
     """
-    check_training([y.year for y in train], _labeled(train))
     seed = int(config["train"]["seed"])
     rule = fit_moment_rule(
         train, config["moments"]["grid"], float(config["moments"]["max_fav_share"])
@@ -552,7 +546,6 @@ def select_events(
     quota = quotas(np.bincount(event, minlength=n_events), k, exponent, cap)
     room_of = quota - np.bincount(event[keep_mask], minlength=n_events)
     order = np.lexsort((fileid, -score))
-    order = order[~keep_mask[order]]
     room = k - len(chosen)
     strict = _pick(order, moment, event, room, used, room_of)
     loose = _pick(order, moment, event, room - len(strict), used)
