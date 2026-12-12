@@ -128,6 +128,33 @@ def read_manifest(path: Path) -> pd.DataFrame:
     return df
 
 
+def year_rows(
+    manifest: pd.DataFrame, year: int, window: tuple[str, str] | None = None
+) -> pd.DataFrame:
+    """Return the rows of one year, limited to the days of a window.
+
+    Parameters
+    ----------
+    manifest : pd.DataFrame
+        Output of :func:`read_manifest`.
+    year : int
+        Calendar year of ``datetaken``.
+    window : tuple[str, str] | None
+        First and last day (``YYYY-MM-DD``, both included) to keep.
+        ``None`` keeps the whole year.
+
+    Returns
+    -------
+    pd.DataFrame
+        The selected rows of ``manifest``.
+    """
+    sub = manifest[manifest["year"] == year]
+    if window is None:
+        return sub
+    day = sub["datetaken"].dt.strftime("%Y-%m-%d")
+    return sub[(day >= window[0]) & (day <= window[1])]
+
+
 def split_year(
     manifest: pd.DataFrame,
     year: int,
@@ -157,11 +184,7 @@ def split_year(
     int
         Number of photos of the year.
     """
-    sub = manifest[manifest["year"] == year]
-    if window is not None:
-        day = sub["datetaken"].dt.strftime("%Y-%m-%d")
-        sub = sub[(day >= window[0]) & (day <= window[1])]
-    sub = sub.sort_values("fileid")
+    sub = year_rows(manifest, year, window).sort_values("fileid")
     sub = sub.reset_index(drop=True)
     outdir.mkdir(parents=True, exist_ok=True)
     sub[["fileid", "etag", "preview"]].to_csv(
@@ -266,7 +289,7 @@ def load_year(state: Path, year: int) -> YearData:
     Parameters
     ----------
     state : Path
-        Pipeline root with ``split/``, ``embed/`` and ``quality/``.
+        State directory with ``split/``, ``embed/`` and ``quality/``.
     year : int
         Calendar year.
 
@@ -278,6 +301,7 @@ def load_year(state: Path, year: int) -> YearData:
     meta = pd.read_feather(state / "split" / f"{year}.meta.feather")
     labels = pd.read_csv(state / "split" / f"{year}.labels.tsv", sep="\t")
     quality = pd.read_feather(state / "quality" / f"{year}.feather")
+    quality = quality.drop(columns=["etag", "preview", "features_version"])
     with np.load(state / "embed" / f"{year}.npz") as npz:
         emb_ids, emb = npz["fileid"], npz["emb"]
     emb_rows = pd.DataFrame({"fileid": emb_ids, "_row": np.arange(len(emb_ids))})

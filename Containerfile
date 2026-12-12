@@ -30,12 +30,10 @@ LABEL org.opencontainers.image.source="https://github.com/MArpogaus/nextcloud-ph
 	org.opencontainers.image.licenses="MIT"
 ENV PATH=/opt/photobook/venv/bin:$PATH \
 	PYTHONDONTWRITEBYTECODE=1 \
-	PYTHONUNBUFFERED=1 \
-	DVC_NO_ANALYTICS=1
+	PYTHONUNBUFFERED=1
 COPY --from=build /opt/photobook /opt/photobook
-COPY dvc.yaml params.yaml entrypoint.sh /opt/photobook/
+COPY params.yaml entrypoint.sh /opt/photobook/
 COPY params /opt/photobook/params
-COPY scripts /opt/photobook/scripts
 COPY sql /opt/photobook/sql
 COPY host /opt/photobook/host
 COPY app /opt/photobook/app

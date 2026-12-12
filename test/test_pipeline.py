@@ -1,4 +1,4 @@
-"""S5: the DVC pipeline through the image entry point, without SCM."""
+"""S5: the driver through the image entry point."""
 
 import json
 import os
@@ -14,33 +14,30 @@ from conftest import REPO
 pytestmark = pytest.mark.slow
 
 
-@pytest.fixture(scope="module")
-def run(library, tmp_path_factory):
+def _setup(root, library, **changes):
     """Return a function that runs the entry point on a fresh state."""
     lib, truth = library
-    src = tmp_path_factory.mktemp("src")
-    for name in ("dvc.yaml", "entrypoint.sh"):
-        shutil.copy(REPO / name, src / name)
-    for name in ("params", "scripts"):
-        shutil.copytree(REPO / name, src / name)
+    src = root / "src"
+    src.mkdir()
+    shutil.copy(REPO / "entrypoint.sh", src / "entrypoint.sh")
+    shutil.copytree(REPO / "params", src / "params")
     features = yaml.safe_load((src / "params" / "features.yaml").read_text())
     features["features"].update(embedder="thumb", previews=str(lib / "previews"))
     (src / "params" / "features.yaml").write_text(yaml.safe_dump(features))
-    state = tmp_path_factory.mktemp("dvc-state")
-    (state / "export").mkdir()
+    state = root / "state"
+    (state / "export").mkdir(parents=True)
     shutil.copy(lib / "manifest.tsv", state / "export" / "manifest.tsv")
     params = yaml.safe_load((REPO / "params.yaml").read_text())
     params["years"] = truth["years"]
     params["books"]["book_years"] = truth["years"][:-1]
     params["trips"] = {"away_km": 77}
+    params.update(changes)
     (state / "params.yaml").write_text(yaml.safe_dump(params))
     env = {
         **os.environ,
         "PATH": f"{Path(sys.executable).parent}{os.pathsep}{os.environ['PATH']}",
         "PHOTOBOOK_SRC": str(src),
         "PHOTOBOOK_STATE": str(state),
-        "DVC_NO_ANALYTICS": "1",
-        "DVC_SITE_CACHE_DIR": str(state.parent / "dvc-site"),
     }
 
     def _run(target: str, check: bool = True) -> subprocess.CompletedProcess:
@@ -54,18 +51,23 @@ def run(library, tmp_path_factory):
     return _run
 
 
-def _ran(proc) -> list[str]:
+@pytest.fixture(scope="module")
+def run(library, tmp_path_factory):
+    """Return a function that runs the entry point on a fresh state."""
+    return _setup(tmp_path_factory.mktemp("pipeline"), library)
+
+
+def _select(state, year):
     return [
-        line.split("'")[1]
-        for line in proc.stdout.splitlines()
-        if line.startswith("Running stage")
+        (state / "select" / f"{year}{name}").read_bytes()
+        for name in (".txt", ".json", ".trips.txt")
     ]
 
 
 def test_select_writes_manifest_ids(run):
     """Select writes at most 500 ids, all from the manifest."""
     year = run.truth["years"][-1]
-    run(f"select@{year}")
+    run(str(year))
     ids = (run.state / "select" / f"{year}.txt").read_text().split()
     manifest = (run.state / "export" / "manifest.tsv").read_text().splitlines()
     known = {line.split("\t")[0] for line in manifest}
@@ -78,28 +80,31 @@ def test_select_writes_manifest_ids(run):
     assert summary["trip_rule"]["away_km"] == 77
 
 
-def test_rerun_computes_no_features(run):
-    """A second run with the same inputs reruns only split and select."""
+def test_rerun_reuses_every_row(run):
+    """A second run computes no feature and gives the same select files."""
     year = run.truth["years"][-1]
-    run(f"select@{year}")
-    ran = _ran(run(f"select@{year}"))
-    assert f"select@{year}" in ran
-    assert all(stage.startswith(("split@", "select@")) for stage in ran)
+    run(str(year))
+    first = _select(run.state, year)
+    proc = run(str(year))
+    assert "reused, 0 to embed" in proc.stdout
+    assert " to embed" not in proc.stdout.replace(" 0 to embed", "")
+    assert " to compute" not in proc.stdout.replace(" 0 to compute", "")
+    assert _select(run.state, year) == first
 
 
 def test_reordered_rows_keep_features(run):
     """Reordered manifest rows recompute no embedding or quality feature."""
     year = run.truth["years"][-1]
-    run(f"select@{year}")
+    run(str(year))
     manifest = run.state / "export" / "manifest.tsv"
     lines = manifest.read_text().splitlines(keepends=True)
     manifest.write_text("".join(reversed(lines)))
-    ran = _ran(run(f"select@{year}"))
-    assert ran
-    assert all(stage.startswith(("split@", "select@")) for stage in ran)
+    proc = run(str(year))
+    assert " 0 to embed" in proc.stdout
+    assert " to embed" not in proc.stdout.replace(" 0 to embed", "")
 
 
-def test_evaluate_group(run):
+def test_evaluate(run):
     """The evaluate target runs every variant; the planted taste passes."""
     proc = run("evaluate")
     assert "variant moment" in proc.stdout
@@ -111,8 +116,38 @@ def test_evaluate_group(run):
     assert "without preview" in (run.state / "evaluate" / "moment.txt").read_text()
 
 
-def test_unknown_year_fails(run):
-    """A year outside ``years`` is no stage."""
-    proc = run("select@1999", check=False)
-    assert proc.returncode != 0
-    assert "not found" in proc.stderr
+@pytest.mark.parametrize(
+    ("target", "changes", "message"),
+    [
+        ("1999", {}, "year 1999 is not in years"),
+        ("select@2024", {}, "target must be"),
+        ("2020", {}, "need 2 book years before 2020"),
+        ("2024", {"k": 501}, "k must be in 1..500"),
+        (
+            "evaluate",
+            {"assisted": {"assisted_years": [2021, 2022, 2023]}},
+            "test years",
+        ),
+    ],
+)
+def test_bad_config_stops_before_any_work(library, tmp_path, target, changes, message):
+    """A config that does not fit the target exits 2 before split or embed."""
+    run = _setup(tmp_path, library, **changes)
+    proc = run(target, check=False)
+    assert proc.returncode == 2
+    assert message in proc.stderr
+    assert not (run.state / "split").exists()
+
+
+def test_years_without_favorites_stop_the_run(library, tmp_path):
+    """Book years without favorites in the manifest exit 2 before any split."""
+    run = _setup(tmp_path, library)
+    manifest = run.state / "export" / "manifest.tsv"
+    rows = [line.split("\t") for line in manifest.read_text().splitlines()]
+    for row in rows:
+        row[9] = "f"
+    manifest.write_text("".join("\t".join(r) + "\n" for r in rows))
+    proc = run("2024", check=False)
+    assert proc.returncode == 2
+    assert "need 2 years with favorites before 2024" in proc.stderr
+    assert not (run.state / "split").exists()

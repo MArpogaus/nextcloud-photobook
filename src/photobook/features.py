@@ -333,6 +333,7 @@ def embed_table(
     root: Path,
     embedder: Embedder,
     progress: Callable[[int, int], None] | None = None,
+    checkpoint: Callable[[list[int], list[np.ndarray]], None] | None = None,
 ) -> tuple[np.ndarray, np.ndarray]:
     """Embed every readable preview of a list.
 
@@ -348,6 +349,9 @@ def embed_table(
     progress : Callable[[int, int], None] | None
         Called after each forward pass with the number of embedded photos
         and the number of photos with a preview.
+    checkpoint : Callable[[list[int], list[np.ndarray]], None] | None
+        Called after each forward pass with the fileids so far and the
+        embedding chunks so far.
 
     Returns
     -------
@@ -363,6 +367,15 @@ def embed_table(
     total = _with_preview(files)
     ids: list[int] = []
     chunks: list[np.ndarray] = []
+
+    def run_batch(batch_ids: list[int], batch: list[Image.Image]) -> None:
+        chunks.append(embedder(batch))
+        ids.extend(batch_ids)
+        if progress:
+            progress(len(ids), total)
+        if checkpoint:
+            checkpoint(ids, chunks)
+
     batch_ids: list[int] = []
     batch: list[Image.Image] = []
     for fid, img in _images(files, root, size):
@@ -371,16 +384,10 @@ def embed_table(
         batch_ids.append(fid)
         batch.append(img)
         if len(batch) == BATCH_SIZE:
-            chunks.append(embedder(batch))
-            ids.extend(batch_ids)
+            run_batch(batch_ids, batch)
             batch_ids, batch = [], []
-            if progress:
-                progress(len(ids), total)
     if batch:
-        chunks.append(embedder(batch))
-        ids.extend(batch_ids)
-        if progress:
-            progress(len(ids), total)
+        run_batch(batch_ids, batch)
     _check_unreadable(files, len(ids))
     emb = np.concatenate(chunks) if chunks else np.zeros((0, embedder.dim), np.float32)
     return np.asarray(ids, dtype=np.int64), emb

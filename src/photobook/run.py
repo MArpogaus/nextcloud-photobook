@@ -1,0 +1,435 @@
+# %% Description
+"""Driver: split, embed and quality of every year, then select or evaluate.
+
+``python -m photobook.run <year>|evaluate`` runs in the state directory.
+The embeddings and the quality features are cached for each photo, so a
+rerun computes only new or changed photos.
+"""
+
+# %% Imports
+import argparse
+import functools
+import json
+import os
+import sys
+import time
+from collections.abc import Callable
+from pathlib import Path
+
+import numpy as np
+import pandas as pd
+import yaml
+
+from photobook.data import (
+    load_year,
+    read_list,
+    read_manifest,
+    split_year,
+    year_rows,
+)
+from photobook.features import (
+    QUALITY_COLUMNS,
+    embed_table,
+    make_embedder,
+    progress_printer,
+    quality_table,
+)
+from photobook.metrics import backtest, backtest_years, report
+from photobook.models import K_MAX, suggest, training_years
+from photobook.trips import table, with_overrides
+
+# %% Globals
+KEYS = ["fileid", "etag", "preview"]
+CHECKPOINT_SECONDS = 600
+
+
+# %% Private helpers
+def _isin(rows: pd.DataFrame, other: pd.DataFrame) -> np.ndarray:
+    return pd.MultiIndex.from_frame(rows[KEYS]).isin(
+        pd.MultiIndex.from_frame(other[KEYS])
+    )
+
+
+def _todo(files: pd.DataFrame, kept: pd.DataFrame) -> pd.DataFrame:
+    todo = files[~_isin(files, kept) & (files["preview"] != "")]
+    return todo.reset_index(drop=True)
+
+
+def _list_order(rows: pd.DataFrame, files: pd.DataFrame) -> np.ndarray:
+    return np.argsort(pd.Index(files["fileid"]).get_indexer(rows["fileid"]))
+
+
+def _replace(path: Path, write: Callable[[Path], None]) -> None:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    tmp = path.with_name(path.name + ".tmp")
+    write(tmp)
+    tmp.replace(path)
+
+
+def _keys_of(files: pd.DataFrame, ids: list[int]) -> pd.DataFrame:
+    return files.set_index("fileid").loc[ids].reset_index()[KEYS]
+
+
+def _load_embed(
+    path: Path, sha256: str, version: int
+) -> tuple[pd.DataFrame, np.ndarray]:
+    empty = pd.DataFrame({k: [] for k in KEYS}), np.zeros((0, 0), np.float32)
+    try:
+        with np.load(path) as npz:
+            if (
+                str(npz["model_sha256"]) != sha256
+                or int(npz["features_version"]) != version
+            ):
+                return empty
+            keys = pd.DataFrame({k: npz[k] for k in KEYS})
+            return keys, npz["emb"]
+    except (FileNotFoundError, KeyError):
+        return empty
+
+
+def _save_embed(
+    path: Path, sha256: str, version: int, keys: pd.DataFrame, emb: np.ndarray
+) -> None:
+    def write(tmp: Path) -> None:
+        with tmp.open("wb") as fh:
+            np.savez(
+                fh,
+                fileid=keys["fileid"].to_numpy(np.int64),
+                etag=keys["etag"].to_numpy(str),
+                preview=keys["preview"].to_numpy(str),
+                emb=emb,
+                model_sha256=np.str_(sha256),
+                features_version=np.int64(version),
+            )
+
+    _replace(path, write)
+
+
+def _throttled(
+    save: Callable[[list[int], list[np.ndarray]], None],
+    every: float,
+    clock: Callable[[], float],
+) -> Callable[[list[int], list[np.ndarray]], None]:
+    last = clock()
+
+    def checkpoint(ids: list[int], chunks: list[np.ndarray]) -> None:
+        nonlocal last
+        if clock() - last >= every:
+            last = clock()
+            save(ids, chunks)
+
+    return checkpoint
+
+
+def _load_quality(path: Path, version: int) -> pd.DataFrame | None:
+    try:
+        cached = pd.read_feather(path)
+        return cached if (cached["features_version"] == version).all() else None
+    except (FileNotFoundError, KeyError):
+        return None
+
+
+def _check_training(
+    manifest: pd.DataFrame, params: dict, year: int, config: dict
+) -> None:
+    books = params["books"]["book_years"]
+    names = training_years(year, books, int(config["train"]["n_years"]))
+    if len(names) < 2:
+        raise ValueError(f"need 2 book years before {year}, have {names}")
+    windows = params.get("window") or {}
+    labeled = [
+        n
+        for n in names
+        if year_rows(manifest, n, _window(windows, n))["favorite"].any()
+    ]
+    if len(labeled) < 2:
+        raise ValueError(
+            f"need 2 years with favorites before {year}, have {labeled} of {names}"
+        )
+
+
+def _window(windows: dict, year: int) -> tuple[str, str] | None:
+    window = windows.get(year)
+    return None if window is None else (str(window[0]), str(window[1]))
+
+
+def _check_year(manifest: pd.DataFrame, params: dict, year: int, config: dict) -> None:
+    if year not in params["years"]:
+        raise ValueError(f"year {year} is not in years {params['years']}")
+    _check_training(manifest, params, year, config)
+    k = int(params["k"])
+    if k and not 1 <= k <= K_MAX:
+        raise ValueError(f"k must be in 1..{K_MAX}, got {k}")
+    rows = year_rows(manifest, year, _window(params.get("window") or {}, year))
+    if int(rows["favorite"].sum()) > K_MAX:
+        raise ValueError(f"more than {K_MAX} favorites in {year}")
+
+
+def _check_evaluate(manifest: pd.DataFrame, params: dict, configs: dict) -> None:
+    books = params["books"]["book_years"]
+    tests = backtest_years(books, params["assisted"]["assisted_years"])
+    if len(tests) < 2:
+        raise ValueError(
+            f"need at least 2 test years, have {tests}: a test year is a book "
+            "year after 2 earlier book years and not an assisted year"
+        )
+    for config in configs.values():
+        for year in tests:
+            _check_training(manifest, params, year, config)
+
+
+def _write_select(state: Path, year: int, ids: np.ndarray, summary: dict) -> None:
+    outdir = state / "select"
+    outdir.mkdir(parents=True, exist_ok=True)
+    (outdir / f"{year}.txt").write_text("".join(f"{i}\n" for i in ids))
+    (outdir / f"{year}.json").write_text(json.dumps(summary, indent=1))
+    trips = table(year, summary["trips"], summary["outside_trips"])
+    (outdir / f"{year}.trips.txt").write_text(trips + "\n")
+
+
+# %% Public functions
+def split(manifest: pd.DataFrame, year: int, state: Path, window) -> None:
+    """Write the list, meta and label files of one year and print a line.
+
+    Parameters
+    ----------
+    manifest : pd.DataFrame
+        Output of :func:`photobook.data.read_manifest`.
+    year : int
+        Calendar year.
+    state : Path
+        State directory; the files go to ``split/``.
+    window : tuple[str, str] | None
+        First and last day to keep, or ``None`` for the whole year.
+    """
+    n = split_year(manifest, year, state / "split", window)
+    extent = f" from {window[0]} to {window[1]}" if window else ""
+    print(f"split {year}: {n} photos{extent}")
+
+
+def embed_year(
+    year: int,
+    state: Path,
+    features: dict,
+    get_embedder: Callable[[], Callable],
+    every: float = CHECKPOINT_SECONDS,
+    clock: Callable[[], float] = time.monotonic,
+) -> None:
+    """Embed the photos of one year that the cache does not hold.
+
+    The cache is ``embed/<year>.npz``. A row is reused when its fileid,
+    etag and preview path match and the file holds the same model hash and
+    features version. A file that lacks a key is recomputed in full.
+    The file is written again at most every ``every`` seconds while the
+    embedding runs, and at the end.
+
+    Parameters
+    ----------
+    year : int
+        Calendar year.
+    state : Path
+        State directory with ``split/<year>.list.tsv``.
+    features : dict
+        ``previews``, ``model_sha256`` and ``features_version``.
+    get_embedder : Callable[[], Callable]
+        Builds the embedder; called only when a photo needs it.
+    every : float, optional
+        Seconds between two checkpoints. By default ``CHECKPOINT_SECONDS``.
+    clock : Callable[[], float], optional
+        Source of the time in seconds. By default ``time.monotonic``.
+    """
+    files = read_list(state / "split" / f"{year}.list.tsv")
+    out = state / "embed" / f"{year}.npz"
+    sha256, version = features["model_sha256"], int(features["features_version"])
+    cached, cached_emb = _load_embed(out, sha256, version)
+    hit = _isin(cached, files)
+    kept, kept_emb = cached[hit].reset_index(drop=True), cached_emb[hit]
+    todo = _todo(files, kept)
+    print(f"embed {year}: {len(kept)} reused, {len(todo)} to embed", flush=True)
+
+    def save(ids: list[int], chunks: list[np.ndarray]) -> None:
+        keys = pd.concat([kept, _keys_of(todo, ids)], ignore_index=True)
+        parts = [e for e in (kept_emb, *chunks) if len(e)]
+        emb = np.concatenate(parts) if parts else np.zeros((0, 0), np.float32)
+        order = _list_order(keys, files)
+        _save_embed(out, sha256, version, keys.iloc[order], emb[order])
+
+    if not len(todo):
+        save([], [])
+        return
+    start = time.monotonic()
+    embedder = get_embedder()
+    ids, emb = embed_table(
+        todo,
+        Path(features["previews"]),
+        embedder,
+        progress_printer(str(year)),
+        _throttled(save, every, clock),
+    )
+    save(ids.tolist(), [emb])
+    print(f"embed {year}: {len(ids)} photos in {time.monotonic() - start:.0f} s")
+
+
+def quality_year(year: int, state: Path, features: dict) -> None:
+    """Compute the quality features of the photos that the cache does not hold.
+
+    The cache is ``quality/<year>.feather``. It follows the rules of
+    :func:`embed_year`, with ``features_version`` as the only version.
+
+    Parameters
+    ----------
+    year : int
+        Calendar year.
+    state : Path
+        State directory with ``split/<year>.list.tsv``.
+    features : dict
+        ``previews`` and ``features_version``.
+    """
+    files = read_list(state / "split" / f"{year}.list.tsv")
+    out = state / "quality" / f"{year}.feather"
+    version = int(features["features_version"])
+    cached = _load_quality(out, version)
+    kept = files[:0] if cached is None else cached[_isin(cached, files)]
+    todo = _todo(files, kept)
+    print(f"quality {year}: {len(kept)} reused, {len(todo)} to compute", flush=True)
+    computed = quality_table(todo, Path(features["previews"]))
+    computed = computed.merge(todo[KEYS], on="fileid").assign(features_version=version)
+    parts = [p for p in (kept, computed) if len(p)]
+    result = pd.concat(parts or [computed], ignore_index=True)
+    result = result.sort_values("fileid").reset_index(drop=True)
+    columns = [*KEYS, "dhash", *QUALITY_COLUMNS, "features_version"]
+    _replace(out, lambda tmp: result[columns].to_feather(tmp))
+
+
+def select_year(year: int, state: Path, params: dict, config: dict) -> None:
+    """Rank one year and write ``select/<year>.{txt,json,trips.txt}``.
+
+    Parameters
+    ----------
+    year : int
+        Year to rank.
+    state : Path
+        State directory with the split, embed and quality files.
+    params : dict
+        Content of ``params.yaml``: ``books``, ``variant`` and ``k``.
+    config : dict
+        Variant config with the trip overrides.
+    """
+    books = params["books"]["book_years"]
+    names = training_years(year, books, int(config["train"]["n_years"]))
+    years = {y: load_year(state, y) for y in {year, *names}}
+    ids, summary = suggest(years, year, books, config, int(params["k"]))
+    summary = {"variant": params["variant"], **summary}
+    _write_select(state, year, ids, summary)
+    print(
+        f"select {year}: {summary['selected']} of {summary['ranked']} photos, "
+        f"{summary['kept_favorites']} favorites kept, "
+        f"{len(summary['missing'])} without preview, "
+        f"{len(summary['trips'])} trips"
+    )
+
+
+def evaluate_variants(state: Path, params: dict, configs: dict) -> None:
+    """Run the backtest of each variant and write ``evaluate/<variant>.{json,txt}``.
+
+    Parameters
+    ----------
+    state : Path
+        State directory with the split, embed and quality files.
+    params : dict
+        Content of ``params.yaml``: ``books`` and ``assisted``.
+    configs : dict
+        Variant name to variant config with the trip overrides.
+    """
+    books = params["books"]["book_years"]
+    assisted = params["assisted"]["assisted_years"]
+    years = {y: load_year(state, y) for y in sorted(set(books))}
+    outdir = state / "evaluate"
+    outdir.mkdir(parents=True, exist_ok=True)
+    for name, config in configs.items():
+        result = backtest(years, books, assisted, config)
+        summary = {"variant": name, "trips": config.get("trips"), **result}
+        (outdir / f"{name}.json").write_text(json.dumps(summary, indent=1))
+        text = report(name, result)
+        (outdir / f"{name}.txt").write_text(text + "\n")
+        print(text)
+
+
+def run(target: str, src: Path, state: Path) -> int:
+    """Run the pipeline for one target.
+
+    Parameters
+    ----------
+    target : str
+        A year or ``evaluate``.
+    src : Path
+        Image directory with ``params/``.
+    state : Path
+        State directory with ``params.yaml`` and ``export/manifest.tsv``.
+
+    Returns
+    -------
+    int
+        0 on success, 2 when the config does not fit the target.
+    """
+    params = yaml.safe_load((state / "params.yaml").read_text())
+    features = yaml.safe_load((src / "params" / "features.yaml").read_text())[
+        "features"
+    ]
+    names = params["variants"] if target == "evaluate" else [params["variant"]]
+    configs = {
+        n: with_overrides(
+            yaml.safe_load((src / "params" / f"{n}.yaml").read_text()), params
+        )
+        for n in names
+    }
+    manifest = read_manifest(state / "export" / "manifest.tsv")
+    try:
+        if target == "evaluate":
+            _check_evaluate(manifest, params, configs)
+        else:
+            _check_year(manifest, params, int(target), configs[params["variant"]])
+    except ValueError as err:
+        print(f"photobook: {err}", file=sys.stderr)
+        return 2
+    windows = params.get("window") or {}
+    get_embedder = functools.cache(
+        lambda: make_embedder(
+            features["embedder"], Path(features["weights"]), features["model_sha256"]
+        )
+    )
+    for year in params["years"]:
+        split(manifest, year, state, _window(windows, year))
+        embed_year(year, state, features, get_embedder)
+        quality_year(year, state, features)
+    if target == "evaluate":
+        evaluate_variants(state, params, configs)
+    else:
+        select_year(int(target), state, params, configs[params["variant"]])
+    return 0
+
+
+def main(argv: list[str] | None = None) -> int:
+    """Parse the target and run it in the current directory.
+
+    Parameters
+    ----------
+    argv : list[str] or None, optional
+        Arguments; ``None`` reads ``sys.argv``. By default ``None``.
+
+    Returns
+    -------
+    int
+        Exit code.
+    """
+    parser = argparse.ArgumentParser(prog="photobook.run", description=__doc__)
+    parser.add_argument("target", help="<year> or evaluate")
+    target = parser.parse_args(argv).target
+    if target != "evaluate" and not target.isdigit():
+        parser.error("target must be <year> or evaluate")
+    src = Path(os.environ.get("PHOTOBOOK_SRC", "/opt/photobook"))
+    return run(target, src, Path.cwd())
+
+
+if __name__ == "__main__":
+    sys.exit(main())
