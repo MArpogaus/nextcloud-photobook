@@ -11,6 +11,7 @@ import argparse
 import functools
 import json
 import os
+import re
 import sys
 import time
 import zipfile
@@ -46,6 +47,8 @@ from photobook.trips import table, with_overrides
 KEYS = ["fileid", "etag", "preview"]
 CHECKPOINT_SECONDS = 600
 QUALITY_FILE = [*KEYS, "dhash", *QUALITY_COLUMNS, "features_version"]
+TARGET = re.compile(r"evaluate|[0-9]{4}")
+VARIANT = re.compile(r"[a-z0-9_]+")
 UNREADABLE = (OSError, EOFError, KeyError, ValueError, zipfile.BadZipFile)
 
 
@@ -428,6 +431,10 @@ def run(target: str, src: Path, state: Path) -> int:
         "features"
     ]
     names = params["variants"] if target == "evaluate" else [params["variant"]]
+    bad = [n for n in names if not VARIANT.fullmatch(str(n))]
+    if bad:
+        print(f"photobook: bad variant name {bad[0]!r}", file=sys.stderr)
+        return 2
     configs = {
         n: with_overrides(
             yaml.safe_load((src / "params" / f"{n}.yaml").read_text()), params
@@ -478,7 +485,7 @@ def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(prog="photobook.run", description=__doc__)
     parser.add_argument("target", help="<year> or evaluate")
     target = parser.parse_args(argv).target
-    if target != "evaluate" and not target.isdigit():
+    if not TARGET.fullmatch(target):
         parser.error("target must be <year> or evaluate")
     src = Path(os.environ.get("PHOTOBOOK_SRC", "/opt/photobook"))
     return run(target, src, Path.cwd())

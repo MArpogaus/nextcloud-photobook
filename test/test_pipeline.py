@@ -28,9 +28,9 @@ def _setup(root, library, **changes):
     src.mkdir()
     shutil.copy(REPO / "entrypoint.sh", src / "entrypoint.sh")
     shutil.copytree(REPO / "params", src / "params")
-    features = yaml.safe_load((src / "params" / "features.yaml").read_text())
-    features["features"].update(embedder="thumb", previews=str(lib / "previews"))
-    (src / "params" / "features.yaml").write_text(yaml.safe_dump(features))
+    conf = yaml.safe_load((src / "params" / "features.yaml").read_text())
+    conf["features"].update(embedder="thumb", previews=str(lib / "previews"))
+    (src / "params" / "features.yaml").write_text(yaml.safe_dump(conf))
     state = root / "state"
     (state / "export").mkdir(parents=True)
     shutil.copy(lib / "manifest.tsv", state / "export" / "manifest.tsv")
@@ -148,6 +148,10 @@ def test_evaluate(run):
     [
         ("1999", {}, "[1999] must be in years"),
         ("select@2024", {}, "target must be"),
+        ("20245", {}, "target must be"),
+        ("٢٠٢٤", {}, "target must be"),
+        ("2024", {"variant": "../x"}, "bad variant name '../x'"),
+        ("evaluate", {"variants": ["moment", "../x"]}, "bad variant name '../x'"),
         ("2020", {}, "need 2 book years, have [2019]"),
         ("2024", {"k": 501}, "k must be in 1..500"),
         (
