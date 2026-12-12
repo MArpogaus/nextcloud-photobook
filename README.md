@@ -11,7 +11,7 @@ earlier books. They appear in Memories as the restricted tag
 
 - `sql/export.sql` exports the photo manifest of one Nextcloud user in a
   read-only session.
-- The engine (`src/photobook`, DVC pipeline in `dvc.yaml`) runs in a
+- The engine (`src/photobook`) runs in a
   container without network or capabilities. It embeds the 1024 previews
   with the SigLIP 2 vision tower and groups bursts into moments. Then it
   trains a logistic regression on earlier favorites and picks at most

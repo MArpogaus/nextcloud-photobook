@@ -23,7 +23,7 @@ labels.
 | R3 | Never change favorites. Favorites stay the user's final choice. |
 | R4 | Run on the existing host: Nextcloud 35 pod, rootless Podman, Ansible, Fedora CoreOS with SELinux, CPU only, memory ceilings. |
 | R5 | Memories stays the UI. The user reviews the suggestions there. |
-| R6 | Low maintenance; the user's conventions (Python, Ansible, signed images, DVC). |
+| R6 | Low maintenance; the user's conventions (Python, Ansible, signed images). |
 | R7 | The user leans to a real Nextcloud app. A cheaper first build that grows into the app is welcome. |
 | R8 | Near-duplicates and bursts: suggest at most the best one. |
 
@@ -160,7 +160,7 @@ Step 2: yearly run, after the backtest passes
   run0 systemctl start --no-block nextcloud-photobook@2026.service   (root unit, C2)
    └─ systemd-run --machine=nextcloud@ --user (limits) photobook-run.sh <year>
        1 export : export.sql from the image | podman exec nextcloud-db psql (read-only) > export/manifest.tsv
-       2 engine : podman run --network=none … dvc repro select@<year>     -> select/<year>.txt
+       2 engine : podman run --network=none … python -m photobook.run <year>  -> select/<year>.txt
    └─ photobook-apply.sh <year>: diff, occ tag:files:add/delete         -> tag photobook-<year>
   user: Memories -> Tags -> photobook-2026 -> favorite the picks
 ```
@@ -193,61 +193,73 @@ moves it; `set -euo pipefail`.
 
 ### 3.2 Engine
 
-Python package `photobook` with a DVC pipeline. Layout (ml-project):
+Python package `photobook` with a small driver. Layout:
 
 - `src/photobook/`: `data.py` (manifest, split, preview loading),
   `features.py` (embedding, quality), `models.py` (moments, training,
   scoring, selection), `metrics.py` (recall, baselines, report table),
-  `simulations.py` (synthetic data with known truth).
-- `scripts/`: one CLI per stage; arguments only. The stage `select`
-  runs `scripts/suggest.py`, because a script `select.py` would shadow
-  the standard library module `select`.
-- `dvc.yaml`, `params.yaml` (template of the host values),
-  `params/features.yaml` (image values), `params/<variant>.yaml`.
+  `run.py` (the driver), `simulations.py` (synthetic data with known
+  truth).
+- `params.yaml` (template of the host values), `params/features.yaml`
+  (image values), `params/<variant>.yaml`.
 
-The DVC root is `/state`, without SCM: the data is private and stays on
-the host, so there is no remote and no committed `dvc.lock`. The image
-entry point copies `dvc.yaml`, `params/` and `scripts/` into `/state`
-and runs `dvc repro <target>`. `/state/params.yaml` holds the host values
-(template: `params.yaml`): `years` (every year to process),
-`books.book_years`, `assisted.assisted_years`, `variants`, `variant` and
-`k` (0: rule in 4.2). `params/features.yaml` comes from the image:
-embedder, `features_version`, `model_sha256`, the weights path and the
-preview mount. A new image therefore brings new weights and their hash
-together. The year to select comes only from the unit instance; DVC
-refuses a year that is not in `years`. Outs have `cache: false`;
-`DVC_SITE_CACHE_DIR=/tmp/dvc`.
+The image entry point checks `params.yaml` and the manifest in `/state`
+and runs `python -m photobook.run <year>|evaluate` there. The driver
+reads `params/` from the image directory and writes into `/state`.
+`/state/params.yaml` holds the host values (template: `params.yaml`):
+`years` (every year to process), `books.book_years`,
+`assisted.assisted_years`, `variants`, `variant` and `k` (0: rule in
+4.2). `params/features.yaml` comes from the image: embedder,
+`features_version`, `model_sha256`, the weights path and the preview
+mount. A new image therefore brings new weights and their hash
+together. The year to select comes only from the unit instance.
 
-| Stage | Deps | Outs |
+A run first checks the config. The driver exits with code 2 and one
+message before any heavy work in four cases. The target year is not in
+`years`. Fewer than 2 earlier book years have favorites in the
+manifest. The value `k` is out of range. The backtest has fewer than 2
+test years. Then the driver runs these steps for each year in `years`:
+
+| Step | Reads | Writes |
 |---|---|---|
-| `split@<year>` (foreach `years`) | `export/manifest.tsv`; param `window` | `split/<year>.list.tsv` (fileid, etag, preview; sorted), `split/<year>.meta.feather`, `split/<year>.labels.tsv` |
-| `embed@<year>` | `split/<year>.list.tsv`; params `embedder`, `features_version`, `model_sha256` | `embed/<year>.npz` (fileids, float32 SigLIP 2) |
-| `quality@<year>` | `split/<year>.list.tsv`; param `features_version` | `quality/<year>.feather` (dHash, Laplacian, exposure) |
-| `evaluate@<variant>` (foreach `variants`) | `split/`, `embed/`, `quality/`, `params/<variant>.yaml` | `evaluate/<variant>.json`, `evaluate/<variant>.txt` (the printed table) |
-| `select@<year>` (foreach `years`) | the same, the chosen `variant` | `select/<year>.txt`, `select/<year>.json` |
+| split | `export/manifest.tsv`; param `window` | `split/<year>.list.tsv` (fileid, etag, preview; sorted), `split/<year>.meta.feather`, `split/<year>.labels.tsv` |
+| embed | `split/<year>.list.tsv` | `embed/<year>.npz` (fileid, etag, preview, float32 SigLIP 2 embeddings, `model_sha256`, `features_version`) |
+| quality | `split/<year>.list.tsv` | `quality/<year>.feather` (fileid, etag, preview, dHash, Laplacian, exposure, `features_version`) |
 
-`split`, `evaluate` and `select` have `always_changed: true`: they run
-on each call, so the code of a new image applies. `split` writes
-identical files when nothing changed, so DVC skips the expensive stages.
-`embed` and `quality` do not depend on the code; `features_version` is
-the manual switch. A crash loses at most the year in progress. A
-candidate feature set gets its own stage.
+For `evaluate`, the driver then runs the backtest of each variant in
+`variants`. It writes `evaluate/<variant>.json` and
+`evaluate/<variant>.txt` (the printed table). For a year, it ranks that
+year with the chosen `variant` and writes `select/<year>.txt`,
+`select/<year>.json` and `select/<year>.trips.txt`.
 
-One changed photo (new etag or preview) changes the list of its year and
-re-embeds the whole year. This takes 40 to 80 min per year on the host.
-Per-photo reuse of earlier embeddings is open (Q4).
+`split` always runs, so the code of a new image applies at once. It
+writes identical files when nothing changed. `embed` and `quality` keep
+a cache for each photo. The driver reuses a row when its fileid, etag
+and preview path match and the file holds the same `model_sha256` and
+`features_version`. It computes only the other photos and drops the rows
+of photos that left the list. It writes the file through a temporary
+file and a rename. It recomputes in full a file without these keys or
+with other versions. `embed` also writes its file at most every 10
+minutes, so a killed run keeps its progress. `features_version` is the
+manual switch for a change of the feature code.
+
+A late upload or a preview backfill costs only the new photos. A full
+embed takes 40 to 80 min per year on the host.
 
 Dependencies: torch and torchvision (CPU index, `explicit = true`),
-timm, safetensors, pillow, numpy, pandas, pyarrow, scikit-learn, pyyaml,
-dvc. timm loads the SigLIP 2 vision tower
+timm, safetensors, pillow, numpy, pandas, pyarrow, scikit-learn and
+pyyaml. timm loads the SigLIP 2 vision tower
 (`timm/vit_base_patch16_siglip_224.v2_webli`, the same pooled output as
 open_clip's image tower) without the text tower. dHash is a few lines of
 numpy instead of imagehash. The image builds with `uv sync --frozen` and
 bakes in the weights (pinned revision and sha256, safetensors). All
-packages are wheels from `uv.lock`, except
-antlr4-python3-runtime (dvc -> hydra-core). It has only a source
-archive; `uv.lock` pins its hash, but its build fetches setuptools from
-PyPI without a hash. The project accepts this gap.
+packages are wheels from `uv.lock`.
+
+Tooling decision: no DVC. The unit of work is one photo, and a DVC
+stage is one year, so a changed photo re-embedded the whole year. DVC
+also pulled in about 85 packages, among them a source build of
+antlr4-python3-runtime. A driver in one module with a cache for each
+photo replaces it.
 
 ### 3.3 Write-back (`photobook-apply.sh <year>`)
 
@@ -456,7 +468,7 @@ slower (estimate):
 | No EXIF date | wrong year; S1 counts |
 | Fewer than 2 test years | no backtest; reported |
 | No positives | engine stops |
-| Engine fails, reboot | no tag change; DVC resumes at the failed year |
+| Engine fails, reboot | no tag change; the next run reuses the cached photos |
 | Apply fails halfway | re-run; the diff finishes it |
 | NC upgrade changes a table | `export.sql` test per NC major |
 | Request while a run is active | waits unread; starts when the run ends; the page can withdraw it |
@@ -515,7 +527,7 @@ slower (estimate):
 | S2 | `--cgroups=split` limits, SELinux `:Z` with the nested `export:ro` mount, preview permissions, nested `systemd-run`, a stop of the root unit stops the inner unit, journal commands, activity entries; the request path unit on the data directory with SELinux, the bridge as `www-data`, the app install from the image | agent on the test VM (user starts it) |
 | S3 | CI build and sign by digest; host pulls; image size | agent (CI), agent on the VM |
 | S4 | Time and peak RSS per photo and of `evaluate` under load | user, host |
-| S5 | DVC with the production run flags: no SCM, read-only root, foreach lists, folder deps, unchanged lists compute nothing | agent, sandbox |
+| S5 | The driver with the production run flags: read-only root, cache reuse, unchanged lists compute nothing | agent, sandbox |
 | S6 | Backtest pass or fail | user, host |
 
 ## 11. Open questions
@@ -528,8 +540,3 @@ slower (estimate):
 - Q3: Signing key. Default: the existing key, used by
   `image-builder-action` in the environment `release`. Alternative: a separate key (host policy code and
   Ignition change).
-- Q4: Per-photo reuse of embeddings. Default: the engine embeds a year as
-  a whole, so a late upload or preview backfill costs 40 to 80 min per
-  year. Alternative: reuse rows with the same fileid and etag (a
-  persistent out, about 20 lines). It matters when the app lets the user
-  re-run a year.

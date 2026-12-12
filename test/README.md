@@ -5,7 +5,7 @@ earlier favorites. It never reads the labels of the year that it ranks.
 It suggests only photos of the manifest. The pipeline and the host
 scripts change only what they own.
 
-`-m "not slow"` skips the tests that fit models or run DVC.
+`-m "not slow"` skips the tests that fit models or run the driver.
 `test_host.py` and `test_app.py` run only with `PHOTOBOOK_DEVSTACK=1`
 against a running Nextcloud stack (see their docstrings for the
 container names, the URL and the admin password).
@@ -36,7 +36,8 @@ container names, the URL and the admin password).
 | `test_pyproject.py` | The build pins: `[build-system]` and the `build` group agree |
 | `test_simulations.py` | Regeneration, the bytes with trips, the planted favorites, planted trips that leave the other photos |
 | `test_trips.py` | Distances, home, trip detection on planted trips, events, the quota exponent and limits, the event selection, `params.yaml` overrides |
-| `test_pipeline.py` | S5: DVC through the entry point without SCM: select, reruns, evaluate |
+| `test_pipeline.py` | S5: the driver through the entry point: select, a rerun that reuses every row, evaluate, config checks |
+| `test_run.py` | The per-photo cache of embed and quality, the checkpoint file, the split window |
 | `test_host.py` | `export.sql` (with places in a rolled-back transaction) and `inventory.sql` on a stack, `photobook-apply.sh` diff and scope |
 | `test_app.py` | The app's request endpoint, CSRF and stale-run rule, its page with reports and trips, and `photobook-bridge.sh` on a stack |
 | `test_units.py` | The shell lines of the root units with stand-ins for `systemctl` and `systemd-run` |

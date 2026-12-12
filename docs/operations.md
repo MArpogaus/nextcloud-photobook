@@ -36,6 +36,17 @@ ncu sh -c 'podman run --rm --network=none --cap-drop=all --read-only --entrypoin
   > ~/data/photobook/params.yaml' sh "$IMAGE"
 ```
 
+### State of an earlier version
+
+An earlier version ran DVC in the state directory. Delete its files
+once: `.dvc`, `dvc.yaml`, `dvc.lock`, `params` and `scripts`. The old
+`embed` and `quality` files have no cache keys, so the first run embeds
+every photo again. Later runs reuse the cache.
+
+```sh
+ncu sh -c 'cd ~/data/photobook && rm -rf .dvc dvc.yaml dvc.lock params scripts'
+```
+
 ## Inventory
 
 The inventory query prints photos, favorites and preview coverage per
@@ -79,7 +90,7 @@ Edit the parameters with
 A test year is a book year after 2 earlier book years that is not
 assisted. The backtest needs 2 test years, so at least 4 book years.
 For a first test, list only the 4 latest book years in both `years` and
-`book_years`: about one night of embedding, which later runs reuse.
+`book_years`: about one night of embedding. Later runs reuse the cache.
 
 ## Places
 
@@ -135,13 +146,14 @@ Once the units exist (see "The app"), start the backtest with
 instead. The command above reports to the app as well, if the bridge
 script is in `~/bin`.
 
-The embed stage prints a line every 30 s with the photos done, the rate
-and the minutes left. The last log line starts with
+The embed step prints the photos that it reuses and embeds. Then it
+prints a line every 30 s with the photos done, the rate and the minutes
+left. The last log line starts with
 `photobook: done evaluate`. Each variant has a
 table with the preview coverage per test year, the recall of the model
 and of 3 baselines, and the verdict. Only the variants with one photo
 per moment (`moment`, `event`) can pass. A
-stopped run resumes at the year that it was working on.
+stopped run keeps the photos that it embedded. The next run resumes there.
 
 ## Step 2: yearly run
 

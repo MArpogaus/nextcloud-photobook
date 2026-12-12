@@ -9,7 +9,9 @@ A printed photo book is one use of a year's selection, not the goal.
 
 State: 0.3.0 released. On `dev`: the image from `image-builder-action`
 (signed, SLSA provenance), a day window per year, hardened host
-scripts, build tools from `uv.lock`, hooks frozen to SHAs. Repo public.
+scripts and build tools from `uv.lock`. Hooks are frozen to SHAs. A
+cache for each photo holds embeddings and quality features, and DVC is
+gone. Repo public.
 
 ## Fit with the goal
 
@@ -53,9 +55,9 @@ books. M3.1 renames once the shape is clear; no aliases before 1.0.
    (Memories shows albums). The app owns these albums and never edits an
    album of the user.
 2. **Monthly best.** The best N shots of each month, one per moment.
-3. **Embeddings per photo (Q4).** A cache keyed by fileid and etag; a
-   nightly run embeds only new or changed photos. Embed all 72 800
-   photos once (about 8 h on 3 threads, over nights).
+3. **Embed all photos once.** The cache holds each photo, so a nightly
+   run embeds only new or changed photos. Embed all 72 800 photos once
+   (about 8 h on 3 threads, over nights).
 4. **Past years.** Collections for every year with enough photos, not
    only the current one.
 
