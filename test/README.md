@@ -38,6 +38,7 @@ container names, the URL and the admin password).
 | `test_host.py` | `export.sql` and `inventory.sql` on a stack, `photobook-apply.sh` diff and scope |
 | `test_app.py` | The app's request endpoint, CSRF and stale-run rule, its page, and `photobook-bridge.sh` on a stack |
 | `test_units.py` | The shell lines of the root units with stand-ins for `systemctl` and `systemd-run` |
+| `test_scripts.py` | `photobook-run.sh` with stand-ins for podman, the engine and the bridge: status order, verdicts, failures, lock |
 
 ## Reference numbers
 
