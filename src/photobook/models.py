@@ -13,7 +13,7 @@ from dataclasses import dataclass
 import numpy as np
 import pandas as pd
 from sklearn.linear_model import LogisticRegressionCV
-from sklearn.model_selection import GroupKFold, StratifiedKFold
+from sklearn.model_selection import GroupKFold
 from sklearn.pipeline import Pipeline, make_pipeline
 from sklearn.preprocessing import StandardScaler
 
@@ -79,18 +79,6 @@ def _rank_in_moment(values: np.ndarray, moment: np.ndarray) -> np.ndarray:
     within = np.arange(len(values)) - np.repeat(starts, sizes)
     rank[order] = within / np.maximum(np.repeat(sizes, sizes) - 1, 1)
     return rank
-
-
-def _cv_splits(y: np.ndarray, groups: np.ndarray, seed: int) -> list:
-    n_groups = len(np.unique(groups))
-    x = np.zeros(len(y))
-    if n_groups >= 2:
-        return list(GroupKFold(n_splits=min(5, n_groups)).split(x, y, groups))
-    n_pos = int(y.sum())
-    if n_pos < 2:
-        raise ValueError(f"{n_pos} positive in one training year; need at least 2")
-    folds = StratifiedKFold(n_splits=min(3, n_pos), shuffle=True, random_state=seed)
-    return list(folds.split(x, y))
 
 
 # %% Public functions
@@ -191,7 +179,7 @@ def features(meta: pd.DataFrame, emb: np.ndarray, moment: np.ndarray) -> np.ndar
     context = np.column_stack(
         [
             np.log1p(meta["faces"].to_numpy(np.float64)),
-            meta["face_max_area"].fillna(0).to_numpy(np.float64),
+            meta["face_max_area"].to_numpy(np.float64),
             aspect,
             meta["lat"].notna().to_numpy(np.float64),
             np.sin(2 * np.pi * hour / 24),
@@ -248,6 +236,8 @@ def training_years(year: int, book_years: list[int], n_years: int) -> list[int]:
 def default_k(train: list[YearData]) -> int:
     """Return twice the median book size, clipped to [200, 500].
 
+    The book size counts the favorites with and without a preview.
+
     Parameters
     ----------
     train : list[YearData]
@@ -258,7 +248,8 @@ def default_k(train: list[YearData]) -> int:
     int
         Number of suggestions.
     """
-    median = float(np.median([y.favorite.sum() for y in train]))
+    sizes = [y.favorite.sum() + len(y.missing_favorites) for y in train]
+    median = float(np.median(sizes))
     return int(np.clip(round(2 * median), K_MIN, K_MAX))
 
 
@@ -325,10 +316,11 @@ def fit(train: list[YearData], config: dict) -> Ranker:
     Raises
     ------
     ValueError
-        If the training years have no favorites.
+        If fewer than 2 training years have favorites with a preview.
     """
-    if not train or not any(y.favorite.any() for y in train):
-        raise ValueError("no positives: the training years have no favorites")
+    labeled = [y.year for y in train if y.favorite.any()]
+    if len(labeled) < 2:
+        raise ValueError(f"no positives: need 2 years with favorites, have {labeled}")
     seed = int(config["train"]["seed"])
     rule = fit_moment_rule(
         train, config["moments"]["grid"], float(config["moments"]["max_fav_share"])
@@ -341,9 +333,11 @@ def fit(train: list[YearData], config: dict) -> Ranker:
         ys.append(y.favorite[mask])
         groups.append(np.full(int(mask.sum()), y.year))
     x, target, group = np.vstack(xs), np.concatenate(ys), np.concatenate(groups)
+    del xs
+    n_splits = min(5, len(np.unique(group)))
     clf = LogisticRegressionCV(
         alphas=ALPHAS,
-        cv=_cv_splits(target, group, seed),
+        cv=list(GroupKFold(n_splits=n_splits).split(x, target, group)),
         scoring="average_precision",
         class_weight="balanced",
         max_iter=5000,
@@ -431,21 +425,22 @@ def suggest(
     Raises
     ------
     ValueError
-        If no book year precedes ``year`` or K is outside 1 to 500.
+        If fewer than 2 book years precede ``year``, K is outside 1 to 500
+        or ``year`` has more than 500 favorites.
     """
     names = training_years(year, book_years, int(config["train"]["n_years"]))
-    if not names:
-        raise ValueError(f"no book year before {year}")
+    if len(names) < 2:
+        raise ValueError(f"need 2 book years before {year}, have {names}")
     train = [years[n] for n in names]
-    ranker = fit(train, config)
     target = years[year]
     k = k or default_k(train)
     if not 1 <= k <= K_MAX:
         raise ValueError(f"k must be in 1..{K_MAX}, got {k}")
-    moment, score = ranker.score(target.meta, target.emb)
     keep = target.fileid[target.favorite]
     if len(keep) > K_MAX:
         raise ValueError(f"{len(keep)} favorites in {year}, more than {K_MAX}")
+    ranker = fit(train, config)
+    moment, score = ranker.score(target.meta, target.emb)
     ids = select(
         target.fileid, score, moment, k, bool(config["select"]["per_moment"]), keep
     )

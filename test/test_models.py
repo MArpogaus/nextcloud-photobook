@@ -12,20 +12,23 @@ from photobook.data import YearData
 
 
 def _meta(epoch, dhash):
-    return pd.DataFrame({"epoch": epoch, "dhash": np.asarray(dhash, np.int64)})
+    return pd.DataFrame({"epoch": epoch, "dhash": np.asarray(dhash, np.uint64)})
 
 
 class TestMoments:
     """Moment labels from a join rule."""
 
     def test_joins_close_and_similar(self):
-        """Only close and similar neighbours join."""
-        meta = _meta([0, 5, 100, 104], [0, 1, 0, -1])
+        """Only close and similar neighbours join.
+
+        Photos 0 and 1 are close with a similar hash. Photos 1 and 2 are far
+        apart. Photos 2 and 3 are close, but neither the hash (64 bits) nor
+        the cosine (0) is similar.
+        """
+        meta = _meta([0, 5, 100, 104], [0, 1, 0, 2**64 - 1])
         emb = np.tile(np.eye(1, 4, dtype=np.float32), (4, 1))
         emb[3] = np.eye(1, 4, 3)
         rule = models.MomentRule(gap_s=10, max_hamming=2, min_cos=0.99)
-        # 0-1: close, similar hash; 1-2: far apart; 2-3: close, but neither
-        # hash (64 bits) nor cosine (0) is similar.
         np.testing.assert_array_equal(models.moments(meta, emb, rule), [0, 0, 1, 2])
 
     def test_no_join(self):
@@ -36,7 +39,11 @@ class TestMoments:
         np.testing.assert_array_equal(labels, [0, 1, 2])
 
     def test_rule_recovers_planted_moments(self, years, library):
-        """Known truth: the fitted rule rebuilds the generator's moments."""
+        """Known truth: the fitted rule rebuilds the generator's moments.
+
+        The partition is the same: a label changes exactly where the planted
+        label changes.
+        """
         _, truth = library
         cfg = variant("moment")["moments"]
         train = [years[y] for y in truth["years"][:4]]
@@ -44,7 +51,6 @@ class TestMoments:
         for y in years.values():
             labels = models.moments(y.meta, y.emb, rule)
             planted = np.array([truth["moment_of"][str(i)] for i in y.fileid])
-            # Same partition: label changes exactly where the planted one does.
             np.testing.assert_array_equal(np.diff(labels) != 0, np.diff(planted) != 0)
 
 
@@ -88,10 +94,19 @@ class TestDefaultK:
         """Twice the median book size, clipped to 200..500."""
         train = [
             YearData(2000, pd.DataFrame(), np.zeros((0, 0)), np.ones(n, bool),
-                     np.zeros(0))
+                     np.zeros(0), np.zeros(0))
             for n in sizes
         ]  # fmt: skip
         assert models.default_k(train) == k
+
+    def test_counts_favorites_without_preview(self):
+        """A favorite without a preview still counts toward the book size."""
+        train = [
+            YearData(2000, pd.DataFrame(), np.zeros((0, 0)), np.ones(100, bool),
+                     np.zeros(60), np.arange(60))
+            for _ in range(2)
+        ]  # fmt: skip
+        assert models.default_k(train) == 320
 
 
 class TestSelect:
@@ -165,11 +180,31 @@ class TestSuggest:
             models.suggest(blank, truth["years"][-1], truth["years"][:-1],
                            variant("moment"), 10)  # fmt: skip
 
-    def test_needs_an_earlier_book_year(self, years, library):
-        """A year without an earlier book year fails."""
+    def test_year_without_previews_trains(self, years, library):
+        """A training year without any preview adds no rows and no crash."""
         _, truth = library
-        with pytest.raises(ValueError, match="no book year"):
-            models.suggest(years, truth["years"][0], truth["years"], variant("moment"))
+        first = years[truth["years"][-5]]
+        empty = dataclasses.replace(
+            first,
+            meta=first.meta.iloc[:0],
+            emb=first.emb[:0],
+            favorite=first.favorite[:0],
+            missing=first.fileid,
+            missing_favorites=first.fileid[first.favorite],
+        )
+        ids, info = models.suggest(
+            {**years, first.year: empty}, truth["years"][-1], truth["years"][:-1],
+            variant("moment"), 20,
+        )  # fmt: skip
+        assert len(ids) == 20 and first.year in info["training_years"]
+
+    @pytest.mark.parametrize("index", [0, 1])
+    def test_needs_two_earlier_book_years(self, years, library, index):
+        """A year with fewer than 2 earlier book years fails."""
+        _, truth = library
+        year = truth["years"][index]
+        with pytest.raises(ValueError, match="need 2 book years"):
+            models.suggest(years, year, truth["years"], variant("moment"))
 
     def test_k_limit(self, years, library):
         """K above 500 fails."""

@@ -93,29 +93,28 @@ def dhash(img: Image.Image) -> int:
     -------
     int
         Bits of ``gray[:, 1:] > gray[:, :-1]`` on a 9x8 grayscale
-        thumbnail, reinterpreted as int64.
+        thumbnail, as an unsigned 64-bit integer.
     """
     gray = img.convert("L").resize((9, 8), Image.Resampling.LANCZOS)
     a = np.asarray(gray, dtype=np.int16)
     bits = (a[:, 1:] > a[:, :-1]).ravel()
-    return int.from_bytes(np.packbits(bits).tobytes(), "big", signed=True)
+    return int.from_bytes(np.packbits(bits).tobytes(), "big")
 
 
 def hamming(a: np.ndarray, b: np.ndarray) -> np.ndarray:
-    """Return the bitwise Hamming distance of int64 hashes.
+    """Return the bitwise Hamming distance of hashes.
 
     Parameters
     ----------
     a, b : np.ndarray
-        int64 hashes from :func:`dhash`.
+        uint64 hashes from :func:`dhash`.
 
     Returns
     -------
     np.ndarray
         Number of differing bits.
     """
-    x = np.bitwise_xor(a.astype(np.int64), b.astype(np.int64)).view(np.uint64)
-    return np.bitwise_count(x).astype(np.int64)
+    return np.bitwise_count(np.bitwise_xor(a, b))
 
 
 def quality(img: Image.Image) -> dict[str, float]:
@@ -186,7 +185,7 @@ def quality_table(files: pd.DataFrame, root: Path) -> pd.DataFrame:
     _check_unreadable(files, len(rows))
     columns = ["fileid", "dhash", *QUALITY_COLUMNS]
     df = pd.DataFrame(rows, columns=columns)
-    df = df.astype({"fileid": "int64", "dhash": "int64"})
+    df = df.astype({"fileid": "int64", "dhash": "uint64"})
     return df.sort_values("fileid").reset_index(drop=True)
 
 
@@ -197,9 +196,12 @@ class ThumbEmbedder:
     ----------
     decode_size : int
         Long side that :func:`photobook.data.load_preview` decodes to.
+    dim : int
+        Length of an embedding.
     """
 
     decode_size = 64
+    dim = 192
 
     def __call__(self, images: list[Image.Image]) -> np.ndarray:
         """Embed images.
@@ -231,6 +233,13 @@ class SiglipEmbedder:
     sha256 : str
         Expected SHA-256 of ``weights``.
 
+    Attributes
+    ----------
+    decode_size : int
+        Long side that :func:`photobook.data.load_preview` decodes to.
+    dim : int
+        Length of an embedding.
+
     Raises
     ------
     ValueError
@@ -251,6 +260,7 @@ class SiglipEmbedder:
         self.model = timm.create_model(SIGLIP_ARCH, pretrained=False, num_classes=0)
         self.model.load_state_dict(load_file(weights), strict=True)
         self.model.eval()
+        self.dim = int(self.model.num_features)
 
     def __call__(self, images: list[Image.Image]) -> np.ndarray:
         """Embed images.
@@ -338,7 +348,7 @@ def embed_table(
     RuntimeError
         If more than half of the previews cannot be read.
     """
-    size = getattr(embedder, "decode_size", SIGLIP_SIZE)
+    size = embedder.decode_size
     ids: list[int] = []
     chunks: list[np.ndarray] = []
     batch_ids: list[int] = []
@@ -356,5 +366,5 @@ def embed_table(
         chunks.append(embedder(batch))
         ids.extend(batch_ids)
     _check_unreadable(files, len(ids))
-    emb = np.concatenate(chunks) if chunks else np.zeros((0, 0), np.float32)
+    emb = np.concatenate(chunks) if chunks else np.zeros((0, embedder.dim), np.float32)
     return np.asarray(ids, dtype=np.int64), emb

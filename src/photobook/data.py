@@ -178,7 +178,6 @@ def read_list(path: Path) -> pd.DataFrame:
         keep_default_na=False,
         quoting=csv.QUOTE_NONE,
     )
-    _check_previews(df["fileid"], df["preview"])
     return df
 
 
@@ -230,6 +229,8 @@ class YearData:
         Boolean labels. Only training code and metrics may read them.
     missing : np.ndarray
         Fileids of the year without a preview or features.
+    missing_favorites : np.ndarray
+        The favorites among ``missing``.
     """
 
     year: int
@@ -237,6 +238,7 @@ class YearData:
     emb: np.ndarray
     favorite: np.ndarray
     missing: np.ndarray
+    missing_favorites: np.ndarray
 
     @property
     def fileid(self) -> np.ndarray:
@@ -270,10 +272,12 @@ def load_year(state: Path, year: int) -> YearData:
     df = df.merge(emb_rows, on="fileid", validate="1:1")
     df = df.sort_values(["epoch", "fileid"], kind="stable").reset_index(drop=True)
     missing = np.setdiff1d(meta["fileid"].to_numpy(), df["fileid"].to_numpy())
+    favorites = labels.loc[labels["favorite"].astype(bool), "fileid"].to_numpy()
     return YearData(
         year=year,
         meta=df.drop(columns=["favorite", "_row"]),
         emb=emb[df["_row"].to_numpy()].astype(np.float32),
         favorite=df["favorite"].to_numpy().astype(bool),
         missing=missing,
+        missing_favorites=np.intersect1d(missing, favorites),
     )

@@ -22,11 +22,12 @@ class TestDhash:
 
     def test_hamming(self):
         """Distance 0 to itself, large to noise, 64 for all bits."""
-        a = np.array([features.dhash(_texture(0))])
-        b = np.array([features.dhash(_texture(1))])
+        a = np.array([features.dhash(_texture(0))], np.uint64)
+        b = np.array([features.dhash(_texture(1))], np.uint64)
+        ones = np.array([2**64 - 1], np.uint64)
         assert features.hamming(a, a)[0] == 0
         assert features.hamming(a, b)[0] > 10
-        assert features.hamming(np.array([-1]), np.array([0]))[0] == 64
+        assert features.hamming(ones, np.zeros(1, np.uint64))[0] == 64
 
 
 class TestQuality:
@@ -68,6 +69,12 @@ class TestEmbedders:
         assert emb.shape == (2, 192) and emb.dtype == np.float32
         np.testing.assert_allclose(np.linalg.norm(emb, axis=1), 1, rtol=1e-6)
 
+    def test_year_without_previews(self, tmp_path):
+        """A list without previews gives zero rows of the embedder's length."""
+        files = pd.DataFrame({"fileid": [1, 2], "etag": ["a", "b"], "preview": ""})
+        fileid, emb = features.embed_table(files, tmp_path, features.ThumbEmbedder())
+        assert fileid.shape == (0,) and emb.shape == (0, 192)
+
     def test_siglip_checks_sha256(self, tmp_path):
         """Weights with another hash are refused."""
         weights = tmp_path / "w.safetensors"
@@ -91,5 +98,5 @@ class TestEmbedders:
         save_file(model.state_dict(), weights)
         embedder = features.SiglipEmbedder(weights, features.file_sha256(weights))
         emb = embedder([_texture(0), _texture(1).resize((300, 200))])
-        assert emb.shape == (2, 768)
+        assert emb.shape == (2, 768) and embedder.dim == 768
         np.testing.assert_allclose(np.linalg.norm(emb, axis=1), 1, rtol=1e-5)
