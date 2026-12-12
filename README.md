@@ -20,7 +20,8 @@ earlier books. They appear in Memories as the restricted tag
   else.
 - The Nextcloud app (`app/photobook`) shows the last run and the
   backtest in the administration settings and requests a run. A root
-  path unit on the host reads the request and starts the run.
+  path unit on the host reads the request and starts the run. Its
+  install is in docs/operations.md, section "The app".
 
 The design and its options are in
 [docs/design.md](https://github.com/MArpogaus/nextcloud-photobook/blob/main/docs/design.md).

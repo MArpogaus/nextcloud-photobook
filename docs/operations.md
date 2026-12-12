@@ -89,7 +89,7 @@ run0 systemd-run --unit=photobook-backtest --collect \
 | Task | Command |
 |---|---|
 | Follow the log | `run0 journalctl -u photobook-backtest -f` |
-| Stop | `run0 systemctl --machine=nextcloud@ --user stop photobook-run` |
+| Stop | `run0 systemctl --machine=nextcloud@ --user stop photobook-run`; started in the app: `run0 systemctl stop nextcloud-photobook@evaluate.service` |
 | Read the result | `ncu sh -c 'cat ~/data/photobook/evaluate/*.txt'` |
 
 Once the units are installed (see "The app"), start the backtest with
@@ -137,47 +137,76 @@ administration settings. It shows the last run and the backtest
 reports, and it requests a run: "Suggest photos" for a year, or "Run
 the backtest". The host starts the requested run with the units of step
 2. Until the role exists, install the app and the units on the test VM
-by hand:
+by hand, with the 4 blocks below in order.
+
+### App
+
+Copy the app from the image into `custom_apps`, upgrade, and enable it.
+The upgrade does nothing when the app version is unchanged.
 
 ```sh
 ncu sh -c 'podman run --rm --network=none --cap-drop=all --read-only --entrypoint tar "$1" -C /opt/photobook/app -c photobook |
   podman exec -i -u www-data nextcloud-app sh -c "rm -rf /var/www/html/custom_apps/photobook && tar -x -C /var/www/html/custom_apps"' sh "$IMAGE"
+ncu podman exec -u www-data nextcloud-app php occ upgrade
 ncu podman exec -u www-data nextcloud-app php occ app:enable photobook
+```
+
+### Units
+
+Write the 3 units with the instance id, reload systemd and read them.
+
+```sh
 ID=$(ncu podman exec -u www-data nextcloud-app php occ config:system:get instanceid) && test -n "$ID" &&
 for f in nextcloud-photobook@.service nextcloud-photobook-request.service nextcloud-photobook-request.path; do
   run0 sh -c 'systemd-run --machine=nextcloud@ --user --wait --pipe --collect --quiet \
     podman run --rm --network=none --cap-drop=all --read-only --entrypoint cat "$1" "/opt/photobook/host/$2" |
     sed "s/INSTANCEID/$3/" > "/etc/systemd/system/$2"' sh "$IMAGE" "$f" "$ID"
 done
+run0 systemctl daemon-reload
+run0 systemctl cat nextcloud-photobook@.service nextcloud-photobook-request.service nextcloud-photobook-request.path
+```
+
+### Environment file
+
+Create the file from the template once; a second run keeps it. Set
+`PHOTOBOOK_IMAGE` to the image digest and `PHOTOBOOK_USER` to your user
+id.
+
+```sh
 run0 sh -c 'test -e /etc/nextcloud-photobook.env || systemd-run --machine=nextcloud@ --user --wait --pipe --collect --quiet \
   podman run --rm --network=none --cap-drop=all --read-only --entrypoint cat "$1" /opt/photobook/host/nextcloud-photobook.env.example \
   > /etc/nextcloud-photobook.env' sh "$IMAGE"
 run0 vi /etc/nextcloud-photobook.env
-run0 systemctl daemon-reload
-run0 systemctl cat nextcloud-photobook@.service nextcloud-photobook-request.service nextcloud-photobook-request.path
+```
+
+### Enable
+
+After you have read the units, enable the path unit:
+
+```sh
 run0 systemctl enable --now nextcloud-photobook-request.path
 ```
 
-Fill the environment file with the image digest and your user id. Read
-the units before you enable them.
+### Update to a new image
 
-Update to a new image only while no run is active:
-`run0 systemctl list-units 'nextcloud-photobook@*'` and
-`run0 systemctl --machine=nextcloud@ --user list-units 'photobook-*'`
-list nothing. Then:
+Update only while no run is active: both commands list nothing.
+
+```sh
+run0 systemctl list-units --state=active,activating,deactivating 'nextcloud-photobook@*'
+run0 systemctl --machine=nextcloud@ --user list-units --state=active,activating,deactivating 'photobook-*'
+```
 
 1. Set `IMAGE` in your shell to the new digest.
 2. Copy the host scripts with the `~/bin` command of the one-time
    setup. Skip its `params.yaml` copy, which would overwrite your
    parameters.
-3. Copy the app and the units with the commands above. The environment
-   file stays.
+3. Run the blocks "App" and "Units".
 4. Set `PHOTOBOOK_IMAGE` in `/etc/nextcloud-photobook.env` to the new
-   digest.
-5. Run `run0 systemctl daemon-reload`,
-   `run0 systemctl restart nextcloud-photobook-request.path` and
-   `ncu podman exec -u www-data nextcloud-app php occ upgrade`. The
-   upgrade does nothing when the app version is unchanged.
+   digest: `run0 vi /etc/nextcloud-photobook.env`.
+5. Restart the path unit:
+   `run0 systemctl restart nextcloud-photobook-request.path`.
+
+### States
 
 The page shows one of 4 states. `running`: the engine works. `ranked`:
 the run picked the suggestions, and the apply script sets the tag.
