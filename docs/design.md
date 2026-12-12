@@ -3,7 +3,8 @@
 Status: final after 3 review rounds, 2026-12-12. The review loop stopped
 at the cap of 3 rounds. Command-level details are settled in the code and
 its tests (S5), not in this file. Background research with sources:
-`research/` (notes of the research phase).
+`docs/research/` (notes of the research phase). Host commands:
+`docs/operations.md`.
 
 ## 1. Problem
 
@@ -159,39 +160,52 @@ Python package `photobook` with a DVC pipeline. Layout (ml-project):
   scoring, selection), `metrics.py` (recall, baselines, report table),
   `simulations.py` (synthetic data with known truth).
 - `scripts/`: one CLI per stage; arguments only.
-- `dvc.yaml`, `params.yaml` (defaults), `params/<variant>.yaml`.
+- `dvc.yaml`, `params.yaml` (template of the host values),
+  `params/features.yaml` (image values), `params/<variant>.yaml`.
 
 The DVC root is `/state`, without SCM: the data is private and stays on
 the host, so there is no remote and no committed `dvc.lock`. The image
 entry point copies `dvc.yaml`, `params/` and `scripts/` into `/state`
 and runs `dvc repro <target>`. `/state/params.yaml` holds the host values
 (template: `params.yaml`): `years` (every year to process),
-`books.book_years`, `assisted.assisted_years`, `variants`, `variant`, `k`
-(0: rule in 4.2) and `features` (embedder, `features_version`,
-`model_sha256`, paths). The year to select comes only from the unit instance;
-the script checks that it is in `years`. Outs have `cache: false`;
+`books.book_years`, `assisted.assisted_years`, `variants`, `variant` and
+`k` (0: rule in 4.2). `params/features.yaml` comes from the image:
+embedder, `features_version`, `model_sha256`, the weights path and the
+preview mount. A new image thus brings new weights and their hash
+together. The year to select comes only from the unit instance; DVC
+refuses a year that is not in `years`. Outs have `cache: false`;
 `DVC_SITE_CACHE_DIR=/tmp/dvc`.
 
 | Stage | Deps | Outs |
 |---|---|---|
 | `split@<year>` (foreach `years`) | `export/manifest.tsv` | `split/<year>.list.tsv` (fileid, etag, preview; sorted), `split/<year>.meta.feather`, `split/<year>.labels.tsv` |
-| `embed@<year>` | `split/<year>.list.tsv`; params `features_version`, `model_sha256` | `embed/<year>.npz` (fileids, float32 SigLIP 2) |
+| `embed@<year>` | `split/<year>.list.tsv`; params `embedder`, `features_version`, `model_sha256` | `embed/<year>.npz` (fileids, float32 SigLIP 2) |
 | `quality@<year>` | `split/<year>.list.tsv`; param `features_version` | `quality/<year>.feather` (dHash, Laplacian, exposure) |
-| `evaluate@<variant>` (foreach `variants`) | `split/`, `embed/`, `quality/`, `params/<variant>.yaml` | `evaluate/<variant>.json` |
+| `evaluate@<variant>` (foreach `variants`) | `split/`, `embed/`, `quality/`, `params/<variant>.yaml` | `evaluate/<variant>.json`, `evaluate/<variant>.txt` (the printed table) |
 | `select@<year>` (foreach `years`) | the same, the chosen `variant` | `select/<year>.txt`, `select/<year>.json` |
 
-`split` reruns on each export but writes identical files when nothing
-changed, so DVC skips the expensive stages. A crash loses at most the
-year in progress. A candidate feature set gets its own stage.
+`split`, `evaluate` and `select` have `always_changed: true`: they run
+on each call, so the code of a new image applies. `split` writes
+identical files when nothing changed, so DVC skips the expensive stages.
+`embed` and `quality` do not depend on the code; `features_version` is
+the manual switch. A crash loses at most the year in progress. A
+candidate feature set gets its own stage.
+
+One changed photo (new etag or preview) changes the list of its year and
+re-embeds the whole year: 40 to 80 min per year on the host. Per-photo
+reuse of earlier embeddings is open (Q4).
 
 Dependencies: torch and torchvision (CPU index, `explicit = true`),
 timm, safetensors, pillow, numpy, pandas, pyarrow, scikit-learn, pyyaml,
 dvc. timm loads the SigLIP 2 vision tower
 (`timm/vit_base_patch16_siglip_224.v2_webli`, the same pooled output as
 open_clip's image tower) without the text tower; dHash is a few lines of
-numpy instead of imagehash. The image builds with
-`uv sync --frozen --no-build` and bakes in the weights (pinned revision
-and sha256, safetensors, `HF_HUB_OFFLINE=1`).
+numpy instead of imagehash. The image builds with `uv sync --frozen` and
+bakes in the weights (pinned revision and sha256, safetensors,
+`HF_HUB_OFFLINE=1`). All packages are wheels from `uv.lock`, except
+antlr4-python3-runtime (dvc -> hydra-core). It has only a source
+archive; `uv.lock` pins its hash, but its build fetches setuptools from
+PyPI without a hash. This gap is accepted.
 
 ### 3.3 Write-back (`photobook-apply.sh <year>`)
 
@@ -246,8 +260,10 @@ the role asserts that their keys equal the containers. A Loki rule in
   suggestions. They train, but they are no test years.
 - Positive = favorite. Negative = other photos of a book year, except
   moment siblings of a favorite (selection_methods.md).
-- The engine stops with an error when the training years have no
-  positives.
+- The engine stops with an error when fewer than 2 training years have
+  favorites with a preview. `select` needs at least 2 book years before
+  Y, like a test year in 4.3. Favorites without a preview drop out of
+  training and recall; `evaluate` prints their count per test year.
 
 ### 4.2 Model and selection
 
@@ -290,7 +306,7 @@ the role asserts that their keys equal the containers. A Loki rule in
   truth beats the baselines; permuting the test year's labels does not
   change the selection; no positives stops the engine; `select` output
   holds only manifest ids and at most K lines; reordered manifest rows
-  recompute nothing (S5).
+  recompute no features (S5).
 - Apply script on the dev stack: favorites unchanged; only
   `photobook-<year>` changes; a second run changes nothing.
 - `export.sql` against the dev stack, per NC major.
@@ -312,8 +328,9 @@ slower (estimate):
   sandbox, 4.5 to 9 h on an idle host. If S4 projects more than a day
   under load, cap `book_years` to the newest 5 or 6.
 - A yearly run: 40 to 80 min for the new year on the host.
-- `evaluate`: tens of minutes (unmeasured); sklearn copies to float64,
-  so its peak can reach 2 GB (S4 measures).
+- `evaluate`: about a minute per test year on synthetic data. Peak RSS
+  on synthetic years of 12k photos: 1.3 GB to fit 4 years, 1.5 GB for a
+  backtest over 8 years (S4 measures the host).
 - Start when the Recognize queue is empty and in the day.
 - Missing previews: S1 counts them per year with hours and GB; backfill
   per year (`occ preview:generate-all --path`), not for the whole
@@ -354,10 +371,11 @@ slower (estimate):
 - Apply: validated ids; only `photobook-<year>` changes.
 - Tags: visible to everyone who can see the file; one activity stream
   entry per assignment and user with access, no mail by default.
-- Supply chain: wheels only from `uv.lock`, pinned models,
-  `.containerignore` keeps photos and fixtures out. CI: build job
-  without secrets, sign job with cosign only, by digest. The step 1
-  commands pin the image by digest.
+- Supply chain: packages from `uv.lock` (one source archive, see 3.2),
+  pinned models, `.containerignore` keeps photos and fixtures out. CI:
+  build job without secrets; the sign job runs cosign only, by digest,
+  and only for `main`, `dev` and tags. The step 1 commands pin the image
+  by digest.
 - Host data stays in the 0700 subvolume, out of backups.
 
 ## 10. Build order and spikes
@@ -395,3 +413,8 @@ slower (estimate):
 - Q3: Signing key. Default: the existing key in a sign job without
   third-party code. Alternative: a separate key (host policy code and
   Ignition change).
+- Q4: Per-photo reuse of embeddings. Default: a year is embedded as a
+  whole, so a late upload or preview backfill costs 40 to 80 min per
+  year. Alternative: reuse rows with the same fileid and etag (a
+  persistent out, about 20 lines). It matters when the app lets the user
+  re-run a year.

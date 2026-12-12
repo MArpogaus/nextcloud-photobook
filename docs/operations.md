@@ -1,0 +1,136 @@
+# Operations
+
+Host commands for step 1 (the backtest) and step 2 (the yearly run). The
+design and its reasons are in `docs/design.md`.
+
+## Before you start
+
+Run the commands on the host as `core`. They assume the service user
+`nextcloud` with home `/var/services/nextcloud`. Test each command on the
+test VM first.
+
+```sh
+root-gate on --timer 12h
+IMAGE=ghcr.io/marpogaus/nextcloud-photobook@sha256:<digest>
+NC_USER=<your Nextcloud user id>
+nc() { run0 systemd-run --machine=nextcloud@ --user --wait --pipe --collect --quiet "$@"; }
+```
+
+The digest is in the step summary of the image workflow run. Always pin
+the image by digest.
+
+## One-time setup
+
+Create the state directory as a Btrfs subvolume, so that it stays out of
+snapshots and backups. Then copy the host scripts and the parameter
+template out of the image.
+
+```sh
+run0 -u nextcloud btrfs subvolume create /var/services/nextcloud/data/photobook
+run0 -u nextcloud chmod 0700 /var/services/nextcloud/data/photobook
+nc sh -c 'mkdir -p ~/bin && for f in photobook-run.sh photobook-apply.sh; do
+  podman run --rm --network=none --entrypoint cat "$1" /opt/photobook/host/$f > ~/bin/$f
+  chmod 0755 ~/bin/$f; done' sh "$IMAGE"
+nc sh -c 'podman run --rm --network=none --entrypoint cat "$1" /opt/photobook/params.yaml \
+  > ~/data/photobook/params.yaml' sh "$IMAGE"
+```
+
+## Inventory
+
+The inventory query prints photos, favorites and preview coverage per
+year. It runs in a read-only database session.
+
+```sh
+nc sh -c 'podman run --rm --network=none --entrypoint cat "$1" /opt/photobook/sql/inventory.sql |
+  podman exec -i -u postgres -e PGOPTIONS="-c default_transaction_read_only=on" nextcloud-db \
+  psql -U nextcloud -d nextcloud -v ON_ERROR_STOP=1 -v uid="$2"' sh "$IMAGE" "$NC_USER"
+```
+
+- Compare `favorites` with the sizes of the printed books. A year whose
+  favorites match a book is a book year.
+- `no_1024` counts photos without a 1024 preview. The engine skips them,
+  and a favorite without a preview loses its label. `no_1024_gb` is the
+  size of the originals that a backfill reads.
+- Backfill the previews of one folder before a run:
+  `podman exec -u www-data nextcloud-app php occ preview:generate-all --path="/<user>/files/<folder>"`.
+
+## Parameters
+
+Edit `/var/services/nextcloud/data/photobook/params.yaml` with
+`run0 -u nextcloud vi`.
+
+| Key | Meaning |
+|---|---|
+| `years` | Every year to process. |
+| `books.book_years` | Years with a printed book. Their favorites are the labels. |
+| `assisted.assisted_years` | Book years whose favorites came from these suggestions. They train, but they are no test years. |
+| `variants` | Variants that the backtest compares. |
+| `variant` | Variant that the yearly run uses. |
+| `k` | Number of suggestions. 0 gives 2 x the median book size, clipped to 200 to 500. |
+
+A test year is a book year after 2 earlier book years that is not
+assisted. The backtest needs 2 test years, so at least 4 book years.
+
+## Step 1: backtest
+
+The backtest runs for hours and holds a shutdown inhibitor, so the staged
+reboot waits.
+
+```sh
+run0 systemd-run --unit=photobook-backtest --collect \
+  systemd-inhibit --what=shutdown --who=photobook --why=backtest \
+  systemd-run --machine=nextcloud@ --user --unit=photobook-run --wait --pipe --collect \
+  -p RuntimeMaxSec=36h -p MemoryMax=2G -p CPUQuota=300% -p CPUWeight=20 \
+  --setenv=PHOTOBOOK_IMAGE="$IMAGE" --setenv=PHOTOBOOK_USER="$NC_USER" \
+  /var/services/nextcloud/bin/photobook-run.sh evaluate
+```
+
+| Task | Command |
+|---|---|
+| Follow the log | `run0 journalctl -u photobook-backtest -f` |
+| Stop | `run0 systemctl --machine=nextcloud@ --user stop photobook-run` |
+| Read the result | `nc sh -c 'cat ~/data/photobook/evaluate/*.txt'` |
+
+The last log line starts with `photobook: done evaluate`. Each variant has a
+table with the preview coverage per test year, the recall of the model
+and of 3 baselines, and the verdict. Only variant `moment` can pass. A
+stopped run resumes at the year that it was working on.
+
+## Step 2: yearly run
+
+The Ansible role installs `nextcloud-photobook@.service` and
+`/etc/nextcloud-photobook.env` (example: `host/nextcloud-photobook.env.example`).
+Each year, add the new year to `years`. After the book is printed, add it
+to `book_years`.
+
+| Task | Command |
+|---|---|
+| Start | `run0 systemctl start --no-block nextcloud-photobook@<year>.service` |
+| Follow the log | `run0 journalctl -u nextcloud-photobook@<year> -f` |
+| Stop | `run0 systemctl stop nextcloud-photobook@<year>.service` |
+
+The run exports the manifest, ranks the year and sets the restricted tag
+`photobook-<year>`. Review the suggestions in Memories, Tags,
+`photobook-<year>`, and mark the photos for the book as favorites. A
+second run changes the tag only after new photos, a new K or a new
+variant. After the book, remove the tag with `occ tag:delete <id>`.
+
+## Host scripts
+
+`photobook-run.sh <year>|evaluate` exports the manifest and runs the
+engine. `photobook-apply.sh <year>` makes the tag hold exactly the
+suggestions and touches no other tag and no favorite. Both run as the
+service user and read these variables:
+
+| Variable | Default | Meaning |
+|---|---|---|
+| `PHOTOBOOK_IMAGE` | required | Engine image, pinned by digest |
+| `PHOTOBOOK_USER` | required | Nextcloud user id |
+| `PHOTOBOOK_STATE` | `~/data/photobook` | State directory, a 0700 subvolume |
+| `PHOTOBOOK_DATA` | `~/data/data` | Nextcloud data directory on the host |
+| `PHOTOBOOK_THREADS` | 3 | CPU threads of the engine |
+
+The unit reads `PHOTOBOOK_SERVICE_USER`, `PHOTOBOOK_SERVICE_HOME`,
+`PHOTOBOOK_IMAGE`, `PHOTOBOOK_USER`, `PHOTOBOOK_MEMORY` and
+`PHOTOBOOK_CPU` from `/etc/nextcloud-photobook.env`. Peak memory on
+synthetic years of 12k photos is about 1.4 GB, so 2G is the minimum.
