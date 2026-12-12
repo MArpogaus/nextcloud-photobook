@@ -8,7 +8,7 @@ from conftest import variant
 
 from photobook import data, features, models, run
 
-FEATURES = {"embedder": "thumb", "model_sha256": "", "features_version": 1}
+FEATURES = {"model_sha256": "", "features_version": 1}
 
 
 class Counting(features.ThumbEmbedder):
@@ -45,11 +45,18 @@ def _rewrite(state, year, files):
     files.to_csv(state / "split" / f"{year}.list.tsv", sep="\t", index=False)
 
 
-def _embed(stage_, embedder, **kwargs):
+def _embed(stage_, embedder, keep=None, **kwargs):
     state, year, feats = stage_
-    run.embed_year(year, state, feats, lambda: embedder, **kwargs)
+    keep = _list(state, year) if keep is None else keep
+    run.embed_year(year, state, feats, lambda: embedder, keep, **kwargs)
     with np.load(state / "embed" / f"{year}.npz") as npz:
         return {k: npz[k] for k in npz.files}
+
+
+def _quality(stage_, keep=None, **changes):
+    state, year, feats = stage_
+    keep = _list(state, year) if keep is None else keep
+    run.quality_year(year, state, {**feats, **changes}, keep)
 
 
 def _break_preview(state, year):
@@ -112,7 +119,7 @@ class TestEmbedCache:
         assert len(out["fileid"]) == _n_previews(state, year)
 
     def test_removed_photo_is_dropped(self, stage):
-        """A photo that left the list leaves the file, the order follows the list."""
+        """A photo that left the list leaves the file; the file has manifest order."""
         state, year, _ = stage
         _embed(stage, Counting())
         files = _list(state, year)
@@ -218,13 +225,6 @@ class TestEmbedCache:
         _embed(stage, again)
         assert again.seen == 1
 
-    def test_unreadable_previews_do_not_build_the_embedder(self, stage):
-        """A run whose only to-do is an unreadable preview never loads the model."""
-        state, year, feats = stage
-        _embed(stage, Counting())
-        _break_preview(state, year)
-        run.embed_year(year, state, feats, pytest.fail)
-
     def test_window_does_not_drop_the_cache(self, stage):
         """Rows outside a window stay in the file; the next full run reuses them."""
         state, year, _ = stage
@@ -272,17 +272,17 @@ class TestSelectSeesTheWindow:
 
     def test_load_year_returns_the_windowed_rows(self, stage, library):
         """After a full run, a windowed run loads only the photos of the window."""
-        state, year, feats = stage
+        state, year, _ = stage
         manifest = data.read_manifest(library[0] / "manifest.tsv")
         full = _list(state, year)
         _embed(stage, Counting(), keep=full)
-        run.quality_year(year, state, feats, full)
+        _quality(stage, full)
         days = manifest.loc[manifest["year"] == year, "datetaken"]
         first, last = sorted(days.dt.strftime("%Y-%m-%d").unique())[1:3]
         data.split_year(manifest, year, state / "split", (first, last))
         windowed = _list(state, year)
         _embed(stage, Counting(), keep=full)
-        run.quality_year(year, state, feats, full)
+        _quality(stage, full)
         loaded = data.load_year(state, year)
         assert 0 < len(windowed) < len(full)
         assert set(loaded.fileid) == set(
@@ -369,12 +369,12 @@ class TestQualityCache:
 
     def test_second_run_computes_nothing(self, stage, monkeypatch, capsys):
         """Unchanged photos are reused; the table is sorted by fileid."""
-        state, year, feats = stage
-        run.quality_year(year, state, feats)
+        state, year, _ = stage
+        _quality(stage)
         first = pd.read_feather(state / "quality" / f"{year}.feather")
         monkeypatch.setattr(features, "quality", pytest.fail)
         capsys.readouterr()
-        run.quality_year(year, state, feats)
+        _quality(stage)
         second = pd.read_feather(state / "quality" / f"{year}.feather")
         pd.testing.assert_frame_equal(first, second)
         assert f"quality {year}: {len(first)} reused, 0 to compute" in (
@@ -385,13 +385,13 @@ class TestQualityCache:
 
     def test_changed_etag_and_removed_photo(self, stage):
         """A new etag recomputes one photo; a removed photo leaves the file."""
-        state, year, feats = stage
-        run.quality_year(year, state, feats)
+        state, year, _ = stage
+        _quality(stage)
         files = _list(state, year)
         with_preview = files.index[files["preview"] != ""]
         files.loc[with_preview[0], "etag"] = "changed"
         _rewrite(state, year, files.drop(index=with_preview[1]))
-        run.quality_year(year, state, feats)
+        _quality(stage)
         out = pd.read_feather(state / "quality" / f"{year}.feather")
         assert files.loc[with_preview[1], "fileid"] not in set(out["fileid"])
         assert "changed" in set(out["etag"])
@@ -400,61 +400,61 @@ class TestQualityCache:
 
     def test_one_broken_preview_does_not_fail_reruns(self, stage):
         """A broken preview gives no row and does not fail the reruns."""
-        state, year, feats = stage
+        state, year, _ = stage
         _break_preview(state, year)
         for _ in range(2):
-            run.quality_year(year, state, feats)
+            _quality(stage)
         out = pd.read_feather(state / "quality" / f"{year}.feather")
         assert len(out) == _n_previews(state, year) - 1
 
     @pytest.mark.parametrize("keep", [0.5, 0.0, None])
     def test_unreadable_file_is_recomputed_with_a_warning(self, stage, capsys, keep):
         """A cut off, empty or foreign file is recomputed in full, not fatal."""
-        state, year, feats = stage
-        run.quality_year(year, state, feats)
+        state, year, _ = stage
+        _quality(stage)
         _corrupt(state / "quality" / f"{year}.feather", keep)
         capsys.readouterr()
-        run.quality_year(year, state, feats)
+        _quality(stage)
         captured = capsys.readouterr()
         assert f"0 reused, {_n_previews(state, year)} to compute" in captured.out
         assert "cannot read" in captured.err
 
     def test_check_unreadable_fails_a_wrong_preview_root(self, stage):
         """No readable preview of a year fails the run."""
-        state, year, feats = stage
+        state, _year, _feats = stage
         with pytest.raises(RuntimeError, match="mounted"):
-            run.quality_year(year, state, {**feats, "previews": state / "nowhere"})
+            _quality(stage, previews=state / "nowhere")
 
     def test_window_does_not_drop_the_cache(self, stage, monkeypatch):
         """Rows outside a window stay in the file and are reused by the next run."""
-        state, year, feats = stage
+        state, year, _ = stage
         full = _list(state, year)
-        run.quality_year(year, state, feats, full)
+        _quality(stage, full)
         _rewrite(state, year, full.iloc[:6])
         monkeypatch.setattr(features, "quality", pytest.fail)
-        run.quality_year(year, state, feats, full)
+        _quality(stage, full)
         _rewrite(state, year, full)
-        run.quality_year(year, state, feats, full)
+        _quality(stage, full)
         out = pd.read_feather(state / "quality" / f"{year}.feather")
         assert len(out) == _n_previews(state, year)
 
     def test_file_without_columns_is_recomputed(self, stage, capsys):
         """A file that lacks a feature column is recomputed in full."""
-        state, year, feats = stage
-        run.quality_year(year, state, feats)
+        state, year, _ = stage
+        _quality(stage)
         path = state / "quality" / f"{year}.feather"
         pd.read_feather(path).drop(columns=["dhash"]).to_feather(path)
         capsys.readouterr()
-        run.quality_year(year, state, feats)
+        _quality(stage)
         captured = capsys.readouterr()
         assert f"0 reused, {_n_previews(state, year)} to compute" in captured.out
         assert "cannot read" in captured.err
 
     def test_other_version_is_recomputed(self, stage):
         """A file of another features version is recomputed in full."""
-        state, year, feats = stage
-        run.quality_year(year, state, feats)
-        run.quality_year(year, state, {**feats, "features_version": 2})
+        state, year, _ = stage
+        _quality(stage)
+        _quality(stage, features_version=2)
         out = pd.read_feather(state / "quality" / f"{year}.feather")
         assert set(out["features_version"]) == {2}
 
