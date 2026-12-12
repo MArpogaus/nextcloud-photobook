@@ -32,8 +32,8 @@ management UI, several Nextcloud users per deployment, live use.
 
 ### Constraints from the host
 
-- C1: Every `.container` file in `home-server-nextcloud/quadlets/` joins
-  the pod and gets the role drop-ins. A changed quadlet file restarts
+- C1: Every `.container` file of the deployment joins the pod and gets
+  the role drop-ins. A changed quadlet file restarts
   the pod at the next deploy.
 - C2: The role runs one-shot jobs outside the quadlets:
   `pg-dumpall.service.j2` is a root unit with `systemd-inhibit …
@@ -42,8 +42,9 @@ management UI, several Nextcloud users per deployment, live use.
 - C3: The host policy rejects images by default and admits
   `ghcr.io/marpogaus/*` only with a signature from the one cosign key.
   A local `podman build` on the host cannot pull its base image.
-- C4: In the pod, services connect without extra authentication;
-  the pod is a trust boundary.
+- C4: The pod is a trust boundary. Services in it connect to each other
+  without extra authentication. The database role that the export uses
+  can have more rights than it needs; the session is read-only.
 - C5: The data directory is `0770 33:33` in the user namespace. Preview
   files are world-readable. A container that runs as root without
   capabilities can read a bind-mounted preview directory. Writable
@@ -286,14 +287,13 @@ the inner unit on failure and reports `failed` to the app. The run
 script holds a `flock` on `data/photobook/.lock`, so a manual step 1 run
 and a unit run cannot overlap.
 
-Role changes in `home-server-nextcloud` (step 2): the subvolume, the
+Role changes in the deployment (step 2): the subvolume, the
 extraction and environment file, an image pull at deploy, variables
 `nextcloud_service_photobook_image`, `_user` (`^[A-Za-z0-9_.@-]*$`,
 empty allowed), `_memory` (2G), `_cpu` (300%), all in the README
 table. The limits are not in the role's memory and CPU dicts, because
-the role asserts that their keys equal the containers. A Loki rule in
-`home-server-nextcloud/monitoring/loki-rules.yaml` alerts on a failed
-`nextcloud-photobook@` unit through ntfy.
+the role asserts that their keys equal the containers. A log alert rule
+reports a failed `nextcloud-photobook@` unit.
 
 ## 4. ML design
 
@@ -478,7 +478,7 @@ slower (estimate):
   pinned models, `.containerignore` keeps photos and fixtures out. CI:
   `MArpogaus/image-builder-action` builds, verifies and pins every base
   image, signs with the repository secret `SIGNING_SECRET` (the key of
-  `cosign.pub`, shared with the other home-server images) and attaches
+  `cosign.pub`, shared with other images of the author) and attaches
   SLSA provenance. The step 1 commands pin the image by digest.
 - Host data stays in the 0700 subvolume, out of backups.
 
@@ -516,7 +516,7 @@ slower (estimate):
   open photo collection only for plumbing and timing; the user's photos
   only on the host. The user's instruction was cut off.
 - Q2: Package visibility. Default: public (code and Apache-2.0 models,
-  no pull secret). Alternative: private with a pull secret in Vault.
+  no pull secret). Alternative: private with a pull secret.
 - Q3: Signing key. Default: the existing key in a sign job without
   third-party code. Alternative: a separate key (host policy code and
   Ignition change).

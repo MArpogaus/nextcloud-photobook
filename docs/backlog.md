@@ -15,7 +15,7 @@ engine's state.
 | 4 | Year run 2026 without a window, over a night; 2025 embeddings are reused | user, host | suggestions for the whole year |
 | 5 | Backtest: the 4 latest book years, `photobook-run.sh evaluate` | user, host | the verdict per variant (S6) |
 | 6 | S2 on the test VM: units, path unit, bridge, app, apply | agent on the VM | the write path checked |
-| 7 | Ansible: an optional part of `home-server-nextcloud` (app, units, env file, state subvolume) | agent, VM first | no hand-made host state |
+| 7 | Ansible: an optional part of the Nextcloud deployment (app, units, env file, state subvolume) | agent, VM first | no hand-made host state |
 | 8 | Periodic run (feature 1) | agent | new photos get suggestions without a click |
 
 ## Learnings
@@ -88,8 +88,9 @@ engine's state.
    export, and a rerun stops again; only a new run fixes it.
 2. `sql/inventory.sql` counts favorited folders and documents in
    `favorites_not_indexed`.
-3. The SQL runs as the database superuser; only the session is read-only.
-   A role with `SELECT` only on the read tables is safer.
+3. The SQL runs with the database role of the Nextcloud service; only
+   the session is read-only. A role with `SELECT` only on the read tables
+   is safer.
 4. The build installs the build system from the network without pins.
 5. Unchecked until the first host run: `oc_memories.exif` as text, the
    cgroup delegation of `MemoryMax` and `CPUQuota`, the memory peak.
