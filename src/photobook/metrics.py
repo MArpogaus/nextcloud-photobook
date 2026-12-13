@@ -392,7 +392,7 @@ def backtest(
     table = long.pivot_table(index="method", columns="metric", values="value")
     decision_scores = table[DECISION]
     best_baseline = float(decision_scores.loc[list(BASELINES)].max())
-    margin = float(decision_scores.loc["model"]) - best_baseline
+    margin = round(float(decision_scores.loc["model"]) - best_baseline, 4)
     return {
         "test_years": tests,
         "rows": long.drop(columns="mult").to_dict(orient="records"),
@@ -401,7 +401,7 @@ def backtest(
         "decision": {
             "metric": DECISION,
             "per_moment": per_moment,
-            "margin": round(margin, 4),
+            "margin": margin,
             "required": PASS_MARGIN,
             "pass": bool(per_moment and margin >= PASS_MARGIN),
         },
