@@ -2,7 +2,7 @@
 
 The suite guarantees four things. The engine learns a planted taste from
 earlier favorites. It never reads the labels of the year that it ranks.
-It suggests only photos of the manifest. The pipeline and the host
+It plans only photos of the manifest. The pipeline and the host
 scripts change only what they own.
 
 `-m "not slow"` skips the tests that fit models or run the driver.
@@ -31,7 +31,7 @@ container names, the URL and the admin password).
 | `conftest.py` | One synthetic library per worker; split, quality and thumb embeddings of all years |
 | `test_data.py` | Manifest validation, split determinism, preview paths, year loading |
 | `test_features.py` | dHash, sharpness and exposure, embedders, sha256 check, unreadable previews |
-| `test_models.py` | Moments, rule recovery, PU mask, training years, K, selection, suggest |
+| `test_models.py` | Moments, rule recovery, PU mask, training years, K, selection, plan |
 | `test_metrics.py` | Recall, baselines, test years, label-leak guard, backtest pass and fail, the measures of the motive variant |
 | `test_pyproject.py` | The build pins: `[build-system]` and the `build` group agree |
 | `test_simulations.py` | Regeneration, the bytes with trips, the planted favorites, planted trips that leave the other photos |
