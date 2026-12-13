@@ -7,7 +7,7 @@ import pandas as pd
 import pytest
 from conftest import merging_motive, true_inputs, variant
 
-from photobook import metrics
+from photobook import metrics, models, motives
 from photobook.models import choose
 from photobook.trips import TripRule, detect, events
 
@@ -332,3 +332,29 @@ def test_backtest_picks_use_the_true_events(
         mine = calls[len(sets) * i :]
         differs |= _check_year(real, mine, t, cfg, sets, year)
     assert differs == set(range(len(sets)))
+
+
+@pytest.mark.parametrize("entry", ["backtest", "plan"])
+def test_trips_block_reaches_every_trip_search(
+    trip_years, trip_library, monkeypatch, entry
+):
+    """Each trip search of the backtest and of a plan uses the trips block."""
+    _, truth = trip_library
+    books = truth["years"]
+    far = merging_motive()
+    far["trips"] = {**(far.get("trips") or {}), "away_km": 1e6}
+    rules = []
+    for module in (models, motives, metrics):
+        real = module.detect
+
+        def spy(meta, rule, real=real):
+            rules.append(rule.away_km)
+            return real(meta, rule)
+
+        monkeypatch.setattr(module, "detect", spy)
+    if entry == "backtest":
+        metrics.backtest(trip_years, books, [], far)
+    else:
+        models.plan(trip_years, books[-1], books[:-1], far, 40)
+    assert rules
+    assert set(rules) == {1e6}
