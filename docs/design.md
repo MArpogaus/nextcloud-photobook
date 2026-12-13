@@ -344,8 +344,9 @@ failed `nextcloud-photobook@` unit.
   moment siblings of a favorite (selection_methods.md).
 - The engine stops with an error when fewer than 2 training years have
   favorites with a preview. A yearly run needs 2 book years before
-  Y; a test year needs 2 training years by the rule of 4.3. Favorites without a preview drop out of
-  training and recall; `evaluate` prints their count per test year.
+  Y; a test year needs 2 training years by the rule of 4.3. Favorites
+  without a preview drop out of training and recall; `evaluate` prints
+  their count per test year.
 
 ### 4.2 Model and selection
 
@@ -436,21 +437,19 @@ failed `nextcloud-photobook@` unit.
   comes first. The test year never trains its own model. Assisted
   years train, except those later than the test year: their favorites
   echo a model that saw the labels of the test year. The backtest
-  needs 2 test years.
-  `evaluate` calls the selection without the labels of the test year.
+  needs 2 test years. `evaluate` calls the selection without the labels
+  of the test year.
 - Why: with 2 or 3 book years, a forward-only scheme never gets 2 test
-  years.
-  The yearly selection (`plan`) still trains on book years before the
-  target.
+  years. The yearly selection (`plan`) still trains on book years before
+  the target.
 - K = |favorites of Y| and 2 × |favorites of Y|, favorites without a
-  preview included. Metrics: recall@K and
-  moment recall@K.
+  preview included. Metrics: recall@K and moment recall@K.
 - Baselines: random; uniform in time with at most 1 per moment; quality
   only with moment dedupe.
 - Pass: variant (ii) beats the best baseline at recall@2×|fav| by at
   least 0.10 in the mean over test years. The user confirms this
-  proposal before S6. `evaluate` prints one table per variant and baseline
-  with the mean, the margin and "pass" or "fail".
+  proposal before S6. `evaluate` prints one table per variant and
+  baseline with the mean, the margin and "pass" or "fail".
 - Every variant reports the recall with surprise 0. Variants with a
   `motives` block also report measures that do not depend on tau. K is
   2 times the book size, the favorites without a preview included. The
