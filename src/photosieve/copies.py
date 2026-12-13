@@ -4,7 +4,9 @@
 Two photos are linked when their cosine similarity is at least ``cos``
 and their aspect ratios differ by at most 1 %, as stored: a rotated copy
 is no strict copy. The linked photos form a group. Its keeper is the
-photo with the most pixels, then the smallest fileid.
+photo with the most pixels, then the smallest fileid. A member that
+reaches the keeper only through a chain, with a cosine to the keeper below
+``cos``, is left out.
 """
 
 # %% Imports
@@ -36,7 +38,8 @@ def copies(meta: pd.DataFrame, emb: np.ndarray, cos: float) -> pd.DataFrame:
     Returns
     -------
     pd.DataFrame
-        ``COLUMNS``, one row per member of a group of two or more photos.
+        ``COLUMNS``, one row per member of a group of two or more photos whose
+        ``cos`` to the keeper reaches ``cos``.
         The group is the fileid of its keeper; the keeper comes first, then
         the members by falling ``cos`` to the keeper.
     """
@@ -57,12 +60,15 @@ def copies(meta: pd.DataFrame, emb: np.ndarray, cos: float) -> pd.DataFrame:
     _, first = np.unique(comp[order], return_index=True)
     rows = np.flatnonzero(np.bincount(comp)[comp] > 1)
     top = order[first][comp[rows]]
+    sim = np.einsum("ij,ij->i", emb[rows], emb[top]).astype(float)
+    kept = (rows == top) | (sim >= cos - 1e-5)
+    rows, top, sim = rows[kept], top[kept], sim[kept]
     out = pd.DataFrame(
         {
             "group": fileid[top],
             "fileid": fileid[rows],
             "keeper": (rows == top).astype(int),
-            "cos": np.einsum("ij,ij->i", emb[rows], emb[top]).astype(float).round(4),
+            "cos": sim.round(4),
             "w": w[rows],
             "h": h[rows],
         }

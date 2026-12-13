@@ -73,13 +73,13 @@ def test_transitive_group_of_three_orders_members_by_cos():
 
 
 def test_chain_links_photos_that_are_far_apart():
-    """C is not close to the keeper A but joins through B."""
+    """C joins through B but is below the limit to the keeper A: it is left out."""
     angle = np.degrees(np.arccos(0.985))
     emb = _unit([0, angle, 2 * angle])
     out = copies.copies(_meta((800, 600), (700, 525), (600, 450)), emb, 0.98)
-    assert out["group"].tolist() == [1, 1, 1]
-    assert out["cos"].tolist() == sorted(out["cos"], reverse=True)
-    assert out["cos"].iloc[-1] < 0.98
+    assert out["group"].tolist() == [1, 1]
+    assert out["fileid"].tolist() == [1, 2]
+    assert (out["cos"] >= 0.98).all()
 
 
 def test_equal_pixels_keep_the_smallest_fileid():
@@ -115,7 +115,7 @@ def test_blocks_do_not_change_the_links(monkeypatch):
     whole = copies.copies(meta, emb, 0.98)
     monkeypatch.setattr("photosieve.motives.BLOCK", 2)
     assert copies.copies(meta, emb, 0.98).equals(whole)
-    assert len(whole) == 5
+    assert len(whole) == 4
 
 
 def test_columns_file_names_the_columns():
