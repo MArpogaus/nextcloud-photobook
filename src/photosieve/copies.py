@@ -40,9 +40,8 @@ def copies(meta: pd.DataFrame, emb: np.ndarray, cos: float) -> pd.DataFrame:
     pd.DataFrame
         ``COLUMNS``, one row per member of a group of two or more photos whose
         ``cos`` to the keeper reaches ``cos`` and that have fewer pixels than
-        the keeper.
-        The group is the fileid of its keeper; the keeper comes first, then
-        the members by falling ``cos`` to the keeper.
+        the keeper. The group is the fileid of its keeper; the keeper comes
+        first, then the members by falling ``cos`` to the keeper.
     """
     fileid = meta["fileid"].to_numpy()
     w, h = meta["w"].to_numpy(), meta["h"].to_numpy()
@@ -57,12 +56,12 @@ def copies(meta: pd.DataFrame, emb: np.ndarray, cos: float) -> pd.DataFrame:
         (np.ones(len(src), dtype=np.int8), (src, dst)), shape=(len(fileid),) * 2
     )
     _, comp = connected_components(graph, directed=False)
-    order = np.lexsort((fileid, -(w.astype(np.int64) * h)))
+    pix = w.astype(np.int64) * h
+    order = np.lexsort((fileid, -pix))
     _, first = np.unique(comp[order], return_index=True)
     rows = np.flatnonzero(np.bincount(comp)[comp] > 1)
     top = order[first][comp[rows]]
     sim = np.einsum("ij,ij->i", emb[rows], emb[top]).astype(float)
-    pix = w.astype(np.int64) * h
     kept = (rows == top) | ((sim >= cos - 1e-5) & (pix[rows] < pix[top]))
     rows, top, sim = rows[kept], top[kept], sim[kept]
     alone = np.bincount(top, minlength=len(fileid))[top] < 2
