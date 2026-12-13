@@ -1,12 +1,12 @@
 # %% Description
-"""Recall metrics, baselines and the forward-chaining backtest."""
+"""Recall metrics, baselines and the leave-one-year-out backtest."""
 
 # %% Imports
 import numpy as np
 import pandas as pd
 
 from photobook.data import YearData
-from photobook.models import Ranker, choose, fit, groups, select, training_years
+from photobook.models import Ranker, choose, fit, groups, select
 from photobook.trips import TripRule, detect, events
 
 # %% Globals
@@ -213,7 +213,7 @@ def baseline_quality(meta: pd.DataFrame, moment: np.ndarray, k: int) -> np.ndarr
 
 
 def backtest_years(book_years: list[int], assisted_years: list[int]) -> list[int]:
-    """Book years to test: not assisted, with at least 2 earlier book years.
+    """Book years to test: every book year that is not an assisted year.
 
     Parameters
     ----------
@@ -227,12 +227,29 @@ def backtest_years(book_years: list[int], assisted_years: list[int]) -> list[int
     list[int]
         Sorted test years.
     """
-    books = sorted(set(book_years))
-    return [
-        y
-        for y in books
-        if y not in set(assisted_years) and sum(b < y for b in books) >= 2
-    ]
+    return sorted(set(book_years) - set(assisted_years))
+
+
+def backtest_training(year: int, book_years: list[int], n_years: int) -> list[int]:
+    """Return the ``n_years`` book years nearest to ``year``, before or after.
+
+    Parameters
+    ----------
+    year : int
+        Test year.
+    book_years : list[int]
+        Years with a finished book.
+    n_years : int
+        Most training years.
+
+    Returns
+    -------
+    list[int]
+        Sorted training years; ``year`` is never one of them. At equal
+        distance the earlier year comes first.
+    """
+    others = sorted(set(book_years) - {year}, key=lambda b: (abs(b - year), b))
+    return sorted(others[:n_years])
 
 
 def check_backtest(book_years: list[int], assisted_years: list[int]) -> list[int]:
@@ -253,13 +270,13 @@ def check_backtest(book_years: list[int], assisted_years: list[int]) -> list[int
     Raises
     ------
     ValueError
-        With fewer than 2 test years.
+        With fewer than 2 book years or fewer than 2 test years.
     """
     tests = backtest_years(book_years, assisted_years)
-    if len(tests) < 2:
+    if len(set(book_years)) < 2 or len(tests) < 2:
         raise ValueError(
             f"need at least 2 test years, have {tests}: a test year is a book "
-            "year after 2 earlier book years and not an assisted year"
+            "year that is not an assisted year"
         )
     return tests
 
@@ -267,7 +284,7 @@ def check_backtest(book_years: list[int], assisted_years: list[int]) -> list[int
 def blind_rank(
     years: dict[int, YearData], year: int, book_years: list[int], config: dict
 ) -> tuple[Ranker, np.ndarray, np.ndarray]:
-    """Fit on the book years before ``year`` and rank ``year`` without labels.
+    """Fit on the nearest other book years and rank ``year`` without labels.
 
     Parameters
     ----------
@@ -286,7 +303,7 @@ def blind_rank(
         The fitted model, then moment labels and scores of the rows of
         ``years[year]``.
     """
-    names = training_years(year, book_years, int(config["train"]["n_years"]))
+    names = backtest_training(year, book_years, int(config["train"]["n_years"]))
     ranker = fit([years[t] for t in names], config)
     target = years[year]
     return ranker, *ranker.score(target.meta, target.emb)
@@ -298,11 +315,11 @@ def backtest(
     assisted_years: list[int],
     config: dict,
 ) -> dict:
-    """Run the forward-chaining backtest of one variant.
+    """Run the leave-one-year-out backtest of one variant.
 
-    For each test year Y, fit on the book years before Y, rank Y without its
-    labels, and compare the picks with the favorites of Y at K = |fav| and
-    K = 2 |fav|.
+    For each test year Y, fit on the ``train.n_years`` book years nearest to Y
+    (before or after, never Y), rank Y without its labels, and compare the
+    picks with the favorites of Y at K = |fav| and K = 2 |fav|.
 
     Parameters
     ----------

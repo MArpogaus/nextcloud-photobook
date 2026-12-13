@@ -191,7 +191,7 @@ def test_assisted_years_reach_the_backtest(library, tmp_path):
     run = _setup(tmp_path, library, assisted={"assisted_years": [years[3]]})
     run("evaluate")
     out = json.loads((run.state / "evaluate" / "moment.json").read_text())
-    assert out["test_years"] == [y for y in years[2:-1] if y != years[3]]
+    assert out["test_years"] == [y for y in years[:-1] if y != years[3]]
 
 
 @pytest.mark.parametrize(
@@ -214,7 +214,7 @@ def test_assisted_years_reach_the_backtest(library, tmp_path):
         ("2024", {"k": 501}, "k must be in 1..500"),
         (
             "evaluate",
-            {"assisted": {"assisted_years": [2021, 2022, 2023]}},
+            {"assisted": {"assisted_years": [2020, 2021, 2022, 2023]}},
             "test years",
         ),
     ],

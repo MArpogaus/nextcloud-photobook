@@ -425,9 +425,16 @@ failed `nextcloud-photobook@` unit.
 
 ### 4.3 Backtest
 
-- Forward chaining over book years that are not assisted and have at
-  least 2 earlier book years. All fitting uses only training years.
+- Leave one year out. Every book year that is not assisted is a test
+  year. Its training years are the `train.n_years` other book years
+  nearest to it, before or after; at equal distance the earlier year
+  comes first. The test year never trains its own model. Assisted
+  years train as before. The backtest needs 2 test years.
   `evaluate` calls the selection without the labels of the test year.
+- Why: with 2 or 3 book years, a forward-only scheme never gets 2 test
+  years. Taste drift over one year is small against no test at all.
+  The yearly selection (`plan`) still trains on book years before the
+  target.
 - K = |favorites of Y| and 2 × |favorites of Y|, favorites without a
   preview included. Metrics: recall@K and
   moment recall@K.

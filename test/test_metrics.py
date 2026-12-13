@@ -67,12 +67,42 @@ class TestBaselines:
 
 
 class TestBacktestYears:
-    """Choice of the test years."""
+    """Choice of the test years and of their training years."""
 
-    def test_two_earlier_book_years_and_not_assisted(self):
-        """Test years have 2 earlier book years and are not assisted."""
+    def test_assisted_years_are_not_tested(self):
+        """Every book year is a test year except the assisted ones."""
         books = [2018, 2019, 2020, 2021, 2023]
-        assert metrics.backtest_years(books, [2021]) == [2020, 2023]
+        assert metrics.backtest_years(books, [2021]) == [2018, 2019, 2020, 2023]
+
+    def test_two_book_years_train_on_each_other(self):
+        """With 2 book years, each trains the model of the other."""
+        books = [2024, 2025]
+        assert metrics.backtest_years(books, []) == [2024, 2025]
+        assert metrics.backtest_training(2024, books, 3) == [2025]
+        assert metrics.backtest_training(2025, books, 3) == [2024]
+
+    def test_nearest_year_wins_and_a_tie_takes_the_earlier(self):
+        """One training year is the nearest; at equal distance the earlier."""
+        books = [2022, 2023, 2024]
+        assert metrics.backtest_training(2023, books, 1) == [2022]
+        assert metrics.backtest_training(2024, books, 1) == [2023]
+        assert metrics.backtest_training(2022, books, 1) == [2023]
+        assert metrics.backtest_training(2023, books, 2) == [2022, 2024]
+
+    def test_assisted_year_still_trains(self):
+        """An assisted year is no test year but a training year."""
+        books = [2022, 2023, 2024]
+        assert metrics.backtest_years(books, [2023]) == [2022, 2024]
+        assert metrics.backtest_training(2024, books, 1) == [2023]
+
+    @pytest.mark.parametrize(
+        ("books", "assisted"),
+        [([2024], []), ([2023, 2024], [2024]), ([2022, 2023, 2024], [2023, 2024])],
+    )
+    def test_fewer_than_two_test_years_fail(self, books, assisted):
+        """Fewer than 2 test years raise the error that run turns into exit 2."""
+        with pytest.raises(ValueError, match="need at least 2 test years, have"):
+            metrics.check_backtest(books, assisted)
 
 
 @pytest.mark.slow
@@ -103,6 +133,27 @@ class TestBacktest:
             choose(r2, meta, s2, m2, event, 40, cfg),
         )
 
+    def test_the_test_year_never_trains_its_own_model(
+        self, years, library, monkeypatch
+    ):
+        """Guard against leakage: fit never sees the test year."""
+        _, truth = library
+        books = truth["years"]
+        seen = []
+
+        def spy(train, config):
+            seen.append([y.year for y in train])
+            return fit(train, config)
+
+        fit = metrics.fit
+        monkeypatch.setattr(metrics, "fit", spy)
+        for year in books:
+            metrics.blind_rank(years, year, books, variant("moment"))
+        assert len(seen) == len(books)
+        for year, names in zip(books, seen, strict=True):
+            assert year not in names
+            assert set(names) <= set(books)
+
     def test_planted_taste_passes(self, years, library):
         """Known truth: the planted taste beats every baseline.
 
@@ -114,7 +165,7 @@ class TestBacktest:
         result = metrics.backtest(years, truth["years"], [], variant("moment"))
         assert result["decision"]["pass"]
         assert result["summary"]["model"]["recall@2fav"] >= 0.6
-        assert result["test_years"] == truth["years"][2:]
+        assert result["test_years"] == truth["years"]
 
     def test_top_k_never_passes(self, years, library):
         """Only a per-moment variant can pass."""
@@ -151,7 +202,9 @@ class TestBacktest:
         """Fewer than 2 test years fail."""
         _, truth = library
         with pytest.raises(ValueError, match="2 test years"):
-            metrics.backtest(years, truth["years"][:3], [], variant("moment"))
+            metrics.backtest(
+                years, truth["years"][:2], truth["years"][:1], variant("moment")
+            )
 
 
 def _result(per_moment: bool = True, passed: bool = True) -> dict:
@@ -326,9 +379,9 @@ def test_backtest_picks_use_the_true_events(
 
     monkeypatch.setattr(metrics, "choose", spy)
     metrics.backtest(trip_years, books, [], cfg)
-    assert len(calls) == len(sets) * len(books[2:])
+    assert len(calls) == len(sets) * len(books)
     differs = set()
-    for i, year in enumerate(books[2:]):
+    for i, year in enumerate(books):
         t = true_inputs(trip_years, year, books, cfg)
         mine = calls[len(sets) * i :]
         differs |= _check_year(real, mine, t, cfg, sets, year)

@@ -40,7 +40,13 @@ from photobook.features import (
     progress_printer,
     quality_table,
 )
-from photobook.metrics import backtest, backtest_years, check_backtest, report
+from photobook.metrics import (
+    backtest,
+    backtest_training,
+    backtest_years,
+    check_backtest,
+    report,
+)
 from photobook.models import check_target, check_training, plan, training_years
 from photobook.transparency import write_shown
 from photobook.trips import table, with_overrides
@@ -157,9 +163,12 @@ def _load_quality(path: Path, version: int) -> pd.DataFrame:
     return _read_cache(path, read, empty)
 
 
-def _names(params: dict, year: int, config: dict) -> list[int]:
+def _names(params: dict, year: int, config: dict, test: bool = False) -> list[int]:
     books = params["books"]["book_years"]
-    return training_years(year, books, int(config["train"]["n_years"]))
+    n_years = int(config["train"]["n_years"])
+    if test:
+        return backtest_training(year, books, n_years)
+    return training_years(year, books, n_years)
 
 
 def _window(windows: dict, year: int) -> tuple[str, str] | None:
@@ -175,8 +184,10 @@ def _targets(params: dict, target: str) -> list[int]:
     return [int(target)]
 
 
-def _used(params: dict, targets: list[int], configs: dict) -> list[int]:
-    names = (_names(params, t, c) for t in targets for c in configs.values())
+def _used(
+    params: dict, targets: list[int], configs: dict, test: bool = False
+) -> list[int]:
+    names = (_names(params, t, c, test) for t in targets for c in configs.values())
     return sorted({*targets, *(n for group in names for n in group)})
 
 
@@ -243,9 +254,9 @@ def _check_names(names: list) -> None:
 
 
 def _check_training(
-    manifest: pd.DataFrame, params: dict, year: int, config: dict
+    manifest: pd.DataFrame, params: dict, year: int, config: dict, test: bool = False
 ) -> None:
-    names = _names(params, year, config)
+    names = _names(params, year, config, test)
     missing = [y for y in (year, *names) if y not in params["years"]]
     if missing:
         raise ValueError(f"{missing} must be in years {params['years']}")
@@ -263,7 +274,7 @@ def _check_evaluate(manifest: pd.DataFrame, params: dict, configs: dict) -> None
     tests = check_backtest(books, params["assisted"]["assisted_years"])
     for config in configs.values():
         for year in tests:
-            _check_training(manifest, params, year, config)
+            _check_training(manifest, params, year, config, True)
 
 
 def _write_select(
@@ -526,7 +537,7 @@ def run(target: str, src: Path, state: Path) -> int:
             features["embedder"], Path(features["weights"]), features["model_sha256"]
         )
     )
-    used = _used(params, _targets(params, target), configs)
+    used = _used(params, _targets(params, target), configs, target == "evaluate")
 
     def prepare(year: int) -> None:
         split(manifest, year, state, _window(params["window"], year))

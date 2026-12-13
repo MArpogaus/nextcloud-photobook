@@ -89,10 +89,12 @@ settings of one variant. Change them only in a new image. The variant
 | `select.scene_gap_s` | Largest gap in seconds between two photos of one scene: a positive number (600). A gap of exactly this size joins. |
 | `select.per_scene` | Most picks per scene, kept favorites included: a positive integer (2). Without `scene_gap_s` and `per_scene` there is no cap. The two keys go together. |
 
-A test year is a book year after 2 earlier book years that is not
-assisted. The backtest needs 2 test years, so at least 4 book years.
-For a first test, list only the 4 latest book years in both `years` and
-`book_years`: about one night of embedding. Later runs reuse the cache.
+A test year is a book year that is not assisted. Its model trains on the
+`train.n_years` other book years nearest to it, before or after, never
+on the test year itself. The backtest needs 2 test years. A model needs
+2 training years, so at least 3 book years. For a first test, list only
+the 3 latest book years in both `years` and `book_years`: about one
+night of embedding. Later runs reuse the cache.
 
 ## Places
 
