@@ -1,13 +1,10 @@
 """Tests of photosieve.run: the per-photo cache, the checkpoint and the split window."""
 
-import re
-import subprocess
-
 import numpy as np
 import pandas as pd
 import pytest
 import yaml
-from conftest import REPO, variant
+from conftest import variant
 
 from photosieve import data, features, models, run
 
@@ -578,16 +575,3 @@ class TestSplit:
             == f"split {year}: {n} photos from {first} to {last}\n"
         )
         assert len(_list(tmp_path, year)) == n
-
-
-@pytest.mark.parametrize(
-    "name", ["moment", "a-b_2", "A", "a.b", ".", "", "a/b", "a b", "a\n", "\u00e4"]
-)
-def test_engine_and_bridge_accept_the_same_variant_names(name):
-    """The engine pattern and the bridge pattern agree on each name."""
-    bridge = (REPO / "host" / "photobook-bridge.sh").read_text()
-    pattern = re.search(r"\[\[ \$variant =~ (\S+) \]\]", bridge)[1]
-    in_bridge = subprocess.run(
-        ["bash", "-c", "[[ $1 =~ $2 ]]", "_", name, pattern], check=False
-    ).returncode == 0  # fmt: skip
-    assert in_bridge == (run.VARIANT.fullmatch(name) is not None)

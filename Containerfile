@@ -35,7 +35,4 @@ ENV PATH=/opt/photosieve/venv/bin:$PATH \
 COPY --from=build /opt/photosieve /opt/photosieve
 COPY params.yaml entrypoint.sh /opt/photosieve/
 COPY params /opt/photosieve/params
-COPY sql /opt/photosieve/sql
-COPY host /opt/photosieve/host
-COPY app /opt/photosieve/app
 ENTRYPOINT ["/opt/photosieve/entrypoint.sh"]

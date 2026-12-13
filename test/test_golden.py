@@ -1,7 +1,6 @@
 """The golden fixture of test/golden/: the contract of engine input and outputs."""
 
 import json
-import re
 import shutil
 
 import pandas as pd
@@ -103,11 +102,3 @@ def test_read_manifest_accepts_the_golden_manifest():
     assert list(manifest.columns) == list(data.MANIFEST_COLUMNS)
     assert manifest["favorite"].any()
     assert all(data.PREVIEW_RE.match(p) for p in manifest["preview"] if p)
-
-
-def test_export_sql_aliases_equal_the_manifest_column_list():
-    """The top-level aliases of sql/export.sql are MANIFEST_COLUMNS, in order."""
-    sql = (REPO / "sql" / "export.sql").read_text()
-    head = sql.split("\nFROM oc_memories m\n")[0]
-    aliases = re.findall(r"^\t(?!\t).*\bAS (\w+),?$", head, re.MULTILINE)
-    assert tuple(aliases) == data.MANIFEST_COLUMNS

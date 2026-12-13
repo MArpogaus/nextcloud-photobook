@@ -1,7 +1,5 @@
-"""Shared fixtures: one synthetic library per test worker, the stack's app status."""
+"""Shared fixtures: one synthetic library per test worker."""
 
-import os
-import subprocess
 from pathlib import Path
 
 import numpy as np
@@ -13,29 +11,6 @@ from photosieve.trips import TripRule, detect, events
 
 REPO = Path(__file__).resolve().parents[1]
 SEED = 0
-
-
-def www(script: str, *args: str, stdin: str = "") -> subprocess.CompletedProcess:
-    """Run a shell script as www-data in the Nextcloud container of the stack."""
-    podman = os.environ.get("PHOTOBOOK_PODMAN", "podman")
-    app = os.environ.get("PHOTOBOOK_APP_CONTAINER", "nextcloud-app")
-    cmd = [podman, "exec", "-i", "-u", "www-data", app, "sh", "-c", script, "sh", *args]
-    return subprocess.run(cmd, input=stdin, capture_output=True, text=True, check=False)
-
-
-@pytest.fixture(scope="module")
-def bridge_dir():
-    """Yield the app's bridge directory on the stack; restore its status file after."""
-    occ = "php /var/www/html/occ config:system:get"
-    found = www(f'echo "$({occ} datadirectory)/appdata_$({occ} instanceid)/photobook"')
-    assert found.returncode == 0, found.stderr
-    path = found.stdout.strip()
-    saved = www('cat "$1/status.json"', path)
-    yield path
-    if saved.returncode == 0:
-        www('cat >"$1/status.json"', path, stdin=saved.stdout)
-    else:
-        www('rm -f "$1/status.json"', path)
 
 
 def variant(name: str) -> dict:

@@ -59,7 +59,6 @@ major_version_zero = true
 name = "cz_conventional_commits"
 tag_format = "v$version"
 update_changelog_on_bump = true
-version_files = ["app/photobook/appinfo/info.xml:<version>"]
 version_provider = "scm"
 version_scheme = "pep440"
 
