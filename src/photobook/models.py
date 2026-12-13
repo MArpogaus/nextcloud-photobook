@@ -847,7 +847,7 @@ def plan(
     config: dict,
     k: int = 0,
 ) -> tuple[np.ndarray, dict, pd.DataFrame]:
-    """Suggest photos of ``year``, trained on earlier book years.
+    """Suggest photos of ``year``, trained on the latest book years before it.
 
     Favorites already in ``year`` stay in the result and count toward K.
 

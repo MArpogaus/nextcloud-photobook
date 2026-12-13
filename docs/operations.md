@@ -70,7 +70,7 @@ Edit the parameters with
 | `years` | Every year that a run may use: the book years and the years to select. A run embeds only the years that it needs. The first run embeds every photo, 40 to 80 min per year on the host. A later run embeds only new or changed photos. |
 | `embed` | Optional list of 4-digit years. After its own work, a run also embeds these years and computes their quality features, for years that the run did not use. A listed year needs rows in the manifest, but no favorites. Else the run exits 2 before any work. |
 | `books.book_years` | Years with a printed book. Their favorites are the labels. |
-| `assisted.assisted_years` | Book years whose favorites came from these suggestions. They are no test years. They train only test years after them. |
+| `assisted.assisted_years` | Book years whose favorites came from these suggestions. They are no test years. A yearly run trains on them. In the backtest, they train only test years after them. |
 | `variants` | Variants that the backtest compares. A name has only the characters `a-z`, `0-9`, `_` and `-`. |
 | `variant` | Variant that the yearly run uses. The name rule of `variants` applies. |
 | `k` | Number of suggestions, at most 500. 0 gives 2 x the median book size, clipped to 200 to 500. |
@@ -89,11 +89,11 @@ settings of one variant. Change them only in a new image. The variant
 | `select.scene_gap_s` | Largest gap in seconds between two photos of one scene: a positive number (600). A gap of exactly this size joins. |
 | `select.per_scene` | Most picks per scene, kept favorites included: a positive integer (2). Without `scene_gap_s` and `per_scene` there is no cap. The two keys go together. |
 
-A test year is a book year that is not assisted. Its model trains on the
-`train.n_years` other book years nearest to it, before or after. It
-never trains on the test year itself or on an assisted year after it. The
-backtest needs 2 test years. Each test year needs 2 book years that are
-neither the test year nor an assisted year after it. For a first test, list only
+A test year is a book year that is not assisted. Its model trains on
+the `train.n_years` other book years nearest to it, before or after.
+It never trains on the test year itself or on an assisted year after
+it. The backtest needs 2 test years. Each test year needs 2 training
+years with favorites that have a preview. For a first test, list only
 the 3 latest book years in both `years` and `book_years`: about one
 night of embedding. Later runs reuse the cache.
 
@@ -178,7 +178,7 @@ the units by hand as in "The app".
 Each year, add the new year to `years`. After the print of the book, add
 the year to `book_years`. Its favorites came from these suggestions, so
 also add it to `assisted_years`. Else the next backtest tests on years
-that the tool helped to pick.
+that the tool helped to pick. An assisted year is no test year.
 
 | Task | Command |
 |---|---|

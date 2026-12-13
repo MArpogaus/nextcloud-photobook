@@ -332,17 +332,19 @@ failed `nextcloud-photobook@` unit.
 
 ### 4.1 Data and labels
 
-- The user writes `book_years` by hand after S1. Training for Y uses
-  the N latest book years before Y (N is `train.n_years` in the
-  variant, default 4). Y is never a training year.
+- The user writes `book_years` by hand after S1. A yearly run for Y
+  trains on the N latest book years before Y (N is `train.n_years` in
+  the variant, default 4). Y is never a training year. `evaluate` uses
+  the rule of section 4.3.
 - `assisted_years`: years in which the user picked the favorites from
-  this tool's suggestions. They are no test years. They train only
-  the test years after them (section 4.3).
+  this tool's suggestions. They are no test years. A yearly run trains
+  on them. In the backtest, they train only the test years after them
+  (section 4.3).
 - Positive = favorite. Negative = other photos of a book year, except
   moment siblings of a favorite (selection_methods.md).
 - The engine stops with an error when fewer than 2 training years have
-  favorites with a preview. `select` needs at least 2 book years before
-  Y, like a test year in 4.3. Favorites without a preview drop out of
+  favorites with a preview. A yearly run needs 2 book years before
+  Y; a test year needs 2 training years by the rule of 4.3. Favorites without a preview drop out of
   training and recall; `evaluate` prints their count per test year.
 
 ### 4.2 Model and selection

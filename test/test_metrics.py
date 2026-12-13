@@ -90,7 +90,7 @@ class TestBacktestYears:
         assert metrics.backtest_training(2023, books, [], 2) == [2022, 2024]
 
     def test_assisted_year_still_trains(self):
-        """An assisted year is no test year but a training year."""
+        """An assisted year is no test year but trains later test years."""
         books = [2022, 2023, 2024]
         assert metrics.backtest_years(books, [2023]) == [2022, 2024]
         assert metrics.backtest_training(2024, books, [2023], 1) == [2023]
