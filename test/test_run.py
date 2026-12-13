@@ -420,7 +420,7 @@ class TestPreflight:
             params["window"] = window or {}
             run._check_evaluate(manifest, params, configs)
 
-        check.config, check.years = config, years
+        check.config, check.years, check.params = config, years, params
         return check
 
     def test_second_variant_is_checked(self, evaluate):
@@ -439,6 +439,15 @@ class TestPreflight:
         blank = {evaluate.years[2]: ["2000-01-01", "2000-01-01"]}
         with pytest.raises(ValueError, match="need 2 years with favorites"):
             evaluate({"a": two}, blank)
+
+    def test_later_assisted_years_leave_too_few_training_years(self, evaluate):
+        """Assisted years after a test year do not train it, so the run exits 2."""
+        config = evaluate.config
+        two = {**config, "train": {**config["train"], "n_years": 2}}
+        books = evaluate.params["books"]["book_years"]
+        evaluate.params["assisted"]["assisted_years"] = books[2:]
+        with pytest.raises(ValueError, match="need 2 book years"):
+            evaluate({"a": two})
 
 
 class TestQualityCache:
