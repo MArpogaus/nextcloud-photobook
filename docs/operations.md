@@ -154,7 +154,7 @@ group of two or more photos per keeper, with the columns `group`,
 `fileid`, `keeper`, `cos`, `w` and `h`. A yearly run writes it; the
 backtest does not. `copies.cos` in `params.yaml` sets the cosine
 limit. The template sets `0.98`. The file lists only members whose `cos` to the keeper reaches the
-limit. A member can have as many pixels as the keeper. A favorite can be
+limit. A member has fewer pixels than the keeper. A favorite can be
 a member of a group. The app must not delete a favorite.
 `select/<year>.json` in the state directory lists the trips and the
 photos without a preview; backfill them with `occ preview:generate-all`, then run

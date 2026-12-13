@@ -284,7 +284,9 @@ photo replaces it.
   (the template sets 0.98). Their aspect ratios, as stored, differ by at most 1 %.
   A rotated copy is not linked. Linked photos form a group. The keeper
   has the most pixels; with equal pixels it has the smallest fileid. The
-  group id is the fileid of the keeper. A photo that links to the group
+  group id is the fileid of the keeper. A member has fewer pixels than the
+  keeper, so photos with equal pixels are not copies. A group without such
+  a member is not in the file. A photo that links to the group
   only through a chain, with a `cos` to the keeper below `copies.cos`, is
   not in the file. The file has one row per member,
   the keeper first, then the members by falling `cos` to the keeper. The

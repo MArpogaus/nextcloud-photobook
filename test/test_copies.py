@@ -55,7 +55,7 @@ def test_aspect_within_one_percent_is_linked():
 
 def test_cos_just_below_the_bound_is_not_linked():
     """A pair at cos 0.979 stays apart at 0.98; a pair at 0.981 links."""
-    sizes = _meta((400, 300), (400, 300))
+    sizes = _meta((400, 300), (401, 300))
     assert copies.copies(sizes, _unit([0, np.degrees(np.arccos(0.979))]), 0.98).empty
     assert (
         len(copies.copies(sizes, _unit([0, np.degrees(np.arccos(0.981))]), 0.98)) == 2
@@ -82,13 +82,24 @@ def test_chain_links_photos_that_are_far_apart():
     assert (out["cos"] >= 0.98).all()
 
 
-def test_equal_pixels_keep_the_smallest_fileid():
-    """A tie in w*h goes to the smallest fileid."""
+def test_equal_pixels_are_not_copies():
+    """Two photos with equal w*h and cos 1 form no group."""
     out = copies.copies(
         _meta((400, 300), (400, 300), fileid=[9, 5]), _unit([0, 0]), 0.98
     )
-    assert out["group"].tolist() == [5, 5]
-    assert out["fileid"].tolist() == [5, 9]
+    assert out.empty
+
+
+def test_member_needs_fewer_pixels_than_the_keeper():
+    """An equal-pixel photo next to a larger keeper is left out."""
+    out = copies.copies(
+        _meta((400, 300), (400, 300), (800, 600)), _unit([0, 0, 0]), 0.98
+    )
+    assert out["fileid"].tolist() == [3, 1, 2]
+    out = copies.copies(
+        _meta((800, 600), (800, 600), (400, 300)), _unit([0, 0, 0]), 0.98
+    )
+    assert out["fileid"].tolist() == [1, 3]
 
 
 def test_groups_are_ordered_by_keeper_and_singles_are_left_out():

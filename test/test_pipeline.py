@@ -607,6 +607,11 @@ def test_cos_param_reaches_the_file(library, tmp_path):
     for cos in (0.98, 1.0):
         (tmp_path / str(cos)).mkdir()
         runner = _setup(tmp_path / str(cos), library, copies={"cos": cos})
+        manifest = runner.state / "export" / "manifest.tsv"
+        rows = [ln.split("\t") for ln in manifest.read_text().splitlines()]
+        for row in rows:
+            row[5] = str(int(row[5]) + int(row[0]) % 7)
+        manifest.write_text("".join("\t".join(r) + "\n" for r in rows))
         runner(str(year))
         sizes[cos] = len(
             pd.read_csv(runner.state / "select" / f"{year}.copies.tsv", sep="\t")

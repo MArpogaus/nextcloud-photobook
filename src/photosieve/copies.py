@@ -39,7 +39,8 @@ def copies(meta: pd.DataFrame, emb: np.ndarray, cos: float) -> pd.DataFrame:
     -------
     pd.DataFrame
         ``COLUMNS``, one row per member of a group of two or more photos whose
-        ``cos`` to the keeper reaches ``cos``.
+        ``cos`` to the keeper reaches ``cos`` and that have fewer pixels than
+        the keeper.
         The group is the fileid of its keeper; the keeper comes first, then
         the members by falling ``cos`` to the keeper.
     """
@@ -61,8 +62,11 @@ def copies(meta: pd.DataFrame, emb: np.ndarray, cos: float) -> pd.DataFrame:
     rows = np.flatnonzero(np.bincount(comp)[comp] > 1)
     top = order[first][comp[rows]]
     sim = np.einsum("ij,ij->i", emb[rows], emb[top]).astype(float)
-    kept = (rows == top) | (sim >= cos - 1e-5)
+    pix = w.astype(np.int64) * h
+    kept = (rows == top) | ((sim >= cos - 1e-5) & (pix[rows] < pix[top]))
     rows, top, sim = rows[kept], top[kept], sim[kept]
+    alone = np.bincount(top, minlength=len(fileid))[top] < 2
+    rows, top, sim = rows[~alone], top[~alone], sim[~alone]
     out = pd.DataFrame(
         {
             "group": fileid[top],
