@@ -186,10 +186,8 @@ def _targets(params: dict, target: str) -> list[int]:
     return [int(target)]
 
 
-def _used(
-    params: dict, targets: list[int], configs: dict, target: str = ""
-) -> list[int]:
-    names = (_names(params, t, c, target) for t in targets for c in configs.values())
+def _used(params: dict, targets: list[int], configs: dict) -> list[int]:
+    names = (_names(params, t, c) for t in targets for c in configs.values())
     return sorted({*targets, *(n for group in names for n in group)})
 
 
@@ -552,7 +550,7 @@ def run(target: str, src: Path, state: Path) -> int:
             features["embedder"], Path(features["weights"]), features["model_sha256"]
         )
     )
-    used = _used(params, _targets(params, target), configs, target)
+    used = _used(params, _targets(params, target), configs)
 
     def prepare(year: int) -> None:
         split(manifest, year, state, _window(params["window"], year))

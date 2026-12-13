@@ -450,17 +450,6 @@ class TestPreflight:
             evaluate({"a": two})
 
 
-def test_evaluate_uses_book_years_after_a_test_year():
-    """Only the evaluate target trains a test year on later book years."""
-    params = {
-        "books": {"book_years": [2022, 2023, 2024]},
-        "assisted": {"assisted_years": []},
-    }
-    configs = {"a": {"train": {"n_years": 2}}}
-    assert run._used(params, [2022], configs, "evaluate") == [2022, 2023, 2024]
-    assert run._used(params, [2022], configs, "2022") == [2022]
-
-
 class TestQualityCache:
     """The quality features are reused for each photo."""
 
