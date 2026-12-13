@@ -160,6 +160,27 @@ class TestBacktest:
             assert year not in names
             assert set(names) <= set(books)
 
+    def test_later_assisted_year_never_trains_an_earlier_test_year(
+        self, years, library, monkeypatch
+    ):
+        """Guard the wiring: backtest passes the assisted years to blind_rank."""
+        _, truth = library
+        books = truth["years"]
+        assisted = books[-1]
+        seen = []
+
+        def spy(train, config):
+            seen.append([y.year for y in train])
+            return fit(train, config)
+
+        fit = metrics.fit
+        monkeypatch.setattr(metrics, "fit", spy)
+        cfg = variant("moment")
+        cfg["train"]["n_years"] = len(books)
+        metrics.backtest(years, books, [assisted], cfg)
+        assert len(seen) == len(books) - 1
+        assert all(assisted not in names for names in seen)
+
     def test_planted_taste_passes(self, years, library):
         """Known truth: the planted taste beats every baseline.
 
