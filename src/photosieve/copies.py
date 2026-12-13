@@ -42,7 +42,7 @@ def copies(meta: pd.DataFrame, emb: np.ndarray, cos: float) -> pd.DataFrame:
     """
     fileid = meta["fileid"].to_numpy()
     w, h = meta["w"].to_numpy(), meta["h"].to_numpy()
-    ratio = w / np.maximum(h, 1)
+    ratio = np.where((w > 0) & (h > 0), w / np.maximum(h, 1), np.nan)
 
     def similar(rows: slice) -> np.ndarray:
         a, b = ratio[rows, None], ratio[None, :]

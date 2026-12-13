@@ -53,7 +53,6 @@ from photosieve.transparency import write_shown
 from photosieve.trips import table, with_overrides
 
 # %% Globals
-COPY_COS = 0.98
 KEYS = ["fileid", "etag", "preview"]
 CHECKPOINT_SECONDS = 600
 QUALITY_FILE = [*KEYS, "dhash", *QUALITY_COLUMNS, "features_version"]
@@ -263,7 +262,7 @@ def _check_tau(configs: dict) -> None:
 
 def _check_copies(params: dict) -> None:
     _check_number(
-        params.get("copies", {}).get("cos", COPY_COS),
+        (params.get("copies") or {}).get("cos"),
         "params",
         "copies.cos",
         lambda v: 0 < v <= 1,
@@ -481,7 +480,7 @@ def select_year(year: int, state: Path, params: dict, config: dict) -> None:
     ids, summary, photos = plan(years, year, books, config, int(params["k"]))
     summary = {"variant": params["variant"], **summary}
     target = years[year]
-    cos = params.get("copies", {}).get("cos", COPY_COS)
+    cos = params["copies"]["cos"]
     _write_select(
         state, year, ids, summary, photos, copies(target.meta, target.emb, cos)
     )

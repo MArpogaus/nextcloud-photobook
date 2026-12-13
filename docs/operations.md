@@ -34,6 +34,7 @@ Edit the parameters with
 | `variant` | Variant that the yearly run uses. The name rule of `variants` applies. |
 | `k` | Number of suggestions, at most 500. 0 gives 2 x the median book size, clipped to 200 to 500. |
 | `window` | Optional. First and last day per year, for example `2026: [2026-11-06, 2026-11-25]`. The year keeps only these photos, for a quick look at one trip. Set `trips.home` with it: a window holds no home photos. A windowed run reports the reused rows of the whole year, also those outside the window. |
+| `copies.cos` | Smallest cosine of two strict copies, a number in (0, 1]; the template sets 0.98. |
 | `trips` | Optional. Overrides the trip thresholds of the variants: `away_km` (50), `min_days` (2), `max_gap_days` (1), `cell_deg` (0.1) and `home` (`[lat, lon]`; empty estimates it per year). |
 
 The variant files in the image (`params/<variant>.yaml`) hold the

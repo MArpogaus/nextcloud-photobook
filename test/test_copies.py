@@ -34,6 +34,14 @@ def test_other_aspect_is_not_linked():
     assert copies.copies(_meta((400, 300), (900, 600)), _unit([0, 0]), 0.98).empty
 
 
+def test_unknown_size_is_not_linked():
+    """A photo with a width or height of 0 is never a strict copy."""
+    out = copies.copies(
+        _meta((0, 0), (0, 0), (100, 100), (0, 50)), _unit([0] * 4), 0.98
+    )
+    assert out.empty
+
+
 def test_rotated_copy_is_not_linked():
     """A portrait and a landscape photo with the same pixels stay apart."""
     assert copies.copies(_meta((400, 300), (300, 400)), _unit([0, 0]), 0.98).empty

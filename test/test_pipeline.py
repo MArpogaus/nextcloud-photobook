@@ -574,6 +574,13 @@ def test_bad_cos_stops_the_run(library, tmp_path, cos):
     assert "copies.cos of params must be a number in (0, 1]" in proc.stderr
 
 
+@pytest.mark.parametrize("params", [{}, {"copies": None}, {"copies": {}}])
+def test_missing_cos_fails_the_check(params):
+    """copies.cos has no default in the code: params.yaml must set it."""
+    with pytest.raises(ValueError, match=r"copies\.cos of params must be a number"):
+        driver._check_copies(params)
+
+
 @pytest.mark.parametrize("cos", [1, 1.0, 0.01, 0.98])
 def test_good_cos_passes_the_check(cos):
     """The check accepts every number above 0 up to and including 1."""
