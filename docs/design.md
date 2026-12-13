@@ -71,9 +71,8 @@ in `docs/design.md` there.
 The engine reads these inputs and writes these outputs in `/state`:
 
 - `export/manifest.tsv`: the manifest, a TSV without header, one row
-  per photo of one user, `ORDER BY fileid`. Columns, in this order:
-  `fileid, etag, year, datetaken, epoch, w, h, lat, lon, favorite,
-  preview, faces, face_max_area, place`. `preview` is the path relative
+  per photo of one user, `ORDER BY fileid`. The columns, in order, are
+  in `test/golden/columns.txt`. `preview` is the path relative
   to the preview root, empty when missing.
 - The preview root. The adapter mounts it read-only at `/previews`. The engine joins
   it with `preview`. The path is `c1/c2/c3/c4/c5/c6/c7/<fileid>/<file>`,
@@ -105,9 +104,9 @@ Python package `photosieve` with a small driver. Layout:
 
 - `src/photosieve/`: `data.py` (manifest, split, preview loading),
   `features.py` (embedding, quality), `models.py` (moments, training,
-  scoring, selection), `metrics.py` (recall, baselines, report table),
-  `run.py` (the driver), `simulations.py` (synthetic data with known
-  truth).
+  scoring, selection), `metrics.py` (recall, baselines, report table).
+  It also holds `run.py` (the driver) and `simulations.py` (synthetic
+  data with known truth).
 - `params.yaml` (template of the host values), `params/features.yaml`
   (image values), `params/<variant>.yaml`.
 
@@ -323,13 +322,13 @@ photo replaces it.
   its photos.
   Months first, so that a holiday of a few weeks does not beat a home
   with sparse GPS photos. The variant config holds
-  the thresholds; a `trips` block in `params.yaml` overrides them and
+  the thresholds. A `trips` block in `params.yaml` overrides them and
   can fix the home (`trips.home: [lat, lon]`), since the variant files
   come from the image.
 - A day is away when the median distance of its GPS photos from home
   exceeds `away_km` (50). A trip is a run of away days. Days without
   GPS photos inside the run join it while the gap between away days is
-  at most `max_gap_days` (1); a home day ends the run. A trip lasts at
+  at most `max_gap_days` (1). A home day ends the run. A trip lasts at
   least `min_days` (2). All photos of its local dates belong to it,
   GPS or not. Its place is the most frequent `place` of its photos; its
   distance is the median distance of its away photos from home.
@@ -426,18 +425,18 @@ slower (estimate):
 
 0. The user's go (given 2026-12-12: "when converged and no open
    blockers start implementing the MVP").
-1. Step 1: repo `nextcloud-photobook`, the export query and the S1 queries
-   first, engine and tests on synthetic data, image and CI.
-   User-owned actions: create the GitHub repo and allow pushes, add
-   the secret `SIGNING_SECRET` of the environment `release`, set the package visibility
-   (Q2). The user runs S1, then the backtest on the host; the agent runs
-   S2 on the test VM.
+1. Step 1: repo `nextcloud-photobook`. First the S1 queries, then the
+   engine and tests on synthetic data, then image and CI.
+   The user creates the GitHub repo and allows pushes. The user adds
+   the secret `SIGNING_SECRET` of the environment `release` and sets
+   the package visibility (Q2). The user runs S1, then the backtest on
+   the host. The agent runs S2 on the test VM.
 2. After a pass in S6: step 2, with the selfhosted cycle. The cycle is
    a fresh VM, a deploy, a second deploy with `changed=0` and
    `functional_test.sh`. The test checks that the unit exists and is
    inactive, that `data/photobook` is a 0700 subvolume, and the logind
    session count. A tagged release and a submodule pin follow.
-3. The bridge and the app, 0.2.0. The path unit joins S2.
+3. The bridge and the app, 0.2.0: done in rueckschau.
 4. Trips and the variant `event`, 0.3.0. The next steps and the
    feature backlog are in `docs/backlog.md`.
 

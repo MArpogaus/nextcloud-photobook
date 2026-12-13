@@ -115,13 +115,8 @@ run0 systemd-run --unit=photobook-backtest --collect \
 | Task | Command |
 |---|---|
 | Follow the log | `run0 journalctl -u photobook-backtest -f` |
-| Stop | `run0 systemctl --machine=nextcloud@ --user stop photobook-run`; started in the app: `run0 systemctl stop nextcloud-photobook@evaluate.service` |
+| Stop | `run0 systemctl --machine=nextcloud@ --user stop photobook-run` |
 | Read the result | `ncu sh -c 'cat ~/data/photobook/evaluate/*.txt'` |
-
-Once the units exist, start the backtest with "Run the backtest" in the app or with
-`run0 systemctl start --no-block nextcloud-photobook@evaluate.service`
-instead. The command above reports to the app as well, if the bridge
-script is in `~/bin`.
 
 The embed step prints the photos that it reuses and embeds. Then it
 prints a line every 30 s with the photos done, the rate and the minutes
@@ -167,6 +162,6 @@ photos without a preview; backfill them with `occ preview:generate-all`, then ru
 the year again. Review the suggestions in Memories, Tags,
 `photobook-<year>`, and mark the photos for the book as favorites. A
 second run changes the tag only after new photos, a new K or a new
-variant. After the book, remove the tag: find its id with
-`ncu podman exec -u www-data nextcloud-app php occ tag:list`, then run
+variant. After the book, remove the tag. Find its id with
+`ncu podman exec -u www-data nextcloud-app php occ tag:list`. Then run
 `ncu podman exec -u www-data nextcloud-app php occ tag:delete <id>`.
