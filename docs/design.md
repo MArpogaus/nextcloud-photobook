@@ -279,18 +279,21 @@ photo replaces it.
   `first_date` and `slot`. A run adds a row for each pick that the file
   does not list. It never changes or removes a row.
 - Strict copies (R8): `select/<year>.copies.tsv` lists the photos of one
-  year that show the same picture. The engine links two photos when two
+  year that show the same picture. The engine links two photos when three
   tests pass. The cosine of their embeddings is at least `copies.cos`
   (the template sets 0.98). Their aspect ratios, as stored, differ by at
-  most 1 %. A rotated copy is not linked. Linked photos form a group.
+  most 1 %. Their capture times (`epoch`) differ by at most 2 s. A
+  rotated copy is not linked. Another shot of the same scene, for example
+  a burst or a long exposure, is not linked. Linked photos form a group.
   The keeper has the most pixels; with equal pixels it has the smallest
   fileid. The group id is the fileid of the keeper. A member has fewer
   pixels than the keeper, so photos with equal pixels are not copies. A
-  group without such a member is not in the file. A photo that links to
-  the group only through a chain, with a `cos` to the keeper below
-  `copies.cos`, is not in the file. The file has one row per member, the
-  keeper first, then the members by falling `cos` to the keeper. The
-  columns are in `test/golden/copies_columns.txt`. Photos without an
+  group without such a member is not in the file. Some photos link to
+  the group only through a chain. Such a photo is not in the file when
+  its `cos` to the keeper is below `copies.cos`. It is also not in the
+  file when its capture time is more than 2 s from the keeper. The file
+  has one row per member, the keeper first, then the members by falling
+  `cos` to the keeper. The columns are in `test/golden/copies_columns.txt`. Photos without an
   embedding are not in the file. The engine does not look at favorites:
   the app must refuse to delete a favorite when it applies a group.
 

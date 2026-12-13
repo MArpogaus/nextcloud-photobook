@@ -2,8 +2,9 @@
 """Strict copies: photos of one year that show the same picture.
 
 Two photos are linked when their cosine similarity is at least ``cos``
-and their aspect ratios differ by at most 1 %, as stored: a rotated copy
-is no strict copy. The linked photos form a group. Its keeper is the
+their aspect ratios differ by at most 1 %, as stored, and their capture
+times differ by at most 2 s: a rotated copy or another shot of the same
+scene is no strict copy. The linked photos form a group. Its keeper is the
 photo with the most pixels, then the smallest fileid. A member that
 reaches the keeper only through a chain, with a cosine to the keeper below
 ``cos``, is left out.
@@ -20,6 +21,7 @@ from photosieve.motives import pairs
 # %% Globals
 COLUMNS = ("group", "fileid", "keeper", "cos", "w", "h")
 ASPECT = 0.01
+SAME_S = 2
 
 
 # %% Public functions
@@ -29,7 +31,7 @@ def copies(meta: pd.DataFrame, emb: np.ndarray, cos: float) -> pd.DataFrame:
     Parameters
     ----------
     meta : pd.DataFrame
-        Columns ``fileid``, ``w`` and ``h``.
+        Columns ``fileid``, ``epoch``, ``w`` and ``h``.
     emb : np.ndarray
         L2-normalized embeddings in the same row order.
     cos : float
@@ -45,11 +47,13 @@ def copies(meta: pd.DataFrame, emb: np.ndarray, cos: float) -> pd.DataFrame:
     """
     fileid = meta["fileid"].to_numpy()
     w, h = meta["w"].to_numpy(), meta["h"].to_numpy()
+    epoch = meta["epoch"].to_numpy(dtype=float)
     ratio = np.where((w > 0) & (h > 0), w / np.maximum(h, 1), np.nan)
 
     def similar(rows: slice) -> np.ndarray:
         a, b = ratio[rows, None], ratio[None, :]
-        return np.abs(a - b) <= ASPECT * np.maximum(a, b)
+        same = np.abs(epoch[rows, None] - epoch[None, :]) <= SAME_S
+        return same & (np.abs(a - b) <= ASPECT * np.maximum(a, b))
 
     src, dst = pairs(emb, cos - 1e-5, similar)
     graph = coo_array(
@@ -62,7 +66,8 @@ def copies(meta: pd.DataFrame, emb: np.ndarray, cos: float) -> pd.DataFrame:
     rows = np.flatnonzero(np.bincount(comp)[comp] > 1)
     top = order[first][comp[rows]]
     sim = np.einsum("ij,ij->i", emb[rows], emb[top]).astype(float)
-    kept = (rows == top) | ((sim >= cos - 1e-5) & (pix[rows] < pix[top]))
+    near = np.abs(epoch[rows] - epoch[top]) <= SAME_S
+    kept = (rows == top) | ((sim >= cos - 1e-5) & (pix[rows] < pix[top]) & near)
     rows, top, sim = rows[kept], top[kept], sim[kept]
     alone = np.bincount(top, minlength=len(fileid))[top] < 2
     rows, top, sim = rows[~alone], top[~alone], sim[~alone]

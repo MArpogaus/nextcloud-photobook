@@ -13,10 +13,11 @@ def _unit(degrees):
     return np.stack([np.cos(rad), np.sin(rad)], axis=1).astype(np.float32)
 
 
-def _meta(*sizes, fileid=None):
+def _meta(*sizes, fileid=None, epoch=None):
     w, h = np.array(sizes, dtype=int).reshape(-1, 2).T
     ids = np.arange(1, len(w) + 1) if fileid is None else np.array(fileid)
-    return pd.DataFrame({"fileid": ids, "w": w, "h": h})
+    when = np.zeros(len(w), dtype=int) if epoch is None else np.array(epoch)
+    return pd.DataFrame({"fileid": ids, "epoch": when, "w": w, "h": h})
 
 
 def test_pair_is_linked_and_the_larger_photo_keeps():
@@ -40,6 +41,20 @@ def test_unknown_size_is_not_linked():
         _meta((0, 0), (0, 0), (100, 100), (0, 50)), _unit([0] * 4), 0.98
     )
     assert out.empty
+
+
+def test_other_shot_of_the_scene_is_not_linked():
+    """A smaller photo taken 3 s after the keeper is another shot, no copy."""
+    sizes = ((800, 600), (400, 300))
+    assert copies.copies(_meta(*sizes, epoch=[0, 3]), _unit([0, 0]), 0.98).empty
+    assert len(copies.copies(_meta(*sizes, epoch=[0, 2]), _unit([0, 0]), 0.98)) == 2
+
+
+def test_chain_member_far_in_time_from_the_keeper_is_left_out():
+    """C links to B within 2 s but is 4 s from the keeper A: it is left out."""
+    meta = _meta((800, 600), (700, 525), (600, 450), epoch=[0, 2, 4])
+    out = copies.copies(meta, _unit([0, 0, 0]), 0.98)
+    assert out["fileid"].tolist() == [1, 2]
 
 
 def test_rotated_copy_is_not_linked():
