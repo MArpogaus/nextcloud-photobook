@@ -59,6 +59,7 @@ def _hint(new):
         f"{YEAR}.txt",
         f"{YEAR}.trips.txt",
         f"{YEAR}.photos.tsv",
+        f"{YEAR}.copies.tsv",
         "report-moment.txt",
         "manifest.tsv",
     ],

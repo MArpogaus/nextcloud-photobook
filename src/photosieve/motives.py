@@ -13,6 +13,8 @@ motive.
 """
 
 # %% Imports
+from collections.abc import Callable
+
 import numpy as np
 from scipy.cluster.hierarchy import fcluster, linkage
 from scipy.sparse import coo_array
@@ -55,16 +57,8 @@ def _merge_copies(
     if len(fileid) == 0:
         return label
     _, node = np.unique(label, return_inverse=True)
-    emb = emb.astype(np.float32, copy=False)
-    bound = copy - 1e-5
-    src, dst = [], []
-    for start in range(0, len(fileid), BLOCK):
-        rows = slice(start, start + BLOCK)
-        hit = (emb[rows] @ emb.T >= bound) & (event[rows, None] != event[None, :])
-        i, j = np.nonzero(hit)
-        src.append(node[i + start])
-        dst.append(node[j])
-    src, dst = np.concatenate(src), np.concatenate(dst)
+    src, dst = pairs(emb, copy - 1e-5, lambda rows: event[rows, None] != event[None, :])
+    src, dst = node[src], node[dst]
     size = node.max() + 1
     graph = coo_array(
         (np.ones(len(src), dtype=np.int8), (src, dst)), shape=(size, size)
@@ -74,6 +68,41 @@ def _merge_copies(
 
 
 # %% Public functions
+def pairs(
+    emb: np.ndarray,
+    bound: float,
+    allow: Callable[[slice], np.ndarray] | None = None,
+) -> tuple[np.ndarray, np.ndarray]:
+    """Return the row pairs with a cosine similarity of at least ``bound``.
+
+    Parameters
+    ----------
+    emb : np.ndarray
+        L2-normalized embeddings.
+    bound : float
+        Smallest cosine similarity of a pair.
+    allow : Callable[[slice], np.ndarray] or None, optional
+        Maps a block of rows to a boolean matrix against all rows; only
+        pairs where it is true count. By default every pair counts.
+
+    Returns
+    -------
+    tuple[np.ndarray, np.ndarray]
+        Row indices of both sides of each pair; a row pairs with itself.
+    """
+    emb = emb.astype(np.float32, copy=False)
+    src, dst = [np.zeros(0, dtype=np.int64)], [np.zeros(0, dtype=np.int64)]
+    for start in range(0, len(emb), BLOCK):
+        rows = slice(start, start + BLOCK)
+        hit = emb[rows] @ emb.T >= bound
+        if allow is not None:
+            hit &= allow(rows)
+        i, j = np.nonzero(hit)
+        src.append(i + start)
+        dst.append(j)
+    return np.concatenate(src), np.concatenate(dst)
+
+
 def group_ids(fileid: np.ndarray, group: np.ndarray) -> np.ndarray:
     """Return the smallest fileid of the group of each photo."""
     unique, inverse = np.unique(group, return_inverse=True)

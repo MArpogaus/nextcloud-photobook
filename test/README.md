@@ -37,6 +37,7 @@ The tests of the Nextcloud app and the host scripts are in the
 | `test_surprise.py` | The surprise budget, the quality floor, the stable draw |
 | `test_scenes.py` | Scene ids and the gap limit, the cap with kept favorites, refill and surprise, the table column, the plan and the backtest |
 | `test_transparency.py` | The photos table covers every photo; the shown file only grows |
+| `test_copies.py` | The strict-copy groups: link rule, keeper, order, blocks |
 | `test_trips.py` | Distances, home, trip detection on planted trips, events, the quota exponent and limits, the event selection, `params.yaml` overrides |
 | `test_pipeline.py` | S5: the driver through the entry point: select, a rerun that reuses every row, evaluate, config checks (target, variant name, k, assisted years) |
 | `test_golden.py` | The golden files of `test/golden/`: manifest rows of the selected photos, the outputs and the evaluate report of one small run and the manifest reader |

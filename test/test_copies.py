@@ -1,0 +1,116 @@
+"""Tests of photosieve.copies and its file in the yearly run."""
+
+import numpy as np
+import pandas as pd
+from conftest import REPO
+
+from photosieve import copies
+from photosieve.copies import COLUMNS
+
+
+def _unit(degrees):
+    rad = np.radians(np.asarray(degrees, dtype=np.float64))
+    return np.stack([np.cos(rad), np.sin(rad)], axis=1).astype(np.float32)
+
+
+def _meta(*sizes, fileid=None):
+    w, h = np.array(sizes, dtype=int).reshape(-1, 2).T
+    ids = np.arange(1, len(w) + 1) if fileid is None else np.array(fileid)
+    return pd.DataFrame({"fileid": ids, "w": w, "h": h})
+
+
+def test_pair_is_linked_and_the_larger_photo_keeps():
+    """Two equal-aspect photos with cos 1 form one group; the larger is keeper."""
+    out = copies.copies(_meta((400, 300), (800, 600)), _unit([0, 0]), 0.98)
+    assert out["group"].tolist() == [2, 2]
+    assert out["fileid"].tolist() == [2, 1]
+    assert out["keeper"].tolist() == [1, 0]
+    assert out["cos"].tolist() == [1.0, 1.0]
+    assert list(out.columns) == list(COLUMNS)
+
+
+def test_other_aspect_is_not_linked():
+    """The same picture at 4:3 and at 3:2 is no strict copy."""
+    assert copies.copies(_meta((400, 300), (900, 600)), _unit([0, 0]), 0.98).empty
+
+
+def test_rotated_copy_is_not_linked():
+    """A portrait and a landscape photo with the same pixels stay apart."""
+    assert copies.copies(_meta((400, 300), (300, 400)), _unit([0, 0]), 0.98).empty
+
+
+def test_aspect_within_one_percent_is_linked():
+    """An aspect ratio that differs by less than 1 % links."""
+    out = copies.copies(_meta((1000, 750), (1005, 750)), _unit([0, 0]), 0.98)
+    assert len(out) == 2
+
+
+def test_cos_just_below_the_bound_is_not_linked():
+    """A pair at cos 0.979 stays apart at 0.98; a pair at 0.981 links."""
+    sizes = _meta((400, 300), (400, 300))
+    assert copies.copies(sizes, _unit([0, np.degrees(np.arccos(0.979))]), 0.98).empty
+    assert (
+        len(copies.copies(sizes, _unit([0, np.degrees(np.arccos(0.981))]), 0.98)) == 2
+    )
+
+
+def test_transitive_group_of_three_orders_members_by_cos():
+    """A links to B and C; the members follow the keeper by falling cos."""
+    emb = _unit([0, np.degrees(np.arccos(0.985)), np.degrees(np.arccos(0.99))])
+    out = copies.copies(_meta((800, 600), (400, 300), (600, 450)), emb, 0.98)
+    assert out["group"].tolist() == [1, 1, 1]
+    assert out["fileid"].tolist() == [1, 3, 2]
+    assert out["keeper"].tolist() == [1, 0, 0]
+    assert out["cos"].tolist() == [1.0, 0.99, 0.985]
+
+
+def test_chain_links_photos_that_are_far_apart():
+    """C is not close to the keeper A but joins through B."""
+    angle = np.degrees(np.arccos(0.985))
+    emb = _unit([0, angle, 2 * angle])
+    out = copies.copies(_meta((800, 600), (700, 525), (600, 450)), emb, 0.98)
+    assert out["group"].tolist() == [1, 1, 1]
+    assert out["cos"].tolist() == sorted(out["cos"], reverse=True)
+    assert out["cos"].iloc[-1] < 0.98
+
+
+def test_equal_pixels_keep_the_smallest_fileid():
+    """A tie in w*h goes to the smallest fileid."""
+    out = copies.copies(
+        _meta((400, 300), (400, 300), fileid=[9, 5]), _unit([0, 0]), 0.98
+    )
+    assert out["group"].tolist() == [5, 5]
+    assert out["fileid"].tolist() == [5, 9]
+
+
+def test_groups_are_ordered_by_keeper_and_singles_are_left_out():
+    """Two groups and one single photo: rows by group id, the single is absent."""
+    emb = _unit([0, 90, 0, 90, 45])
+    meta = _meta((400, 300), (400, 300), (800, 600), (800, 600), (400, 300))
+    out = copies.copies(meta, emb, 0.98)
+    assert out["group"].tolist() == [3, 3, 4, 4]
+    assert out["fileid"].tolist() == [3, 1, 4, 2]
+
+
+def test_empty_year_gives_an_empty_table():
+    """No photos, no rows, the header stays."""
+    out = copies.copies(_meta(), np.zeros((0, 2), np.float32), 0.98)
+    assert out.empty
+    assert list(out.columns) == list(COLUMNS)
+
+
+def test_blocks_do_not_change_the_links(monkeypatch):
+    """A block size of 2 gives the same groups as one block."""
+    angle = np.degrees(np.arccos(0.99))
+    emb = _unit([0, 90, angle, 90 + angle, -angle])
+    meta = _meta(*[(400 + i, 300) for i in range(5)])
+    whole = copies.copies(meta, emb, 0.98)
+    monkeypatch.setattr("photosieve.motives.BLOCK", 2)
+    assert copies.copies(meta, emb, 0.98).equals(whole)
+    assert len(whole) == 5
+
+
+def test_columns_file_names_the_columns():
+    """golden/copies_columns.txt is the column list of the file."""
+    names = (REPO / "test" / "golden" / "copies_columns.txt").read_text().split("\n")
+    assert names == [*COLUMNS, ""]

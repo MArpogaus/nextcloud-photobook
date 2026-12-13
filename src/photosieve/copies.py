@@ -1,0 +1,73 @@
+# %% Description
+"""Strict copies: photos of one year that show the same picture.
+
+Two photos are linked when their cosine similarity is at least ``cos``
+and their aspect ratios differ by at most 1 %, as stored: a rotated copy
+is no strict copy. The linked photos form a group. Its keeper is the
+photo with the most pixels, then the smallest fileid.
+"""
+
+# %% Imports
+import numpy as np
+import pandas as pd
+from scipy.sparse import coo_array
+from scipy.sparse.csgraph import connected_components
+
+from photosieve.motives import pairs
+
+# %% Globals
+COLUMNS = ("group", "fileid", "keeper", "cos", "w", "h")
+ASPECT = 0.01
+
+
+# %% Public functions
+def copies(meta: pd.DataFrame, emb: np.ndarray, cos: float) -> pd.DataFrame:
+    """Return the members of the groups of strict copies of one year.
+
+    Parameters
+    ----------
+    meta : pd.DataFrame
+        Columns ``fileid``, ``w`` and ``h``.
+    emb : np.ndarray
+        L2-normalized embeddings in the same row order.
+    cos : float
+        Smallest cosine similarity of two copies.
+
+    Returns
+    -------
+    pd.DataFrame
+        ``COLUMNS``, one row per member of a group of two or more photos.
+        The group is the fileid of its keeper; the keeper comes first, then
+        the members by falling ``cos`` to the keeper.
+    """
+    fileid = meta["fileid"].to_numpy()
+    w, h = meta["w"].to_numpy(), meta["h"].to_numpy()
+    ratio = w / np.maximum(h, 1)
+
+    def similar(rows: slice) -> np.ndarray:
+        a, b = ratio[rows, None], ratio[None, :]
+        return np.abs(a - b) <= ASPECT * np.maximum(a, b)
+
+    src, dst = pairs(emb, cos - 1e-5, similar)
+    graph = coo_array(
+        (np.ones(len(src), dtype=np.int8), (src, dst)), shape=(len(fileid),) * 2
+    )
+    _, comp = connected_components(graph, directed=False)
+    order = np.lexsort((fileid, -(w.astype(np.int64) * h)))
+    _, first = np.unique(comp[order], return_index=True)
+    rows = np.flatnonzero(np.bincount(comp)[comp] > 1)
+    top = order[first][comp[rows]]
+    out = pd.DataFrame(
+        {
+            "group": fileid[top],
+            "fileid": fileid[rows],
+            "keeper": (rows == top).astype(int),
+            "cos": np.einsum("ij,ij->i", emb[rows], emb[top]).astype(float).round(4),
+            "w": w[rows],
+            "h": h[rows],
+        }
+    )
+    out = out.sort_values(
+        ["group", "keeper", "cos", "fileid"], ascending=[True, False, False, True]
+    )
+    return out[list(COLUMNS)].reset_index(drop=True)

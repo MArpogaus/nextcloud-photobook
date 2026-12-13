@@ -17,6 +17,7 @@ from conftest import REPO, variant
 
 from photosieve import data, features, trips
 from photosieve import run as driver
+from photosieve.copies import COLUMNS
 
 pytestmark = pytest.mark.slow
 
@@ -562,3 +563,43 @@ def test_scene_keys_pass_the_check(gap, cap):
     """The check accepts a positive number and a positive integer; no keys pass too."""
     select = {"scene_gap_s": gap, "per_scene": cap}
     driver._check_scene({"motive": {"select": select}, "moment": {"select": {}}})
+
+
+@pytest.mark.parametrize("cos", [0, 1.5, -0.2, "x", None, True, [0.9]])
+def test_bad_cos_stops_the_run(library, tmp_path, cos):
+    """A copies.cos that is no number in (0, 1] exits 2 before any split."""
+    run = _setup(tmp_path, library, copies={"cos": cos})
+    proc = run(str(run.truth["years"][-1]), check=False)
+    assert proc.returncode == 2
+    assert "copies.cos of params must be a number in (0, 1]" in proc.stderr
+
+
+@pytest.mark.parametrize("cos", [1, 1.0, 0.01, 0.98])
+def test_good_cos_passes_the_check(cos):
+    """The check accepts every number above 0 up to and including 1."""
+    driver._check_copies({"copies": {"cos": cos}})
+
+
+def test_yearly_run_writes_the_file_and_evaluate_does_not(library, tmp_path):
+    """A yearly run writes select/<year>.copies.tsv; evaluate writes none."""
+    runner = _setup(tmp_path, library)
+    runner("evaluate")
+    assert not list(runner.state.glob("select/*"))
+    year = runner.truth["years"][-1]
+    runner(str(year))
+    table = pd.read_csv(runner.state / "select" / f"{year}.copies.tsv", sep="\t")
+    assert list(table.columns) == list(COLUMNS)
+
+
+def test_cos_param_reaches_the_file(library, tmp_path):
+    """A copies.cos of 1.0 gives fewer rows than 0.98."""
+    year = library[1]["years"][-1]
+    sizes = {}
+    for cos in (0.98, 1.0):
+        (tmp_path / str(cos)).mkdir()
+        runner = _setup(tmp_path / str(cos), library, copies={"cos": cos})
+        runner(str(year))
+        sizes[cos] = len(
+            pd.read_csv(runner.state / "select" / f"{year}.copies.tsv", sep="\t")
+        )
+    assert sizes[1.0] < sizes[0.98]

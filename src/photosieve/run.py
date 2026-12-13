@@ -24,6 +24,7 @@ import numpy as np
 import pandas as pd
 import yaml
 
+from photosieve.copies import copies
 from photosieve.data import (
     load_year,
     read_list,
@@ -52,6 +53,7 @@ from photosieve.transparency import write_shown
 from photosieve.trips import table, with_overrides
 
 # %% Globals
+COPY_COS = 0.98
 KEYS = ["fileid", "etag", "preview"]
 CHECKPOINT_SECONDS = 600
 QUALITY_FILE = [*KEYS, "dhash", *QUALITY_COLUMNS, "features_version"]
@@ -259,6 +261,16 @@ def _check_tau(configs: dict) -> None:
             )
 
 
+def _check_copies(params: dict) -> None:
+    _check_number(
+        params.get("copies", {}).get("cos", COPY_COS),
+        "params",
+        "copies.cos",
+        lambda v: 0 < v <= 1,
+        "a number in (0, 1]",
+    )
+
+
 def _check_names(names: list) -> None:
     bad = [n for n in names if not VARIANT.fullmatch(str(n))]
     if bad:
@@ -290,7 +302,12 @@ def _check_evaluate(manifest: pd.DataFrame, params: dict, configs: dict) -> None
 
 
 def _write_select(
-    state: Path, year: int, ids: np.ndarray, summary: dict, photos: pd.DataFrame
+    state: Path,
+    year: int,
+    ids: np.ndarray,
+    summary: dict,
+    photos: pd.DataFrame,
+    same: pd.DataFrame,
 ) -> None:
     outdir = state / "select"
     outdir.mkdir(parents=True, exist_ok=True)
@@ -299,6 +316,7 @@ def _write_select(
     trips = table(year, summary["trips"], summary["outside_trips"])
     (outdir / f"{year}.trips.txt").write_text(trips + "\n")
     photos.to_csv(outdir / f"{year}.photos.tsv", sep="\t", index=False)
+    same.to_csv(outdir / f"{year}.copies.tsv", sep="\t", index=False)
     slot = photos.set_index("fileid")["slot"]
     write_shown(
         outdir / f"{year}.shown.tsv",
@@ -441,8 +459,9 @@ def quality_year(year: int, state: Path, features: dict, keep: pd.DataFrame) -> 
 def select_year(year: int, state: Path, params: dict, config: dict) -> None:
     """Rank one year and write ``select/<year>.*``.
 
-    The files are ``txt``, ``json``, ``trips.txt``, ``photos.tsv`` and
-    ``shown.tsv`` (see :mod:`photosieve.transparency`).
+    The files are ``txt``, ``json``, ``trips.txt``, ``photos.tsv``,
+    ``shown.tsv`` (see :mod:`photosieve.transparency`) and ``copies.tsv``
+    (see :mod:`photosieve.copies`).
 
     Parameters
     ----------
@@ -451,7 +470,8 @@ def select_year(year: int, state: Path, params: dict, config: dict) -> None:
     state : Path
         State directory with the split, embed and quality files.
     params : dict
-        Content of ``params.yaml``: ``books``, ``variant`` and ``k``.
+        Content of ``params.yaml``: ``books``, ``variant``, ``k`` and the
+        optional ``copies.cos``.
     config : dict
         Variant config with the trip overrides.
     """
@@ -460,7 +480,11 @@ def select_year(year: int, state: Path, params: dict, config: dict) -> None:
     years = {y: load_year(state, y) for y in {year, *names}}
     ids, summary, photos = plan(years, year, books, config, int(params["k"]))
     summary = {"variant": params["variant"], **summary}
-    _write_select(state, year, ids, summary, photos)
+    target = years[year]
+    cos = params.get("copies", {}).get("cos", COPY_COS)
+    _write_select(
+        state, year, ids, summary, photos, copies(target.meta, target.emb, cos)
+    )
     print(
         f"select {year}: {summary['selected']} of {summary['ranked']} photos, "
         f"{summary['kept_favorites']} favorites kept, "
@@ -535,6 +559,7 @@ def run(target: str, src: Path, state: Path) -> int:
             )
             for n in names
         }
+        _check_copies(params)
         _check_surprise(configs)
         _check_tau(configs)
         _check_scene(configs)

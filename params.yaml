@@ -6,3 +6,5 @@ assisted:
 variants: [topk, moment, event]
 variant: moment
 k: 0
+copies:
+  cos: 0.98
