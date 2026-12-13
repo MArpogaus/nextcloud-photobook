@@ -1,11 +1,11 @@
-"""Tests of the surprise picks in photobook.models.choose_slots."""
+"""Tests of the surprise picks in photosieve.models.choose_slots."""
 
 import numpy as np
 import pandas as pd
 
-from photobook.models import Ranker, choose, choose_slots, select
-from photobook.surprise import surprise
-from photobook.trips import TripRule, detect, events
+from photosieve.models import Ranker, choose, choose_slots, select
+from photosieve.surprise import surprise
+from photosieve.trips import TripRule, detect, events
 
 EXPLOIT = Ranker(rule=None, pipeline=None, years=[])
 SHARP = {fileid: 1.0 if fileid % 2 == 0 else 10.0 for fileid in range(1, 19)}

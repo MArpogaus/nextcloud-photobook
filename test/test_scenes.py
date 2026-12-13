@@ -1,15 +1,15 @@
-"""Tests of the scene cap (photobook.scenes) in the selection."""
+"""Tests of the scene cap (photosieve.scenes) in the selection."""
 
 import numpy as np
 import pandas as pd
 import pytest
 from conftest import variant
 
-from photobook import metrics, models, transparency
-from photobook.models import Ranker, choose_slots, select, select_events
-from photobook.scenes import scene_ids
-from photobook.surprise import surprise
-from photobook.trips import TripRule, detect, events
+from photosieve import metrics, models, transparency
+from photosieve.models import Ranker, choose_slots, select, select_events
+from photosieve.scenes import scene_ids
+from photosieve.surprise import surprise
+from photosieve.trips import TripRule, detect, events
 
 PLAIN = Ranker(rule=None, pipeline=None, years=[])
 EVENTS = Ranker(rule=None, pipeline=None, years=[], exponent=1.0)

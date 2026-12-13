@@ -1,12 +1,12 @@
-"""Tests of photobook.motives and the motive variant."""
+"""Tests of photosieve.motives and the motive variant."""
 
 import numpy as np
 import pytest
 from conftest import variant
 from sklearn.cluster import AgglomerativeClustering
 
-from photobook import metrics, models, motives
-from photobook.trips import TripRule, detect, events
+from photosieve import metrics, models, motives
+from photosieve.trips import TripRule, detect, events
 
 
 def _unit(degrees):

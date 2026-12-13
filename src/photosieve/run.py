@@ -1,7 +1,7 @@
 # %% Description
 """Driver: split, embed and quality of every year, then select or evaluate.
 
-``python -m photobook.run <year>|evaluate`` runs in the state directory.
+``python -m photosieve.run <year>|evaluate`` runs in the state directory.
 The embeddings and the quality features are cached for each photo, so a
 rerun computes only new or changed photos.
 """
@@ -24,14 +24,14 @@ import numpy as np
 import pandas as pd
 import yaml
 
-from photobook.data import (
+from photosieve.data import (
     load_year,
     read_list,
     read_manifest,
     split_year,
     year_rows,
 )
-from photobook.features import (
+from photosieve.features import (
     QUALITY_COLUMNS,
     Embedder,
     check_unreadable,
@@ -40,16 +40,16 @@ from photobook.features import (
     progress_printer,
     quality_table,
 )
-from photobook.metrics import (
+from photosieve.metrics import (
     backtest,
     backtest_training,
     backtest_years,
     check_backtest,
     report,
 )
-from photobook.models import check_target, check_training, plan, training_years
-from photobook.transparency import write_shown
-from photobook.trips import table, with_overrides
+from photosieve.models import check_target, check_training, plan, training_years
+from photosieve.transparency import write_shown
+from photosieve.trips import table, with_overrides
 
 # %% Globals
 KEYS = ["fileid", "etag", "preview"]
@@ -90,7 +90,7 @@ def _read_cache(path: Path, read: Callable[[Path], Any], empty: Any) -> Any:
         return read(path)
     except UNREADABLE as err:
         print(
-            f"photobook: cannot read {path}: {err!r}; computing in full",
+            f"photosieve: cannot read {path}: {err!r}; computing in full",
             file=sys.stderr,
         )
         return empty
@@ -317,7 +317,7 @@ def split(
     Parameters
     ----------
     manifest : pd.DataFrame
-        Output of :func:`photobook.data.read_manifest`.
+        Output of :func:`photosieve.data.read_manifest`.
     year : int
         Calendar year.
     state : Path
@@ -442,7 +442,7 @@ def select_year(year: int, state: Path, params: dict, config: dict) -> None:
     """Rank one year and write ``select/<year>.*``.
 
     The files are ``txt``, ``json``, ``trips.txt``, ``photos.tsv`` and
-    ``shown.tsv`` (see :mod:`photobook.transparency`).
+    ``shown.tsv`` (see :mod:`photosieve.transparency`).
 
     Parameters
     ----------
@@ -543,7 +543,7 @@ def run(target: str, src: Path, state: Path) -> int:
         else:
             _check_year(manifest, params, int(target), configs[params["variant"]])
     except ValueError as err:
-        print(f"photobook: {err}", file=sys.stderr)
+        print(f"photosieve: {err}", file=sys.stderr)
         return 2
     get_embedder = functools.cache(
         lambda: make_embedder(
@@ -583,12 +583,12 @@ def main(argv: list[str] | None = None) -> int:
     int
         Exit code.
     """
-    parser = argparse.ArgumentParser(prog="photobook.run", description=__doc__)
+    parser = argparse.ArgumentParser(prog="photosieve.run", description=__doc__)
     parser.add_argument("target", help="<year> or evaluate")
     target = parser.parse_args(argv).target
     if not TARGET.fullmatch(target):
         parser.error("target must be <year> or evaluate")
-    src = Path(os.environ.get("PHOTOBOOK_SRC", "/opt/photobook"))
+    src = Path(os.environ.get("PHOTOBOOK_SRC", "/opt/photosieve"))
     return run(target, src, Path.cwd())
 
 

@@ -15,8 +15,8 @@ import pytest
 import yaml
 from conftest import REPO, variant
 
-from photobook import data, features, trips
-from photobook import run as driver
+from photosieve import data, features, trips
+from photosieve import run as driver
 
 pytestmark = pytest.mark.slow
 
@@ -302,13 +302,13 @@ def test_only_the_years_a_target_needs_are_embedded(library, tmp_path, target, u
 
 
 def test_planted_modules_in_the_state_do_not_run(library, tmp_path):
-    """The state is writable; its yaml.py and photobook/ must not be imported."""
+    """The state is writable; its yaml.py and photosieve/ must not be imported."""
     run = _setup(tmp_path, library)
     marker = run.state / "planted"
     code = f"open({str(marker)!r}, 'a').close()\n"
     (run.state / "yaml.py").write_text(code)
-    (run.state / "photobook").mkdir()
-    (run.state / "photobook" / "__init__.py").write_text(code)
+    (run.state / "photosieve").mkdir()
+    (run.state / "photosieve" / "__init__.py").write_text(code)
     proc = run(str(run.truth["years"][-1]), check=False)
     assert proc.returncode == 0
     assert not marker.exists()
@@ -319,7 +319,7 @@ def test_missing_target_is_a_usage_error(library, tmp_path):
     run = _setup(tmp_path, library)
     proc = run(check=False)
     assert proc.returncode == 2
-    assert "usage: photobook.run" in proc.stderr
+    assert "usage: photosieve.run" in proc.stderr
 
 
 def _with_window(state, year, window):

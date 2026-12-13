@@ -31,13 +31,13 @@ dependencies = [
 description = "Photo book suggestions for a Nextcloud photo library, learned from earlier favorites"
 dynamic = ["version"]
 license = { text = "MIT" }
-name = "nextcloud-photobook"
+name = "photosieve"
 readme = "README.md"
 requires-python = ">=3.12"
 
 [project.optional-dependencies]
 develop = [
-  "nextcloud-photobook[test]",
+  "photosieve[test]",
   "commitizen",
   "pre-commit",
   "ruff"

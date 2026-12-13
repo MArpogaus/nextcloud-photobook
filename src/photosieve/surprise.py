@@ -9,8 +9,8 @@ from the seed, the year and the smallest fileid of the group.
 # %% Imports
 import numpy as np
 
-from photobook.motives import group_ids
-from photobook.scenes import SceneCap
+from photosieve.motives import group_ids
+from photosieve.scenes import SceneCap
 
 
 # %% Private helpers
@@ -72,7 +72,7 @@ def surprise(
     year : int
         Year to rank.
     scene : np.ndarray, optional
-        Scene id per photo (see :func:`photobook.scenes.scene_ids`).
+        Scene id per photo (see :func:`photosieve.scenes.scene_ids`).
     per_scene : int, optional
         Most picks per scene, ``picked`` included; no cap by default. A
         draw in a full scene is skipped, the next key takes its place.

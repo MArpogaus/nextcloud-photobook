@@ -12,7 +12,7 @@ import numpy as np
 import pandas as pd
 from PIL import Image
 
-from photobook.data import load_preview
+from photosieve.data import load_preview
 
 # %% Globals
 SIGLIP_ARCH = "vit_base_patch16_siglip_224"
@@ -49,7 +49,7 @@ def _images(
         try:
             yield int(fileid), load_preview(root, rel, size)
         except OSError as err:
-            print(f"photobook: cannot read {rel}: {err}", file=sys.stderr)
+            print(f"photosieve: cannot read {rel}: {err}", file=sys.stderr)
             yield int(fileid), None
 
 
@@ -67,7 +67,7 @@ def check_unreadable(files: pd.DataFrame, n_ok: int) -> None:
     Parameters
     ----------
     files : pd.DataFrame
-        Output of :func:`photobook.data.read_list`.
+        Output of :func:`photosieve.data.read_list`.
     n_ok : int
         Number of previews of ``files`` that have features, reused or new.
 
@@ -186,7 +186,7 @@ def quality_table(files: pd.DataFrame, root: Path) -> pd.DataFrame:
     Parameters
     ----------
     files : pd.DataFrame
-        Output of :func:`photobook.data.read_list`.
+        Output of :func:`photosieve.data.read_list`.
     root : Path
         Preview root.
 
@@ -212,7 +212,7 @@ class ThumbEmbedder:
     Attributes
     ----------
     decode_size : int
-        Long side that :func:`photobook.data.load_preview` decodes to.
+        Long side that :func:`photosieve.data.load_preview` decodes to.
     dim : int
         Length of an embedding.
     """
@@ -253,7 +253,7 @@ class SiglipEmbedder:
     Attributes
     ----------
     decode_size : int
-        Long side that :func:`photobook.data.load_preview` decodes to.
+        Long side that :func:`photosieve.data.load_preview` decodes to.
     dim : int
         Length of an embedding.
 
@@ -351,7 +351,7 @@ def embed_table(
     Parameters
     ----------
     files : pd.DataFrame
-        Output of :func:`photobook.data.read_list`.
+        Output of :func:`photosieve.data.read_list`.
     root : Path
         Preview root.
     embedder : Embedder

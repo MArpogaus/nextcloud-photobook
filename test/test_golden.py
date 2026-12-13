@@ -9,7 +9,7 @@ import pytest
 import yaml
 from conftest import REPO, _build_state, variant
 
-from photobook import data, run, simulations
+from photosieve import data, run, simulations
 
 GOLDEN = REPO / "test" / "golden"
 YEAR = 2024

@@ -1,4 +1,4 @@
-"""Tests of photobook.metrics."""
+"""Tests of photosieve.metrics."""
 
 import dataclasses
 
@@ -7,9 +7,9 @@ import pandas as pd
 import pytest
 from conftest import merging_motive, true_inputs, variant
 
-from photobook import metrics, models
-from photobook.models import choose
-from photobook.trips import TripRule, detect, events
+from photosieve import metrics, models
+from photosieve.models import choose
+from photosieve.trips import TripRule, detect, events
 
 
 class TestRecall:

@@ -5,9 +5,9 @@
 import numpy as np
 import pandas as pd
 
-from photobook.data import YearData
-from photobook.models import Ranker, choose, fit, groups, select
-from photobook.trips import TripRule, detect, events
+from photosieve.data import YearData
+from photosieve.models import Ranker, choose, fit, groups, select
+from photosieve.trips import TripRule, detect, events
 
 # %% Globals
 NEAR = (0.80, 0.85, 0.90)
@@ -311,7 +311,7 @@ def blind_rank(
     assisted_years : list[int]
         Years whose favorites were picked from this tool's suggestions.
     config : dict
-        Variant config (see :func:`photobook.models.plan`).
+        Variant config (see :func:`photosieve.models.plan`).
 
     Returns
     -------
@@ -348,7 +348,7 @@ def backtest(
     assisted_years : list[int]
         Years that are never tested and train only later test years.
     config : dict
-        Variant config (see :func:`photobook.models.plan`).
+        Variant config (see :func:`photosieve.models.plan`).
 
     Returns
     -------

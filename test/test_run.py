@@ -1,4 +1,4 @@
-"""Tests of photobook.run: the per-photo cache, the checkpoint and the split window."""
+"""Tests of photosieve.run: the per-photo cache, the checkpoint and the split window."""
 
 import re
 import subprocess
@@ -9,7 +9,7 @@ import pytest
 import yaml
 from conftest import REPO, variant
 
-from photobook import data, features, models, run
+from photosieve import data, features, models, run
 
 FEATURES = {"model_sha256": "", "features_version": 1}
 

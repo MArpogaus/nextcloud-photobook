@@ -6,7 +6,7 @@ import numpy as np
 import pytest
 from conftest import variant
 
-from photobook import models, transparency
+from photosieve import models, transparency
 
 LOST = 10**9
 

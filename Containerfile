@@ -5,7 +5,7 @@ COPY --from=uv /uv /usr/local/bin/uv
 ENV UV_COMPILE_BYTECODE=1 \
 	UV_LINK_MODE=copy \
 	UV_PYTHON_DOWNLOADS=never \
-	UV_PROJECT_ENVIRONMENT=/opt/photobook/venv
+	UV_PROJECT_ENVIRONMENT=/opt/photosieve/venv
 WORKDIR /src
 COPY pyproject.toml uv.lock ./
 RUN uv sync --frozen --no-install-project \
@@ -17,24 +17,25 @@ RUN python -c 'import sys, urllib.request; urllib.request.urlretrieve(*sys.argv[
 	/tmp/model.safetensors \
 	&& echo "${MODEL_SHA256}  /tmp/model.safetensors" | sha256sum -c - \
 	&& install -D -m 0644 /tmp/model.safetensors \
-		/opt/photobook/models/siglip2-b16-v2-webli.safetensors
+		/opt/photosieve/models/siglip2-b16-v2-webli.safetensors
 COPY README.md LICENSE ./
 COPY src ./src
 ARG VERSION=0.0.0
 RUN SETUPTOOLS_SCM_PRETEND_VERSION=${VERSION#v} uv build --wheel --no-build-isolation --python /opt/build-venv/bin/python --out-dir /tmp/dist \
-	&& uv pip install --python /opt/photobook/venv/bin/python --no-deps /tmp/dist/*.whl
+	&& uv pip install --python /opt/photosieve/venv/bin/python --no-deps /tmp/dist/*.whl
 
 FROM docker.io/library/python:3.13-slim-trixie
 LABEL org.opencontainers.image.source="https://github.com/MArpogaus/nextcloud-photobook" \
-	org.opencontainers.image.description="Photo book suggestions for Nextcloud" \
+	org.opencontainers.image.title="photosieve" \
+	org.opencontainers.image.description="photosieve: photo book suggestions for Nextcloud" \
 	org.opencontainers.image.licenses="MIT"
-ENV PATH=/opt/photobook/venv/bin:$PATH \
+ENV PATH=/opt/photosieve/venv/bin:$PATH \
 	PYTHONDONTWRITEBYTECODE=1 \
 	PYTHONUNBUFFERED=1
-COPY --from=build /opt/photobook /opt/photobook
-COPY params.yaml entrypoint.sh /opt/photobook/
-COPY params /opt/photobook/params
-COPY sql /opt/photobook/sql
-COPY host /opt/photobook/host
-COPY app /opt/photobook/app
-ENTRYPOINT ["/opt/photobook/entrypoint.sh"]
+COPY --from=build /opt/photosieve /opt/photosieve
+COPY params.yaml entrypoint.sh /opt/photosieve/
+COPY params /opt/photosieve/params
+COPY sql /opt/photosieve/sql
+COPY host /opt/photosieve/host
+COPY app /opt/photosieve/app
+ENTRYPOINT ["/opt/photosieve/entrypoint.sh"]

@@ -1,11 +1,11 @@
-"""Tests of photobook.features."""
+"""Tests of photosieve.features."""
 
 import numpy as np
 import pandas as pd
 import pytest
 from PIL import Image, ImageFilter
 
-from photobook import data, features
+from photosieve import data, features
 
 
 def _texture(seed: int = 0) -> Image.Image:

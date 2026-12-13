@@ -1,4 +1,4 @@
-"""Tests of photobook.data."""
+"""Tests of photosieve.data."""
 
 import hashlib
 
@@ -6,7 +6,7 @@ import numpy as np
 import pandas as pd
 import pytest
 
-from photobook import data
+from photosieve import data
 
 
 def _rel(fileid: int, name: str = "1024-768.jpg") -> str:

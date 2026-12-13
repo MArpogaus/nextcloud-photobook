@@ -12,8 +12,8 @@ from pathlib import Path
 import numpy as np
 import pandas as pd
 
-from photobook.motives import group_ids
-from photobook.scenes import SceneCap
+from photosieve.motives import group_ids
+from photosieve.scenes import SceneCap
 
 # %% Globals
 PHOTO_COLUMNS = (
@@ -143,7 +143,7 @@ def photos_table(
     has_motives : bool
         Whether ``group`` holds motives.
     scene : np.ndarray, optional
-        Scene id per row (see :func:`photobook.scenes.scene_ids`); the
+        Scene id per row (see :func:`photosieve.scenes.scene_ids`); the
         ``scene`` column is empty without it.
     per_scene : int, optional
         Most picks per scene. A photo without a pick in a scene with that

@@ -18,13 +18,13 @@ from sklearn.model_selection import GroupKFold
 from sklearn.pipeline import Pipeline, make_pipeline
 from sklearn.preprocessing import StandardScaler
 
-from photobook.data import YearData
-from photobook.features import QUALITY_COLUMNS, hamming
-from photobook.motives import motives
-from photobook.scenes import SceneCap, scene_of
-from photobook.surprise import surprise
-from photobook.transparency import photos_table
-from photobook.trips import (
+from photosieve.data import YearData
+from photosieve.features import QUALITY_COLUMNS, hamming
+from photosieve.motives import motives
+from photosieve.scenes import SceneCap, scene_of
+from photosieve.surprise import surprise
+from photosieve.transparency import photos_table
+from photosieve.trips import (
     TripRule,
     detect,
     events,
@@ -432,7 +432,7 @@ def event_exponent(train: list[YearData], config: dict) -> float:
     Returns
     -------
     float
-        ``b`` of :func:`photobook.trips.fit_exponent` over the photos and
+        ``b`` of :func:`photosieve.trips.fit_exponent` over the photos and
         favorites per event of each year.
     """
     rule = TripRule.from_config(config)
@@ -533,7 +533,7 @@ def select(
     keep : np.ndarray, optional
         Fileids that stay in the result, by default none.
     scene : np.ndarray, optional
-        Scene id per photo (see :func:`photobook.scenes.scene_ids`).
+        Scene id per photo (see :func:`photosieve.scenes.scene_ids`).
     per_scene : int, optional
         Most picks per scene, kept photos included; no cap by default.
 
@@ -582,16 +582,16 @@ def select_events(
     moment : np.ndarray
         Moment labels.
     event : np.ndarray
-        Event labels 0..E-1 (see :func:`photobook.trips.events`).
+        Event labels 0..E-1 (see :func:`photosieve.trips.events`).
     k : int
         Number of photos, kept photos included.
     exponent : float
-        Exponent of the quotas (see :func:`photobook.trips.quotas`).
+        Exponent of the quotas (see :func:`photosieve.trips.quotas`).
     keep : np.ndarray, optional
         Fileids that stay in the result and use their event's quota, by
         default none.
     scene : np.ndarray, optional
-        Scene id per photo (see :func:`photobook.scenes.scene_ids`).
+        Scene id per photo (see :func:`photosieve.scenes.scene_ids`).
     per_scene : int, optional
         Most picks per scene, kept photos included; no cap by default.
 
@@ -639,12 +639,12 @@ def groups(
     moment : np.ndarray
         Moment labels per row.
     event : np.ndarray
-        Event label per row (see :func:`photobook.trips.events`).
+        Event label per row (see :func:`photosieve.trips.events`).
 
     Returns
     -------
     np.ndarray
-        The motive labels (see :func:`photobook.motives.motives`) when the
+        The motive labels (see :func:`photosieve.motives.motives`) when the
         ranker has a ``tau``, else ``moment``.
     """
     if ranker.tau is None:
@@ -689,7 +689,7 @@ def choose_slots(
     ``select.surprise`` (default 0) is the share ``s`` of the places that
     kept photos leave. The surprise budget is ``round(s * (k - kept))``.
     The model fills the other places. Surprise picks follow
-    :func:`photobook.surprise.surprise`, with the best shot measured by
+    :func:`photosieve.surprise.surprise`, with the best shot measured by
     ``sharpness``. Fewer places go to surprise when too few groups
     qualify.
 
@@ -704,7 +704,7 @@ def choose_slots(
     group : np.ndarray
         Moment or motive labels per row (see :func:`groups`).
     event : np.ndarray
-        Event label per row (see :func:`photobook.trips.events`).
+        Event label per row (see :func:`photosieve.trips.events`).
     k : int
         Number of photos, kept photos included.
     config : dict
@@ -774,7 +774,7 @@ def choose(
     group : np.ndarray
         Moment or motive labels per row (see :func:`groups`).
     event : np.ndarray
-        Event label per row (see :func:`photobook.trips.events`).
+        Event label per row (see :func:`photosieve.trips.events`).
     k : int
         Number of photos, kept photos included.
     config : dict
@@ -808,7 +808,7 @@ def trip_summary(meta: pd.DataFrame, ids: np.ndarray, config: dict) -> dict:
     -------
     dict
         ``trip_rule`` (the thresholds used), ``trips`` (rows of
-        :func:`photobook.trips.detect` plus ``suggested``) and
+        :func:`photosieve.trips.detect` plus ``suggested``) and
         ``outside_trips`` (``photos``, ``suggested``).
     """
     rule = TripRule.from_config(config)
@@ -871,7 +871,7 @@ def plan(
     tuple[np.ndarray, dict, pd.DataFrame]
         Fileids, a summary with the trips (see :func:`trip_summary`) and
         the table of every photo (see
-        :func:`photobook.transparency.photos_table`).
+        :func:`photosieve.transparency.photos_table`).
 
     Raises
     ------

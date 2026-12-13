@@ -1,11 +1,11 @@
-"""Tests of photobook.trips and the event selection."""
+"""Tests of photosieve.trips and the event selection."""
 
 import numpy as np
 import pandas as pd
 import pytest
 
-from photobook import data, simulations, trips
-from photobook.models import Ranker, choose, select, select_events, trip_summary
+from photosieve import data, simulations, trips
+from photosieve.models import Ranker, choose, select, select_events, trip_summary
 
 HOME = (50.0, 10.0)
 AWAY = (41.15, -8.6)
