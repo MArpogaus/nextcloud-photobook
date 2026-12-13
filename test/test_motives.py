@@ -201,7 +201,7 @@ class TestVariant:
             config = variant("motive")
             config["motives"].update(tau=tau, copy=1.0)
             _, info, _ = models.plan(years, year, books, config, 40)
-            ranker, _, _ = metrics.blind_rank(years, year, books, config)
+            ranker, _, _ = metrics.blind_rank(years, year, books, [], config)
             assert info["tau"] == ranker.tau == tau
             counts[tau] = info["motives"]
         assert counts[0.01] < counts[1.0]
@@ -216,7 +216,7 @@ def test_plan_and_backtest_read_the_config_copy(years, library):
         config = variant("motive")
         config["motives"]["copy"] = copy
         _, info, _ = models.plan(years, year, books, config, 40)
-        ranker, _, _ = metrics.blind_rank(years, year, books, config)
+        ranker, _, _ = metrics.blind_rank(years, year, books, [], config)
         assert info["copy"] == ranker.copy == copy
         counts[copy] = info["motives"]
     assert counts[0.01] < counts[1.0]

@@ -230,8 +230,13 @@ def backtest_years(book_years: list[int], assisted_years: list[int]) -> list[int
     return sorted(set(book_years) - set(assisted_years))
 
 
-def backtest_training(year: int, book_years: list[int], n_years: int) -> list[int]:
+def backtest_training(
+    year: int, book_years: list[int], assisted_years: list[int], n_years: int
+) -> list[int]:
     """Return the ``n_years`` book years nearest to ``year``, before or after.
+
+    An assisted year later than ``year`` is left out: its favorites echo a
+    model that saw the labels of ``year``.
 
     Parameters
     ----------
@@ -239,6 +244,8 @@ def backtest_training(year: int, book_years: list[int], n_years: int) -> list[in
         Test year.
     book_years : list[int]
         Years with a finished book.
+    assisted_years : list[int]
+        Years whose favorites were picked from this tool's suggestions.
     n_years : int
         Most training years.
 
@@ -248,7 +255,8 @@ def backtest_training(year: int, book_years: list[int], n_years: int) -> list[in
         Sorted training years; ``year`` is never one of them. At equal
         distance the earlier year comes first.
     """
-    others = sorted(set(book_years) - {year}, key=lambda b: (abs(b - year), b))
+    later = {a for a in assisted_years if a > year}
+    others = sorted(set(book_years) - {year} - later, key=lambda b: (abs(b - year), b))
     return sorted(others[:n_years])
 
 
@@ -282,7 +290,11 @@ def check_backtest(book_years: list[int], assisted_years: list[int]) -> list[int
 
 
 def blind_rank(
-    years: dict[int, YearData], year: int, book_years: list[int], config: dict
+    years: dict[int, YearData],
+    year: int,
+    book_years: list[int],
+    assisted_years: list[int],
+    config: dict,
 ) -> tuple[Ranker, np.ndarray, np.ndarray]:
     """Fit on the nearest other book years and rank ``year`` without labels.
 
@@ -294,6 +306,8 @@ def blind_rank(
         Year to rank.
     book_years : list[int]
         Years with a finished book.
+    assisted_years : list[int]
+        Years whose favorites were picked from this tool's suggestions.
     config : dict
         Variant config (see :func:`photobook.models.plan`).
 
@@ -303,7 +317,9 @@ def blind_rank(
         The fitted model, then moment labels and scores of the rows of
         ``years[year]``.
     """
-    names = backtest_training(year, book_years, int(config["train"]["n_years"]))
+    names = backtest_training(
+        year, book_years, assisted_years, int(config["train"]["n_years"])
+    )
     ranker = fit([years[t] for t in names], config)
     target = years[year]
     return ranker, *ranker.score(target.meta, target.emb)
@@ -356,7 +372,9 @@ def backtest(
     rows = []
     coverage = {}
     for year in tests:
-        ranker, moment, score = blind_rank(years, year, book_years, config)
+        ranker, moment, score = blind_rank(
+            years, year, book_years, assisted_years, config
+        )
         target = years[year]
         coverage[year] = {
             "photos": len(target.fileid) + len(target.missing),

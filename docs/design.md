@@ -429,10 +429,11 @@ failed `nextcloud-photobook@` unit.
   year. Its training years are the `train.n_years` other book years
   nearest to it, before or after; at equal distance the earlier year
   comes first. The test year never trains its own model. Assisted
-  years train as before. The backtest needs 2 test years.
+  years train, except those later than the test year: their favorites
+  echo a model that saw the labels of the test year. The backtest needs 2 test years.
   `evaluate` calls the selection without the labels of the test year.
 - Why: with 2 or 3 book years, a forward-only scheme never gets 2 test
-  years. Taste drift over one year is small against no test at all.
+  years.
   The yearly selection (`plan`) still trains on book years before the
   target.
 - K = |favorites of Y| and 2 × |favorites of Y|, favorites without a

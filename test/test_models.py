@@ -212,7 +212,7 @@ class TestSuggest:
         }
         with pytest.raises(ValueError, match="need 2 years with favorites"):
             metrics.blind_rank(blank, truth["years"][-1], truth["years"][:-1],
-                               variant("moment"))  # fmt: skip
+                               [], variant("moment"))  # fmt: skip
 
     def test_year_without_previews_trains(self, years, library):
         """A training year without any preview adds no rows and no crash."""

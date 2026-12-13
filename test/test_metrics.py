@@ -78,22 +78,28 @@ class TestBacktestYears:
         """With 2 book years, each trains the model of the other."""
         books = [2024, 2025]
         assert metrics.backtest_years(books, []) == [2024, 2025]
-        assert metrics.backtest_training(2024, books, 3) == [2025]
-        assert metrics.backtest_training(2025, books, 3) == [2024]
+        assert metrics.backtest_training(2024, books, [], 3) == [2025]
+        assert metrics.backtest_training(2025, books, [], 3) == [2024]
 
     def test_nearest_year_wins_and_a_tie_takes_the_earlier(self):
         """One training year is the nearest; at equal distance the earlier."""
         books = [2022, 2023, 2024]
-        assert metrics.backtest_training(2023, books, 1) == [2022]
-        assert metrics.backtest_training(2024, books, 1) == [2023]
-        assert metrics.backtest_training(2022, books, 1) == [2023]
-        assert metrics.backtest_training(2023, books, 2) == [2022, 2024]
+        assert metrics.backtest_training(2023, books, [], 1) == [2022]
+        assert metrics.backtest_training(2024, books, [], 1) == [2023]
+        assert metrics.backtest_training(2022, books, [], 1) == [2023]
+        assert metrics.backtest_training(2023, books, [], 2) == [2022, 2024]
 
     def test_assisted_year_still_trains(self):
         """An assisted year is no test year but a training year."""
         books = [2022, 2023, 2024]
         assert metrics.backtest_years(books, [2023]) == [2022, 2024]
-        assert metrics.backtest_training(2024, books, 1) == [2023]
+        assert metrics.backtest_training(2024, books, [2023], 1) == [2023]
+
+    def test_assisted_year_later_than_the_test_year_does_not_train(self):
+        """Its favorites echo a model that saw the labels of the test year."""
+        books = [2022, 2023, 2024]
+        assert metrics.backtest_training(2022, books, [2024], 2) == [2023]
+        assert metrics.backtest_training(2023, books, [2024], 2) == [2022]
 
     @pytest.mark.parametrize(
         ("books", "assisted"),
@@ -122,8 +128,8 @@ class TestBacktest:
             years[year], favorite=rng.permutation(years[year].favorite)
         )
         cfg = variant(name)
-        r1, m1, s1 = metrics.blind_rank(years, year, books, cfg)
-        r2, m2, s2 = metrics.blind_rank(shuffled, year, books, cfg)
+        r1, m1, s1 = metrics.blind_rank(years, year, books, [], cfg)
+        r2, m2, s2 = metrics.blind_rank(shuffled, year, books, [], cfg)
         np.testing.assert_array_equal(m1, m2)
         np.testing.assert_array_equal(s1, s2)
         meta = years[year].meta
@@ -148,7 +154,7 @@ class TestBacktest:
         fit = metrics.fit
         monkeypatch.setattr(metrics, "fit", spy)
         for year in books:
-            metrics.blind_rank(years, year, books, variant("moment"))
+            metrics.blind_rank(years, year, books, [], variant("moment"))
         assert len(seen) == len(books)
         for year, names in zip(books, seen, strict=True):
             assert year not in names

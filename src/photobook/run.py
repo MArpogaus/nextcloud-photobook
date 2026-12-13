@@ -167,7 +167,9 @@ def _names(params: dict, year: int, config: dict, test: bool = False) -> list[in
     books = params["books"]["book_years"]
     n_years = int(config["train"]["n_years"])
     if test:
-        return backtest_training(year, books, n_years)
+        return backtest_training(
+            year, books, params["assisted"]["assisted_years"], n_years
+        )
     return training_years(year, books, n_years)
 
 
