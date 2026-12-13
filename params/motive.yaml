@@ -14,6 +14,8 @@ select:
   per_moment: true
   events: true
   surprise: 0.2
+  scene_gap_s: 600
+  per_scene: 2
 trips:
   away_km: 50
   min_days: 2

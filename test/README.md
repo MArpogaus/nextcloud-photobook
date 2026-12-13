@@ -37,6 +37,7 @@ container names, the URL and the admin password).
 | `test_simulations.py` | Regeneration, the bytes with trips, the planted favorites, planted trips that leave the other photos |
 | `test_motives.py` | Motive clusters (complete linkage, copies across events, smallest fileid), the fixed tau and copy, the motive variant |
 | `test_surprise.py` | The surprise budget, the quality floor, the stable draw |
+| `test_scenes.py` | Scene ids and the gap limit, the cap with kept favorites, refill and surprise, the table column, the plan and the backtest |
 | `test_transparency.py` | The photos table covers every photo; the shown file only grows |
 | `test_trips.py` | Distances, home, trip detection on planted trips, events, the quota exponent and limits, the event selection, `params.yaml` overrides |
 | `test_pipeline.py` | S5: the driver through the entry point: select, a rerun that reuses every row, evaluate, config checks (target, variant name, k, assisted years) |

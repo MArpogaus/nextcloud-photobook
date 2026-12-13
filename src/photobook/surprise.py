@@ -10,6 +10,7 @@ from the seed, the year and the smallest fileid of the group.
 import numpy as np
 
 from photobook.motives import group_ids
+from photobook.scenes import SceneCap
 
 
 # %% Private helpers
@@ -39,6 +40,8 @@ def surprise(
     budget: int,
     seed: int,
     year: int,
+    scene: np.ndarray | None = None,
+    per_scene: int | None = None,
 ) -> np.ndarray:
     """Draw the best shots of groups that no pick covers.
 
@@ -68,6 +71,11 @@ def surprise(
         Random seed.
     year : int
         Year to rank.
+    scene : np.ndarray, optional
+        Scene id per photo (see :func:`photobook.scenes.scene_ids`).
+    per_scene : int, optional
+        Most picks per scene, ``picked`` included; no cap by default. A
+        draw in a full scene is skipped, the next key takes its place.
 
     Returns
     -------
@@ -84,4 +92,15 @@ def surprise(
         return fileid[:0]
     ids = group_ids(fileid, group)[best]
     key = np.array([np.random.default_rng([seed, year, int(i)]).random() for i in ids])
-    return fileid[best][_spread(key, event[best])][:budget]
+    drawn = best[_spread(key, event[best])]
+    cap = SceneCap.of(scene, per_scene, np.isin(fileid, picked))
+    if not cap:
+        return fileid[drawn][:budget]
+    out = []
+    for i in drawn:
+        if len(out) >= budget:
+            break
+        if not cap.full(i):
+            cap.take(i)
+            out.append(i)
+    return fileid[out]

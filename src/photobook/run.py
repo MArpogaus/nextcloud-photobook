@@ -209,6 +209,19 @@ def _check_surprise(configs: dict) -> None:
             raise ValueError(f"select.surprise of {name} must be a number in 0..1")
 
 
+def _check_scene(configs: dict) -> None:
+    for name, config in configs.items():
+        select = config["select"]
+        if "scene_gap_s" not in select and "per_scene" not in select:
+            continue
+        gap = select.get("scene_gap_s")
+        if isinstance(gap, bool) or not isinstance(gap, int | float) or gap <= 0:
+            raise ValueError(f"select.scene_gap_s of {name} must be a positive number")
+        cap = select.get("per_scene")
+        if isinstance(cap, bool) or not isinstance(cap, int) or cap <= 0:
+            raise ValueError(f"select.per_scene of {name} must be a positive integer")
+
+
 def _check_tau(configs: dict) -> None:
     for name, config in configs.items():
         if "motives" not in config:
@@ -500,6 +513,7 @@ def run(target: str, src: Path, state: Path) -> int:
         }
         _check_surprise(configs)
         _check_tau(configs)
+        _check_scene(configs)
         if target == "evaluate":
             _check_evaluate(manifest, params, configs)
         else:

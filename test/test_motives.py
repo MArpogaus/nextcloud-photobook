@@ -163,7 +163,8 @@ class TestVariant:
         """Motive is the event variant plus a motives block and surprise."""
         motive, event = variant("motive"), variant("event")
         assert "motives" in motive
-        assert motive["select"] == {**event["select"], "surprise": 0.2}
+        extra = {"surprise": 0.2, "scene_gap_s": 600, "per_scene": 2}
+        assert motive["select"] == {**event["select"], **extra}
         drop = {"motives": None, "select": None}
         assert {**motive, **drop} == {**event, **drop}
 

@@ -397,13 +397,30 @@ failed `nextcloud-photobook@` unit.
   The draw takes the smallest key of each event in turn. Another photo in
   the library does not change the other keys. When too few groups
   qualify, the selection has fewer than K photos.
+- Scene cap (`select.scene_gap_s` 600, `select.per_scene` 2, both in the
+  `motive` variant, both positive, checked at the start of a run). A
+  scene is a run of the photos of the year, sorted by capture time. Its
+  gaps are at most `scene_gap_s` seconds, and a gap of exactly that size
+  joins. The id of a scene is its smallest fileid. A scene holds at most
+  `per_scene` picks. Kept favorites count toward the cap, and they are
+  never dropped: a scene with more kept favorites gets no other pick.
+  The model picks and the surprise picks both obey the cap. A place that
+  the cap frees goes to the next best candidate in another scene. So the
+  selection keeps K photos when enough candidates exist. A variant
+  without the keys has no cap, and its picks are the same, photo for
+  photo. Reason: one portrait shooting that tau splits into many motives
+  gave 12 picks in 34 minutes. Measured on 2026, 215 of 500 picks sat in
+  scenes with 3 or more picks. The `select` json reports both keys.
 - Transparency: `select/<year>.photos.tsv` holds every photo of the
   year, also the photos without a preview. The columns are `fileid`,
   `event`, `trip` (-1 outside trips), `moment`, `motive` (empty without
-  motives), `score`, `slot` and `reason`. The slot is `kept`, `exploit`,
+  motives), `scene` (empty without the scene keys), `score`, `slot` and
+  `reason`. The slot is `kept`, `exploit`,
   `surprise` or `empty`. The reason gives the numbers behind it: the
   score, the shots of the group and, for a surprise pick, the sharpness
-  and the median. `select/<year>.shown.tsv` has the columns `fileid`,
+  and the median. The reason of a photo that the scene cap kept out says
+  "scene N already has M picks". `select/<year>.shown.tsv` has the
+  columns `fileid`,
   `first_date` and `slot`. A run adds a row for each pick that the file
   does not list. It never changes or removes a row.
 

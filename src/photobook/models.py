@@ -21,6 +21,7 @@ from sklearn.preprocessing import StandardScaler
 from photobook.data import YearData
 from photobook.features import QUALITY_COLUMNS, hamming
 from photobook.motives import motives
+from photobook.scenes import SceneCap, scene_of
 from photobook.surprise import surprise
 from photobook.transparency import photos_table
 from photobook.trips import (
@@ -100,11 +101,13 @@ def _pick(
     room: int,
     used: set,
     room_of: np.ndarray | None = None,
+    cap: SceneCap | None = None,
 ) -> list[int]:
     """Return up to ``room`` indices in ``order``, one per unused moment.
 
     The picks add their moments to ``used``. With ``room_of``, each pick
     takes one place of its event, and an event without a place gets none.
+    With ``cap``, a photo in a full scene gets none.
     """
     picks = []
     for i in order:
@@ -112,12 +115,16 @@ def _pick(
             break
         if moment[i] in used:
             continue
+        if cap and cap.full(i):
+            continue
         if room_of is not None:
             if room_of[event[i]] <= 0:
                 continue
             room_of[event[i]] -= 1
         picks.append(int(i))
         used.add(moment[i])
+        if cap:
+            cap.take(i)
     return picks
 
 
@@ -129,6 +136,13 @@ def _motive_info(ranker: "Ranker", group: np.ndarray) -> dict:
         "tau": ranker.tau,
         "copy": ranker.copy,
     }
+
+
+def _scene_info(config: dict) -> dict:
+    select = config["select"]
+    if "per_scene" not in select:
+        return {}
+    return {"scene_gap_s": select["scene_gap_s"], "per_scene": select["per_scene"]}
 
 
 def _labeled(train: list[YearData]) -> list[int]:
@@ -499,6 +513,8 @@ def select(
     k: int,
     per_moment: bool,
     keep: np.ndarray | None = None,
+    scene: np.ndarray | None = None,
+    per_scene: int | None = None,
 ) -> np.ndarray:
     """Pick up to ``k`` photos by score.
 
@@ -517,6 +533,10 @@ def select(
         its moment.
     keep : np.ndarray, optional
         Fileids that stay in the result, by default none.
+    scene : np.ndarray, optional
+        Scene id per photo (see :func:`photobook.scenes.scene_ids`).
+    per_scene : int, optional
+        Most picks per scene, kept photos included; no cap by default.
 
     Returns
     -------
@@ -526,14 +546,19 @@ def select(
     keep_mask = np.isin(fileid, keep if keep is not None else [])
     chosen = list(fileid[keep_mask])
     used = set(moment[keep_mask].tolist())
+    cap = SceneCap.of(scene, per_scene, keep_mask)
     order = np.lexsort((fileid, -score))
     for i in order:
         if len(chosen) >= k:
             break
         if keep_mask[i] or (per_moment and moment[i] in used):
             continue
+        if cap and cap.full(i):
+            continue
         chosen.append(fileid[i])
         used.add(moment[i])
+        if cap:
+            cap.take(i)
     return np.asarray(chosen, dtype=np.int64)
 
 
@@ -545,6 +570,8 @@ def select_events(
     k: int,
     exponent: float,
     keep: np.ndarray | None = None,
+    scene: np.ndarray | None = None,
+    per_scene: int | None = None,
 ) -> np.ndarray:
     """Pick up to ``k`` photos, one per moment, within per-event limits.
 
@@ -565,6 +592,10 @@ def select_events(
     keep : np.ndarray, optional
         Fileids that stay in the result and use their event's quota, by
         default none.
+    scene : np.ndarray, optional
+        Scene id per photo (see :func:`photobook.scenes.scene_ids`).
+    per_scene : int, optional
+        Most picks per scene, kept photos included; no cap by default.
 
     Returns
     -------
@@ -582,8 +613,9 @@ def select_events(
     room_of = quota - np.bincount(event[keep_mask], minlength=n_events)
     order = np.lexsort((fileid, -score))
     room = k - len(chosen)
-    strict = _pick(order, moment, event, room, used, room_of)
-    loose = _pick(order, moment, event, room - len(strict), used)
+    cap = SceneCap.of(scene, per_scene, keep_mask)
+    strict = _pick(order, moment, event, room, used, room_of, cap)
+    loose = _pick(order, moment, event, room - len(strict), used, None, cap)
     picked = np.zeros(len(fileid), dtype=bool)
     picked[strict + loose] = True
     return np.asarray(chosen + list(fileid[order][picked[order]]), dtype=np.int64)
@@ -631,12 +663,16 @@ def _exploit(
     k: int,
     config: dict,
     keep: np.ndarray | None,
+    scene: np.ndarray | None,
+    per_scene: int | None,
 ) -> np.ndarray:
     fileid = meta["fileid"].to_numpy()
     if ranker.exponent is None:
         per_moment = bool(config["select"]["per_moment"])
-        return select(fileid, score, group, k, per_moment, keep)
-    return select_events(fileid, score, group, event, k, ranker.exponent, keep)
+        return select(fileid, score, group, k, per_moment, keep, scene, per_scene)
+    return select_events(
+        fileid, score, group, event, k, ranker.exponent, keep, scene, per_scene
+    )
 
 
 def choose_slots(
@@ -674,8 +710,9 @@ def choose_slots(
     k : int
         Number of photos, kept photos included.
     config : dict
-        Variant config: ``select.per_moment``, ``select.surprise`` and
-        ``train.seed``.
+        Variant config: ``select.per_moment``, ``select.surprise``,
+        ``train.seed`` and the optional ``select.scene_gap_s`` and
+        ``select.per_scene``.
     keep : np.ndarray, optional
         Fileids that stay in the result, by default none.
     year : int, optional
@@ -691,7 +728,10 @@ def choose_slots(
     n_kept = int(np.isin(fileid, keep if keep is not None else []).sum())
     share = float(config["select"].get("surprise", 0))
     budget = max(0, round(share * (k - n_kept)))
-    ids = _exploit(ranker, meta, score, group, event, k - budget, config, keep)
+    scene, per_scene = scene_of(meta, config)
+    ids = _exploit(
+        ranker, meta, score, group, event, k - budget, config, keep, scene, per_scene
+    )
     slots = ["kept"] * n_kept + ["exploit"] * (len(ids) - n_kept)
     if budget:
         extra = surprise(
@@ -704,6 +744,8 @@ def choose_slots(
             budget,
             int(config["train"]["seed"]),
             year,
+            scene,
+            per_scene,
         )
         ids = np.concatenate([ids, extra])
         slots += ["surprise"] * len(extra)
@@ -864,6 +906,7 @@ def plan(
         "moment_rule": ranker.rule.__dict__,
         "moments": int(moment.max() + 1) if len(moment) else 0,
         **_motive_info(ranker, group),
+        **_scene_info(config),
         "alpha": ranker.alpha,
         "exponent": ranker.exponent,
         **trip_summary(target.meta, ids, config),
@@ -879,5 +922,6 @@ def plan(
         slots,
         target.missing,
         ranker.tau is not None,
+        *scene_of(target.meta, config),
     )
     return ids, summary, table

@@ -516,3 +516,49 @@ def test_copy_in_zero_to_one_passes_the_check(copy):
     """The check accepts every number above 0 up to and including 1."""
     motives = {"tau": 0.9, "copy": copy}
     driver._check_tau({"motive": {"motives": motives}, "moment": {}})
+
+
+@pytest.mark.parametrize(
+    ("key", "value", "message"),
+    [
+        ("scene_gap_s", 0, "select.scene_gap_s of motive must be a positive number"),
+        ("scene_gap_s", -5, "select.scene_gap_s of motive must be a positive number"),
+        ("scene_gap_s", "x", "select.scene_gap_s of motive must be a positive number"),
+        ("scene_gap_s", None, "select.scene_gap_s of motive must be a positive number"),
+        ("scene_gap_s", True, "select.scene_gap_s of motive must be a positive number"),
+        ("per_scene", 0, "select.per_scene of motive must be a positive integer"),
+        ("per_scene", 1.5, "select.per_scene of motive must be a positive integer"),
+        ("per_scene", -1, "select.per_scene of motive must be a positive integer"),
+        ("per_scene", "2", "select.per_scene of motive must be a positive integer"),
+        ("per_scene", None, "select.per_scene of motive must be a positive integer"),
+        ("per_scene", True, "select.per_scene of motive must be a positive integer"),
+    ],
+)
+def test_bad_scene_keys_stop_the_run(library, tmp_path, key, value, message):
+    """A scene key that is no positive number or integer exits 2 before any split."""
+    run = _setup(tmp_path, library, variant="motive")
+    path = run.src / "params" / "motive.yaml"
+    config = yaml.safe_load(path.read_text())
+    config["select"][key] = value
+    path.write_text(yaml.safe_dump(config))
+    proc = run(str(run.truth["years"][-1]), check=False)
+    assert proc.returncode == 2
+    assert message in proc.stderr
+    assert "Traceback" not in proc.stderr
+    assert not (run.state / "split").exists()
+
+
+@pytest.mark.parametrize("other", ["scene_gap_s", "per_scene"])
+def test_one_scene_key_alone_stops_the_run(other):
+    """The cap needs both keys: a missing one fails the check."""
+    values = {"scene_gap_s": 600, "per_scene": 2}
+    select = {k: v for k, v in values.items() if k != other}
+    with pytest.raises(ValueError, match=f"select.{other} of motive"):
+        driver._check_scene({"motive": {"select": select}})
+
+
+@pytest.mark.parametrize(("gap", "cap"), [(1, 1), (0.5, 3), (600, 2), (86400.0, 10)])
+def test_scene_keys_pass_the_check(gap, cap):
+    """The check accepts a positive number and a positive integer; no keys pass too."""
+    select = {"scene_gap_s": gap, "per_scene": cap}
+    driver._check_scene({"motive": {"select": select}, "moment": {"select": {}}})

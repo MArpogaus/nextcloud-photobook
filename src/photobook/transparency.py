@@ -21,6 +21,7 @@ PHOTO_COLUMNS = (
     "trip",
     "moment",
     "motive",
+    "scene",
     "score",
     "slot",
     "reason",
@@ -49,6 +50,8 @@ def _empty(row: pd.Series, kind: str) -> str:
     head = f"{kind} {row.gid} ({row.shots} shots), score {row.score:.2f}"
     if row.pick:
         return f"{head}; pick {row.pick} has {row.pick_score:.2f}"
+    if row.capped:
+        return f"{head}; scene {row.scene} already has {row.scene_picks} picks"
     if row.best_sharp < row.median:
         sharp = f"{row.best_sharp:.1f} < median {row.median:.1f}"
         return f"{head}; no pick, best shot sharpness {sharp}"
@@ -69,6 +72,8 @@ def _frame(
     group: np.ndarray,
     ids: np.ndarray,
     slots: np.ndarray,
+    scene: np.ndarray | None,
+    per_scene: int | None,
 ) -> pd.DataFrame:
     fileid = meta["fileid"].to_numpy()
     slot = pd.Series(slots, index=ids).reindex(fileid).fillna(EMPTY).to_numpy()
@@ -80,8 +85,12 @@ def _frame(
             "score": score,
             "sharp": meta["sharpness"].to_numpy(np.float64),
             "slot": slot,
+            "scene": fileid if scene is None else scene,
         }
     )
+    taken = (frame["slot"] != EMPTY).groupby(frame["scene"]).transform("sum")
+    frame["scene_picks"] = taken
+    frame["capped"] = per_scene is not None and (taken >= (per_scene or 0)).to_numpy()
     frame["shots"] = frame.groupby("group")["fileid"].transform("size")
     top = frame.sort_values(["score", "fileid"], ascending=[False, True])
     best = top.drop_duplicates("group").set_index("group")
@@ -104,6 +113,8 @@ def photos_table(
     slots: np.ndarray,
     missing: np.ndarray,
     has_motives: bool,
+    scene: np.ndarray | None = None,
+    per_scene: int | None = None,
 ) -> pd.DataFrame:
     """Describe every photo of the year.
 
@@ -129,6 +140,12 @@ def photos_table(
         Fileids of the year without a preview or features.
     has_motives : bool
         Whether ``group`` holds motives.
+    scene : np.ndarray, optional
+        Scene id per row (see :func:`photobook.scenes.scene_ids`); the
+        ``scene`` column is empty without it.
+    per_scene : int, optional
+        Most picks per scene. A photo without a pick in a scene with that
+        many picks gets the reason "scene already has".
 
     Returns
     -------
@@ -137,7 +154,7 @@ def photos_table(
         ``empty`` for a photo that is no pick. ``motive`` is empty
         without motives.
     """
-    frame = _frame(meta, score, group, ids, slots)
+    frame = _frame(meta, score, group, ids, slots, scene, per_scene)
     frame["median"] = float(np.median(frame["sharp"])) if len(frame) else 0.0
     kind = "motive" if has_motives else "moment"
     reason = [REASONS[row.slot](row, kind) for row in frame.itertuples()]
@@ -148,6 +165,7 @@ def photos_table(
             "trip": trip,
             "moment": moment,
             "motive": frame["gid"].astype(str) if has_motives else "",
+            "scene": frame["scene"].astype(str) if scene is not None else "",
             "score": frame["score"].round(4),
             "slot": frame["slot"],
             "reason": reason,
@@ -160,6 +178,7 @@ def photos_table(
             "trip": "",
             "moment": "",
             "motive": "",
+            "scene": "",
             "score": "",
             "slot": EMPTY,
             "reason": "no preview or features",
