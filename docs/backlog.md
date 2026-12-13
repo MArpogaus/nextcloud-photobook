@@ -47,12 +47,34 @@ books. M3.1 renames once the shape is clear; no aliases before 1.0.
 4. Ansible: an optional part of the Nextcloud deployment (app, units,
    env file, state subvolume, timer); test VM first.
 5. S2 on the test VM: units, path unit, bridge, app, apply.
+6. **Fast apply.** `occ` boots Nextcloud for each photo, about 11 s.
+   One PHP process changes all tags instead: the image ships
+   `php/tag.php`, and the apply script pipes it into
+   `podman exec -i -u www-data nextcloud-app php -- <tag> <ids>`, as
+   with `export.sql`. The script loads `lib/base.php` and uses
+   `ISystemTagManager` and `ISystemTagObjectMapper`. It skips ids that
+   `IRootFolder::getFirstNodeById` does not find. The psql member query
+   and all checks of the apply script stay. Needs the dev stack for
+   its test, so it waits for S2.
 
 ### M2: Rückschau collections
 
 1. **Albums.** One album per trip, month and year through the app
    (Memories shows albums). The app owns these albums and never edits an
-   album of the user.
+   album of the user. Design:
+   - Source: `select/<year>.photos.tsv` (slot, trip, event, motive).
+     A trip album holds the picks of the trip, a month album the best N
+     picks of the month, one per motive.
+   - Names: `Rückschau <year>`, `Rückschau <year>-<month>`, and
+     `Reise <first day> to <last day>` for a trip. No place names,
+     because the engine has no geocoder.
+   - Write: the same one PHP process as fast apply (M1.6), with the
+     album mapper of the Photos app (`oc_photos_albums`,
+     `oc_photos_albums_files`). It adds and removes only the
+     difference, as with the tag.
+   - Ownership: the app keeps the ids of the albums that it created in
+     its app data. It changes only these albums. An album of the user
+     with the same name stays untouched, and the app takes another name.
 2. **Monthly best.** The best N shots of each month, one per moment.
 3. **Embed all photos once.** The cache holds each photo, so a nightly
    run embeds only new or changed photos. Embed all 72 800 photos once
