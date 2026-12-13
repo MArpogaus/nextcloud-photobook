@@ -4,9 +4,11 @@ import numpy as np
 import pandas as pd
 import pytest
 from conftest import variant
+from sklearn.cluster import AgglomerativeClustering
 
 from photobook import models, motives
 from photobook.data import YearData
+from photobook.trips import TripRule, detect, events
 
 
 def _unit(degrees):
@@ -59,6 +61,61 @@ class TestMotives:
         emb = _unit([0, 0])
         label = motives.motives(np.array([1, 2]), emb, np.array([0, 1]), 0.9)
         np.testing.assert_array_equal(label, [1, 2])
+
+    def test_no_merge_keeps_every_photo_apart(self):
+        """At ``NO_MERGE`` each photo is its own motive, even very alike ones."""
+        emb = _unit([0, 1, 2, 3])
+        fileid = np.array([5, 6, 7, 8])
+        label = motives.motives(fileid, emb, np.zeros(4, int), motives.NO_MERGE)
+        np.testing.assert_array_equal(label, fileid)
+
+    def test_two_unlike_photos_stay_apart(self):
+        """Two photos with a low cosine are two motives; alike ones are one."""
+        fileid = np.array([3, 8])
+        event = np.zeros(2, int)
+        apart = motives.motives(fileid, _unit([0, 90]), event, 0.9)
+        np.testing.assert_array_equal(apart, [3, 8])
+        joined = motives.motives(fileid, _unit([0, 1]), event, 0.9)
+        np.testing.assert_array_equal(joined, [3, 3])
+
+    def test_cosine_equal_to_tau_merges(self):
+        """The threshold is inclusive: a pair with cosine tau is one motive."""
+        emb = np.array([[1.0, 0.0], [0.5, 0.5]], dtype=np.float32)
+        fileid, event = np.array([1, 2]), np.zeros(2, int)
+        np.testing.assert_array_equal(motives.motives(fileid, emb, event, 0.5), [1, 1])
+        np.testing.assert_array_equal(motives.motives(fileid, emb, event, 0.51), [1, 2])
+
+    def test_labels_equal_sklearn_on_the_library(self, years, library):
+        """Every grid tau gives the partition of sklearn's complete linkage."""
+        _, truth = library
+        config = variant("motive")
+        rule = TripRule.from_config(config)
+        for tau in config["motives"]["grid"]["tau"]:
+            for name in truth["years"]:
+                y = years[name]
+                event = events(y.meta, detect(y.meta, rule))
+                got = motives.motives(y.fileid, y.emb, event, tau)
+                assert (got == _reference(y, event, tau)).all()
+
+
+def _reference(y, event, tau):
+    out = np.zeros(len(y.fileid), dtype=np.int64)
+    for e in np.unique(event):
+        rows = np.flatnonzero(event == e)
+        emb = y.emb[rows]
+        label = np.zeros(len(rows), dtype=np.int64)
+        if len(rows) > 1:
+            model = AgglomerativeClustering(
+                n_clusters=None,
+                metric="precomputed",
+                linkage="complete",
+                distance_threshold=1.0 - tau,
+            )
+            label = model.fit_predict(np.clip(1.0 - emb @ emb.T, 0.0, None))
+        for c in np.unique(label):
+            mine = rows[label == c]
+            out[mine] = y.fileid[mine].min()
+    return out
 
 
 GRID = [0.95, 0.9, 0.5]

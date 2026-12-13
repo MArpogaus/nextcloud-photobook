@@ -12,7 +12,7 @@ from pathlib import Path
 import numpy as np
 import pandas as pd
 
-from photobook.surprise import group_ids
+from photobook.motives import group_ids
 
 # %% Globals
 PHOTO_COLUMNS = (

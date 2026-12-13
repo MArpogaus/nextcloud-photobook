@@ -9,6 +9,8 @@ from the seed, the year and the smallest fileid of the group.
 # %% Imports
 import numpy as np
 
+from photobook.motives import group_ids
+
 
 # %% Private helpers
 def _best_shots(fileid: np.ndarray, score: np.ndarray, group: np.ndarray) -> np.ndarray:
@@ -27,14 +29,6 @@ def _spread(key: np.ndarray, event: np.ndarray) -> np.ndarray:
 
 
 # %% Public functions
-def group_ids(fileid: np.ndarray, group: np.ndarray) -> np.ndarray:
-    """Return the smallest fileid of the group of each photo."""
-    unique, inverse = np.unique(group, return_inverse=True)
-    low = np.full(len(unique), np.iinfo(np.int64).max, dtype=np.int64)
-    np.minimum.at(low, inverse, fileid)
-    return low[inverse]
-
-
 def surprise(
     fileid: np.ndarray,
     score: np.ndarray,

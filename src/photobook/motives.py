@@ -2,13 +2,15 @@
 """Motives: the photos of one event that show the same thing.
 
 A motive is a complete-linkage cluster inside one event. Its photos have
-a cosine similarity of at least ``tau`` to each other. The id of a motive
-is its smallest fileid, so it does not change when other photos join.
+a cosine similarity of at least ``tau`` to each other: a pair with exactly
+``tau`` is one motive. The id of a motive is its smallest fileid, so it does
+not change when other photos join.
 """
 
 # %% Imports
 import numpy as np
-from sklearn.cluster import AgglomerativeClustering
+from scipy.cluster.hierarchy import fcluster, linkage
+from scipy.spatial.distance import squareform
 
 from photobook.data import YearData
 from photobook.trips import TripRule, detect, events
@@ -18,23 +20,26 @@ NO_MERGE = 1.0
 
 
 # %% Private helpers
-def _cluster(emb: np.ndarray, tau: float) -> np.ndarray:
-    if len(emb) < 2:
-        return np.zeros(len(emb), dtype=np.int64)
-    dist = np.clip(1.0 - emb @ emb.T, 0.0, None)
-    model = AgglomerativeClustering(
-        n_clusters=None,
-        metric="precomputed",
-        linkage="complete",
-        distance_threshold=1.0 - tau,
-    )
-    return model.fit_predict(dist)
+def _trees(emb: np.ndarray, event: np.ndarray) -> list[tuple[np.ndarray, object]]:
+    out = []
+    for e in np.unique(event):
+        rows = np.flatnonzero(event == e)
+        tree = None
+        if len(rows) > 1:
+            dist = np.clip(1.0 - emb[rows] @ emb[rows].T, 0.0, None)
+            tree = linkage(squareform(dist, checks=False), method="complete")
+        out.append((rows, tree))
+    return out
 
 
-def _smallest(fileid: np.ndarray, label: np.ndarray) -> np.ndarray:
-    low = np.full(int(label.max()) + 1, np.iinfo(np.int64).max, dtype=np.int64)
-    np.minimum.at(low, label, fileid)
-    return low[label]
+def _labels(fileid: np.ndarray, trees: list, tau: float) -> np.ndarray:
+    out = np.zeros(len(fileid), dtype=np.int64)
+    for rows, tree in trees:
+        label = np.zeros(len(rows), dtype=np.int64)
+        if tree is not None:
+            label = fcluster(tree, t=1.0 - tau, criterion="distance")
+        out[rows] = group_ids(fileid[rows], label)
+    return out
 
 
 def _crowded(motive: np.ndarray, favorite: np.ndarray) -> tuple[int, int]:
@@ -44,6 +49,14 @@ def _crowded(motive: np.ndarray, favorite: np.ndarray) -> tuple[int, int]:
 
 
 # %% Public functions
+def group_ids(fileid: np.ndarray, group: np.ndarray) -> np.ndarray:
+    """Return the smallest fileid of the group of each photo."""
+    unique, inverse = np.unique(group, return_inverse=True)
+    low = np.full(len(unique), np.iinfo(np.int64).max, dtype=np.int64)
+    np.minimum.at(low, inverse, fileid)
+    return low[inverse]
+
+
 def motives(
     fileid: np.ndarray, emb: np.ndarray, event: np.ndarray, tau: float
 ) -> np.ndarray:
@@ -58,19 +71,15 @@ def motives(
     event : np.ndarray
         Event label per row.
     tau : float
-        Smallest cosine similarity inside a motive.
+        Smallest cosine similarity inside a motive; a pair with exactly
+        ``tau`` merges.
 
     Returns
     -------
     np.ndarray
         Per row the smallest fileid of its motive.
     """
-    out = np.zeros(len(fileid), dtype=np.int64)
-    for e in np.unique(event):
-        rows = np.flatnonzero(event == e)
-        label = _cluster(emb[rows], tau)
-        out[rows] = _smallest(fileid[rows], label)
-    return out
+    return _labels(fileid, _trees(emb, event), tau)
 
 
 def fit_tau(train: list[YearData], config: dict) -> float:
@@ -91,16 +100,21 @@ def fit_tau(train: list[YearData], config: dict) -> float:
     -------
     float
         The smallest allowed grid value, or ``NO_MERGE`` when none is
-        allowed.
+        allowed. At ``NO_MERGE`` (1.0) only photos with equal embeddings
+        merge.
     """
     rule = TripRule.from_config(config)
     grid = config["motives"]["grid"]["tau"]
     limit = float(config["motives"]["max_fav_share"])
-    pre = [(y, events(y.meta, detect(y.meta, rule))) for y in train if len(y.meta)]
+    pre = [
+        (y, _trees(y.emb, events(y.meta, detect(y.meta, rule))))
+        for y in train
+        if len(y.meta)
+    ]
     for tau in sorted(float(t) for t in grid):
         crowded = total = 0
-        for y, event in pre:
-            label = motives(y.fileid, y.emb, event, tau)
+        for y, trees in pre:
+            label = _labels(y.fileid, trees, tau)
             if y.favorite.any():
                 more, n = _crowded(label, y.favorite)
                 crowded, total = crowded + more, total + n
