@@ -281,7 +281,7 @@ photo replaces it.
 - Strict copies (R8): `select/<year>.copies.tsv` lists the photos of one
   year that show the same picture. The engine links two photos when two
   tests pass. The cosine of their embeddings is at least `copies.cos`
-  (default 0.98). Their aspect ratios, as stored, differ by at most 1 %.
+  (the template sets 0.98). Their aspect ratios, as stored, differ by at most 1 %.
   A rotated copy is not linked. Linked photos form a group. The keeper
   has the most pixels; with equal pixels it has the smallest fileid. The
   group id is the fileid of the keeper. The file has one row per member,
