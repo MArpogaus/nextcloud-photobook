@@ -153,6 +153,13 @@ def test_surprise_skips_full_scenes_and_takes_the_next_key():
     assert len(surprise(*args)) == 20
 
 
+def test_capped_surprise_stops_at_the_budget():
+    """More free candidates than places: the draw takes the budget, not all."""
+    ids, slots, _ = _pick(PLAIN, 6, _config(surprise_share=0.5))
+    assert (slots == "surprise").sum() == 3
+    assert len(ids) == 6
+
+
 class TestTable:
     """The scene column and the reason of a capped photo."""
 
