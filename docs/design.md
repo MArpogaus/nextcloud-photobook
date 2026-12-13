@@ -193,6 +193,13 @@ mimetype), empty when missing. Filters: `home::<uid>`, `files/%`,
 `isvideo = 0`, `orphan = 0`. The script writes to a `.tmp` file and
 moves it; `set -euo pipefail`.
 
+The contract between the engine and its Nextcloud adapter is the
+fixture in `test/golden/`: the head of a manifest and the files of one
+small run. The header is the version: the engine rejects a manifest
+whose columns differ from `MANIFEST_COLUMNS`, and the aliases of
+`sql/export.sql` must equal them. A change of a column changes the
+golden files in the same commit.
+
 ### 3.2 Engine
 
 Python package `photobook` with a small driver. Layout:
