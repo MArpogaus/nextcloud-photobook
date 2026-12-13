@@ -5,19 +5,11 @@ design and its reasons are in `docs/design.md`.
 
 ## Before you start
 
-Run the commands on the host as `core`. They assume the service user
-`nextcloud` with home `/var/services/nextcloud`. Test each command on the
-test VM first.
-
-```sh
-root-gate on --timer 1h
-IMAGE=ghcr.io/marpogaus/nextcloud-photobook@sha256:<digest>
-NC_USER=<your Nextcloud user id>
-ncu() { run0 systemd-run --machine=nextcloud@ --user --wait --pipe --collect --quiet "$@"; }
-```
-
-The digest is in the step summary of the image workflow run. Always pin
-the image by digest.
+Run the commands on the host as `core`. Test each command on the test
+VM first. Open the root gate and set `IMAGE`, `NC_USER` and `ncu` with
+the first block of "Before you start" in the
+[install guide](https://github.com/MArpogaus/rueckschau/blob/dev/docs/install.md)
+of rueckschau.
 
 ## One-time setup
 
