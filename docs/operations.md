@@ -84,6 +84,7 @@ settings of one variant. Change them only in a new image. The variant
 | Key | Meaning |
 |---|---|
 | `motives.tau` | Smallest cosine inside a motive: a number in (0, 1] (0.9). A pair at exactly this value merges. |
+| `motives.copy` | Smallest cosine of two photos of different events that makes their motives one: a number in (0, 1] (0.95). A pair at exactly this value merges. |
 | `select.surprise` | Share of the free places for surprise picks (0.2 in `motive`, 0 when absent). A free place is one that kept favorites leave. Surprise picks are sharp shots of motives that the model did not pick. |
 
 A test year is a book year after 2 earlier book years that is not

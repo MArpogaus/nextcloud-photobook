@@ -6,12 +6,20 @@ a cosine similarity of at least ``tau`` to each other: a pair with exactly
 ``tau`` is one motive, with a tolerance of 1e-5 for float32 rounding. The
 id of a motive is its smallest fileid, so it does not change when other
 photos join.
+
+Photos of different events with a cosine similarity of at least ``copy``
+are copies of one photo. The motives that such links connect become one
+motive.
 """
 
 # %% Imports
 import numpy as np
 from scipy.cluster.hierarchy import fcluster, linkage
+from scipy.sparse import coo_array
+from scipy.sparse.csgraph import connected_components
 from scipy.spatial.distance import squareform
+
+BLOCK = 1000
 
 
 # %% Private helpers
@@ -37,6 +45,34 @@ def _labels(fileid: np.ndarray, trees: list, tau: float) -> np.ndarray:
     return out
 
 
+def _merge_copies(
+    fileid: np.ndarray,
+    emb: np.ndarray,
+    event: np.ndarray,
+    label: np.ndarray,
+    copy: float,
+) -> np.ndarray:
+    if len(fileid) == 0:
+        return label
+    _, node = np.unique(label, return_inverse=True)
+    emb = emb.astype(np.float32, copy=False)
+    bound = copy - 1e-5
+    src, dst = [], []
+    for start in range(0, len(fileid), BLOCK):
+        rows = slice(start, start + BLOCK)
+        hit = (emb[rows] @ emb.T >= bound) & (event[rows, None] != event[None, :])
+        i, j = np.nonzero(hit)
+        src.append(node[i + start])
+        dst.append(node[j])
+    src, dst = np.concatenate(src), np.concatenate(dst)
+    size = node.max() + 1
+    graph = coo_array(
+        (np.ones(len(src), dtype=np.int8), (src, dst)), shape=(size, size)
+    )
+    _, comp = connected_components(graph, directed=False)
+    return group_ids(fileid, comp[node])
+
+
 # %% Public functions
 def group_ids(fileid: np.ndarray, group: np.ndarray) -> np.ndarray:
     """Return the smallest fileid of the group of each photo."""
@@ -47,7 +83,11 @@ def group_ids(fileid: np.ndarray, group: np.ndarray) -> np.ndarray:
 
 
 def motives(
-    fileid: np.ndarray, emb: np.ndarray, event: np.ndarray, tau: float
+    fileid: np.ndarray,
+    emb: np.ndarray,
+    event: np.ndarray,
+    tau: float,
+    copy: float,
 ) -> np.ndarray:
     """Label the motives of one year.
 
@@ -62,10 +102,14 @@ def motives(
     tau : float
         Smallest cosine similarity inside a motive; a pair with exactly
         ``tau`` merges.
+    copy : float
+        Smallest cosine similarity of two photos of different events that
+        make their motives one; a pair with exactly ``copy`` merges.
 
     Returns
     -------
     np.ndarray
         Per row the smallest fileid of its motive.
     """
-    return _labels(fileid, _trees(emb, event), tau)
+    label = _labels(fileid, _trees(emb, event), tau)
+    return _merge_copies(fileid, emb, event, label, copy)

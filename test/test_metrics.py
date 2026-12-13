@@ -231,6 +231,7 @@ class TestMeasures:
         """The recall of the model is the same with and without surprise."""
         _, truth = library
         cfg = variant("motive")
+        cfg["motives"]["copy"] = 1.0
         plain = {**cfg, "select": {**cfg["select"], "surprise": 0}}
         a = metrics.backtest(years, truth["years"], [], cfg)
         b = metrics.backtest(years, truth["years"], [], plain)

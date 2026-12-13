@@ -374,6 +374,15 @@ failed `nextcloud-photobook@` unit.
   among 500 picks: near pairs with cos >= 0.95 fell from 181 (moments)
   to 10 (tau 0.9). The events with a pick rose from 59 to 81. A
   variant without a `motives` block works as before.
+- Copies across events (`motives.copy`, 0.95, a number in (0, 1]).
+  After the clustering, the run links two photos of different events
+  when cos >= copy, also at exactly copy. The motives that such links
+  connect become one motive. The id stays the
+  smallest fileid. Reason: a photo that people send by messenger or edit
+  appears later in another event, at a lower resolution. The dHash
+  does not find an edited copy. Measured on 2026: 6 of the 10 near pairs
+  among the picks were such copies. The check covers one year, and one
+  block of 1000 photos at a time, so memory stays small.
 - Surprise (`select.surprise`, default 0, 0.2 in the `motive` variant):
   the share s of the places that kept favorites leave. The budget is
   `round(s * (K - kept))`, and never

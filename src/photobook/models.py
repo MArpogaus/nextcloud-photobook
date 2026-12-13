@@ -124,7 +124,11 @@ def _pick(
 def _motive_info(ranker: "Ranker", group: np.ndarray) -> dict:
     if ranker.tau is None:
         return {}
-    return {"motives": len(np.unique(group)), "tau": ranker.tau}
+    return {
+        "motives": len(np.unique(group)),
+        "tau": ranker.tau,
+        "copy": ranker.copy,
+    }
 
 
 def _labeled(train: list[YearData]) -> list[int]:
@@ -364,6 +368,9 @@ class Ranker:
     tau : float | None
         Smallest cosine similarity inside a motive; ``None`` without a
         ``motives`` block.
+    copy : float | None
+        Smallest cosine similarity of two photos of different events that
+        make their motives one; ``None`` without a ``motives`` block.
     """
 
     rule: MomentRule
@@ -371,6 +378,7 @@ class Ranker:
     years: list[int]
     exponent: float | None = None
     tau: float | None = None
+    copy: float | None = None
 
     def score(self, meta: pd.DataFrame, emb: np.ndarray) -> tuple[np.ndarray, ...]:
         """Score the photos of one year without its labels.
@@ -473,12 +481,14 @@ def fit(train: list[YearData], config: dict) -> Ranker:
     pipeline = make_pipeline(StandardScaler(), clf).fit(x, target)
     exponent = event_exponent(train, config) if config["select"].get("events") else None
     tau = float(config["motives"]["tau"]) if "motives" in config else None
+    copy = float(config["motives"]["copy"]) if "motives" in config else None
     return Ranker(
         rule=rule,
         pipeline=pipeline,
         years=[y.year for y in train],
         exponent=exponent,
         tau=tau,
+        copy=copy,
     )
 
 
@@ -609,7 +619,7 @@ def groups(
     """
     if ranker.tau is None:
         return moment
-    return motives(fileid, emb, event, ranker.tau)
+    return motives(fileid, emb, event, ranker.tau, ranker.copy)
 
 
 def _exploit(

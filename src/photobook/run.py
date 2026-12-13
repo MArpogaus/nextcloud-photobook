@@ -213,13 +213,14 @@ def _check_tau(configs: dict) -> None:
     for name, config in configs.items():
         if "motives" not in config:
             continue
-        tau = config["motives"].get("tau")
-        if (
-            isinstance(tau, bool)
-            or not isinstance(tau, int | float)
-            or not 0 < tau <= 1
-        ):
-            raise ValueError(f"motives.tau of {name} must be a number in (0, 1]")
+        for key in ("tau", "copy"):
+            value = config["motives"].get(key)
+            if (
+                isinstance(value, bool)
+                or not isinstance(value, int | float)
+                or not 0 < value <= 1
+            ):
+                raise ValueError(f"motives.{key} of {name} must be a number in (0, 1]")
 
 
 def _check_names(names: list) -> None:

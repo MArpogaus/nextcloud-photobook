@@ -493,4 +493,26 @@ def test_tau_outside_zero_to_one_stops_the_run(library, tmp_path, tau):
 @pytest.mark.parametrize("tau", [1, 1.0, 0.01, 0.9])
 def test_tau_in_zero_to_one_passes_the_check(tau):
     """The check accepts every number above 0 up to and including 1."""
-    driver._check_tau({"motive": {"motives": {"tau": tau}}, "moment": {}})
+    driver._check_tau({"motive": {"motives": {"tau": tau, "copy": 0.95}}, "moment": {}})
+
+
+@pytest.mark.parametrize("copy", [0, 1.5, -0.2, "x", None, True, [0.9]])
+def test_copy_outside_zero_to_one_stops_the_run(library, tmp_path, copy):
+    """A motives.copy that is no number in (0, 1] exits 2 before any split."""
+    run = _setup(tmp_path, library, variant="motive")
+    path = run.src / "params" / "motive.yaml"
+    config = yaml.safe_load(path.read_text())
+    config["motives"]["copy"] = copy
+    path.write_text(yaml.safe_dump(config))
+    proc = run(str(run.truth["years"][-1]), check=False)
+    assert proc.returncode == 2
+    assert "motives.copy of motive must be a number in (0, 1]" in proc.stderr
+    assert "Traceback" not in proc.stderr
+    assert not (run.state / "split").exists()
+
+
+@pytest.mark.parametrize("copy", [1, 1.0, 0.01, 0.95])
+def test_copy_in_zero_to_one_passes_the_check(copy):
+    """The check accepts every number above 0 up to and including 1."""
+    motives = {"tau": 0.9, "copy": copy}
+    driver._check_tau({"motive": {"motives": motives}, "moment": {}})

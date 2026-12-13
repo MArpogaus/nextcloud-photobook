@@ -15,7 +15,10 @@ def _plan(years, library, name):
     _, truth = library
     year, books = truth["years"][-1], truth["years"][:-1]
     target = dataclasses.replace(years[year], missing=np.array([LOST]))
-    return target, models.plan({**years, year: target}, year, books, variant(name), 40)
+    config = variant(name)
+    if "motives" in config:
+        config["motives"]["copy"] = 1.0
+    return target, models.plan({**years, year: target}, year, books, config, 40)
 
 
 def test_photos_table_covers_every_photo(years, library):
