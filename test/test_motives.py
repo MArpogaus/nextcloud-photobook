@@ -92,10 +92,12 @@ class TestVariant:
     """The motive variant on the synthetic library."""
 
     def test_differs_from_event_by_the_motives_block(self):
-        """Motive is the event variant plus a motives block."""
+        """Motive is the event variant plus a motives block and surprise."""
         motive, event = variant("motive"), variant("event")
         assert "motives" in motive
-        assert {**motive, "motives": None} == {**event, "motives": None}
+        assert motive["select"] == {**event["select"], "surprise": 0.2}
+        drop = {"motives": None, "select": None}
+        assert {**motive, **drop} == {**event, **drop}
 
     def test_picks_use_motives(self, years, library):
         """The fit stores tau and the picks hold one photo per motive."""

@@ -287,7 +287,9 @@ def backtest(
         for mult in (1, 2):
             k = mult * book
             picks = {
-                "model": choose(ranker, target.meta, score, group, k, config),
+                "model": choose(
+                    ranker, target.meta, score, group, k, config, year=year
+                ),
                 "time": baseline_time(fileid, moment, k),
                 "quality": baseline_quality(target.meta, moment, k),
             }

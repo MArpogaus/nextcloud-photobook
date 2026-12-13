@@ -21,6 +21,7 @@ from sklearn.preprocessing import StandardScaler
 from photobook.data import YearData
 from photobook.features import QUALITY_COLUMNS, hamming
 from photobook.motives import fit_tau, motives
+from photobook.surprise import surprise
 from photobook.trips import (
     TripRule,
     detect,
@@ -611,14 +612,103 @@ def groups(
     return motives(meta["fileid"].to_numpy(), emb, event, ranker.tau)
 
 
+def _exploit(
+    ranker: Ranker,
+    meta: pd.DataFrame,
+    score: np.ndarray,
+    group: np.ndarray,
+    event: np.ndarray | None,
+    k: int,
+    config: dict,
+    keep: np.ndarray | None,
+) -> np.ndarray:
+    fileid = meta["fileid"].to_numpy()
+    if ranker.exponent is None:
+        per_moment = bool(config["select"]["per_moment"])
+        return select(fileid, score, group, k, per_moment, keep)
+    return select_events(fileid, score, group, event, k, ranker.exponent, keep)
+
+
+def choose_slots(
+    ranker: Ranker,
+    meta: pd.DataFrame,
+    score: np.ndarray,
+    group: np.ndarray,
+    k: int,
+    config: dict,
+    keep: np.ndarray | None = None,
+    year: int = 0,
+) -> tuple[np.ndarray, np.ndarray]:
+    """Pick the suggestions the way the variant says and name their slots.
+
+    ``select.surprise`` (default 0) is the share ``s`` of the places that
+    kept photos leave. The surprise budget is ``round(s * (k - kept))``.
+    The model fills the other places. Surprise picks follow
+    :func:`photobook.surprise.surprise`, with the best shot measured by
+    ``sharpness``. Fewer places go to surprise when too few groups
+    qualify.
+
+    Parameters
+    ----------
+    ranker : Ranker
+        The fitted model; event quotas when it has an exponent.
+    meta : pd.DataFrame
+        Metadata of the ranked year, rows sorted by ``epoch``.
+    score : np.ndarray
+        Scores per row.
+    group : np.ndarray
+        Moment or motive labels per row (see :func:`groups`).
+    k : int
+        Number of photos, kept photos included.
+    config : dict
+        Variant config: ``select.per_moment``, ``select.surprise``,
+        ``train.seed`` and the ``trips`` block.
+    keep : np.ndarray, optional
+        Fileids that stay in the result, by default none.
+    year : int, optional
+        Year to rank, for the draw of the surprise picks. By default 0.
+
+    Returns
+    -------
+    tuple[np.ndarray, np.ndarray]
+        Fileids (see :func:`select` and :func:`select_events`), then the
+        slot of each: ``kept``, ``exploit`` or ``surprise``.
+    """
+    fileid = meta["fileid"].to_numpy()
+    n_kept = int(np.isin(fileid, keep if keep is not None else []).sum())
+    share = float(config["select"].get("surprise", 0))
+    budget = round(share * (k - n_kept))
+    event = None
+    if ranker.exponent is not None or budget:
+        event = events(meta, detect(meta, TripRule.from_config(config)))
+    ids = _exploit(ranker, meta, score, group, event, k - budget, config, keep)
+    slots = ["kept"] * n_kept + ["exploit"] * (len(ids) - n_kept)
+    if budget:
+        extra = surprise(
+            fileid,
+            score,
+            group,
+            event,
+            meta["sharpness"].to_numpy(np.float64),
+            ids,
+            budget,
+            int(config["train"]["seed"]),
+            year,
+        )
+        ids = np.concatenate([ids, extra])
+        slots += ["surprise"] * len(extra)
+    return ids, np.asarray(slots)
+
+
 def choose(
     ranker: Ranker,
     meta: pd.DataFrame,
     score: np.ndarray,
-    moment: np.ndarray,
+    group: np.ndarray,
     k: int,
     config: dict,
     keep: np.ndarray | None = None,
+    year: int = 0,
 ) -> np.ndarray:
     """Pick the suggestions the way the variant says.
 
@@ -630,26 +720,23 @@ def choose(
         Metadata of the ranked year, rows sorted by ``epoch``.
     score : np.ndarray
         Scores per row.
-    moment : np.ndarray
-        Moment labels per row.
+    group : np.ndarray
+        Moment or motive labels per row (see :func:`groups`).
     k : int
         Number of photos, kept photos included.
     config : dict
-        Variant config: ``select.per_moment`` and the ``trips`` block.
+        Variant config (see :func:`choose_slots`).
     keep : np.ndarray, optional
         Fileids that stay in the result, by default none.
+    year : int, optional
+        Year to rank. By default 0.
 
     Returns
     -------
     np.ndarray
-        Fileids (see :func:`select` and :func:`select_events`).
+        Fileids (see :func:`choose_slots`).
     """
-    fileid = meta["fileid"].to_numpy()
-    if ranker.exponent is None:
-        per_moment = bool(config["select"]["per_moment"])
-        return select(fileid, score, moment, k, per_moment, keep)
-    event = events(meta, detect(meta, TripRule.from_config(config)))
-    return select_events(fileid, score, moment, event, k, ranker.exponent, keep)
+    return choose_slots(ranker, meta, score, group, k, config, keep, year)[0]
 
 
 def trip_summary(meta: pd.DataFrame, ids: np.ndarray, config: dict) -> dict:
@@ -746,7 +833,7 @@ def suggest(
     ranker = fit(train, config)
     moment, score = ranker.score(target.meta, target.emb)
     group = groups(ranker, target.meta, target.emb, moment, config)
-    ids = choose(ranker, target.meta, score, group, k, config, keep)
+    ids = choose(ranker, target.meta, score, group, k, config, keep, year)
     summary = {
         "year": year,
         "k": k,

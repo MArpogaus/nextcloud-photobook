@@ -361,6 +361,17 @@ failed `nextcloud-photobook@` unit.
   `motives.max_fav_share` (0.05) of the motives with a favorite may hold
   2 or more favorites. When no value fits, no photos merge. A variant
   without a `motives` block works as before.
+- Surprise (`select.surprise`, default 0): the share s of the places that
+  kept favorites leave. The budget is `round(s * (K - kept))`. The model
+  fills the other places as before. With s = 0 the picks are the same,
+  photo for photo. A candidate is a group without a pick. It is a motive, or a moment in
+  other variants. Its best shot must be at least as sharp as the median
+  photo of the year. Sharpness is the log variance of the
+  Laplacian, the quality column that the quality baseline uses too. Each
+  candidate has a fixed key from the seed, the year and the smallest
+  fileid of its group. The draw takes the smallest key of each event in
+  turn. Another photo in the library does not change the other keys.
+  When too few groups qualify, the selection has fewer than K photos.
 
 ### 4.3 Backtest
 

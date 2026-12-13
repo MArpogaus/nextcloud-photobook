@@ -85,6 +85,7 @@ settings of one variant. Change them only in a new image. The variant
 |---|---|
 | `motives.grid.tau` | Candidates for the smallest cosine inside a motive. The fit takes the smallest one that keeps the favorites apart. |
 | `motives.max_fav_share` | Allowed share of the motives with a favorite that hold 2 or more favorites (0.05). |
+| `select.surprise` | Share of the free places for surprise picks (0.2 in `motive`, 0 when absent). A free place is one that kept favorites leave. Surprise picks are sharp shots of motives that the model did not pick. |
 
 A test year is a book year after 2 earlier book years that is not
 assisted. The backtest needs 2 test years, so at least 4 book years.
