@@ -6,7 +6,7 @@ design and its reasons are in `docs/design.md`.
 ## Before you start
 
 Run the commands on the host as `core`. Test each command on the test
-VM first. Open the root gate and set `IMAGE`, `NC_USER` and `ncu` with
+VM first. Open the root gate and set the variables with
 the first block of "Before you start" in the
 [install guide](https://github.com/MArpogaus/rueckschau/blob/dev/docs/install.md)
 of rueckschau.
@@ -99,6 +99,9 @@ run0 systemd-run --unit=photobook-backtest --collect \
   /var/services/nextcloud/bin/photobook-run.sh evaluate
 ```
 
+The root gate closes after its timer, long before the backtest ends.
+Open it again before each command below.
+
 | Task | Command |
 |---|---|
 | Follow the log | `run0 journalctl -u photobook-backtest -f` |
@@ -125,7 +128,7 @@ there. The quality step has no checkpoint.
 
 ## Step 2: yearly run
 
-Step 2 needs the units. An Ansible role for them is not built yet.
+Step 2 needs the units of the install guide.
 Each year, add the new year to `years`. After the print of the book, add
 the year to `book_years`. Its favorites came from these suggestions, so
 also add it to `assisted_years`. Else the next backtest tests on years
