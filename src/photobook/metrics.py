@@ -296,7 +296,9 @@ def blind_rank(
     assisted_years: list[int],
     config: dict,
 ) -> tuple[Ranker, np.ndarray, np.ndarray]:
-    """Fit on the nearest other book years and rank ``year`` without labels.
+    """Fit on the training years of ``year`` and rank it without labels.
+
+    The training years come from :func:`backtest_training`.
 
     Parameters
     ----------
@@ -333,8 +335,8 @@ def backtest(
 ) -> dict:
     """Run the leave-one-year-out backtest of one variant.
 
-    For each test year Y, fit on the ``train.n_years`` book years nearest to Y
-    (before or after, never Y), rank Y without its labels, and compare the
+    For each test year Y, fit on the training years of
+    :func:`backtest_training`, rank Y without its labels, and compare the
     picks with the favorites of Y at K = |fav| and K = 2 |fav|.
 
     Parameters

@@ -220,8 +220,9 @@ A run first checks the config. The driver exits with code 2 and one
 message before any heavy work in these cases. A year that the run uses
 is not in `years`. The run uses the target year and its training years.
 For `evaluate`, it uses the test years and their training years.
-Fewer than 2 training years exist (yearly run: earlier book years;
-`evaluate`: the nearest other book years). Fewer than 2 of them have
+Fewer than 2 training years exist. A yearly run trains on earlier book
+years. `evaluate` trains on the nearest other book years, without
+assisted years after the test year. Fewer than 2 of them have
 favorites with a preview in the manifest, inside the `window`. The
 value `k` is out of range. The target year has more than 500 favorites
 with a preview. The backtest has fewer than 2 test years. Then the
@@ -335,7 +336,8 @@ failed `nextcloud-photobook@` unit.
   the N latest book years before Y (N is `train.n_years` in the
   variant, default 4). Y is never a training year.
 - `assisted_years`: years in which the user picked the favorites from
-  this tool's suggestions. They train, but they are no test years.
+  this tool's suggestions. They are no test years. They train only
+  the test years after them (section 4.3).
 - Positive = favorite. Negative = other photos of a book year, except
   moment siblings of a favorite (selection_methods.md).
 - The engine stops with an error when fewer than 2 training years have
@@ -431,7 +433,8 @@ failed `nextcloud-photobook@` unit.
   nearest to it, before or after; at equal distance the earlier year
   comes first. The test year never trains its own model. Assisted
   years train, except those later than the test year: their favorites
-  echo a model that saw the labels of the test year. The backtest needs 2 test years.
+  echo a model that saw the labels of the test year. The backtest
+  needs 2 test years.
   `evaluate` calls the selection without the labels of the test year.
 - Why: with 2 or 3 book years, a forward-only scheme never gets 2 test
   years.

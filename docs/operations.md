@@ -92,8 +92,8 @@ settings of one variant. Change them only in a new image. The variant
 A test year is a book year that is not assisted. Its model trains on the
 `train.n_years` other book years nearest to it, before or after. It
 never trains on the test year itself or on an assisted year after it. The
-backtest needs 2 test years. Each test year needs 2 training years. With
-assisted years, more book years are necessary. For a first test, list only
+backtest needs 2 test years. Each test year needs 2 book years that are
+neither the test year nor an assisted year after it. For a first test, list only
 the 3 latest book years in both `years` and `book_years`: about one
 night of embedding. Later runs reuse the cache.
 
