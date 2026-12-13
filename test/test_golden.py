@@ -102,3 +102,16 @@ def test_read_manifest_accepts_the_golden_manifest():
     assert list(manifest.columns) == list(data.MANIFEST_COLUMNS)
     assert manifest["favorite"].any()
     assert all(data.PREVIEW_RE.match(p) for p in manifest["preview"] if p)
+
+
+def test_columns_file_is_the_manifest_column_list():
+    """golden/columns.txt names the manifest columns that the adapter copies."""
+    names = (GOLDEN / "columns.txt").read_text().split("\n")
+    assert names == [*data.MANIFEST_COLUMNS, ""]
+
+
+def test_golden_manifest_rows_have_one_field_per_column():
+    """Every row of golden/manifest.tsv has as many fields as there are columns."""
+    rows = (GOLDEN / "manifest.tsv").read_text().splitlines()
+    assert rows
+    assert {len(r.split("\t")) for r in rows} == {len(data.MANIFEST_COLUMNS)}
