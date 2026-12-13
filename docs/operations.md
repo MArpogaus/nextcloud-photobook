@@ -21,21 +21,16 @@ the image by digest.
 
 ## One-time setup
 
-Create the state directory as a Btrfs subvolume, so that it stays out of
-snapshots and backups. Then copy the parameter template out of the
-image.
+The Nextcloud side (export query, host scripts, units, app, state
+directory) installs from the repository
+[rueckschau](https://github.com/MArpogaus/rueckschau), with its
+`docs/install.md`. Do that once. Then copy the parameter template out
+of the image.
 
 ```sh
-run0 -u nextcloud btrfs subvolume create /var/services/nextcloud/data/photobook
-run0 -u nextcloud chmod 0700 /var/services/nextcloud/data/photobook
 ncu sh -c 'podman run --rm --network=none --cap-drop=all --read-only --entrypoint cat "$1" /opt/photosieve/params.yaml \
   > ~/data/photobook/params.yaml' sh "$IMAGE"
 ```
-
-The Nextcloud side (export query, inventory, host scripts, units and
-the app) is in the repository
-[rueckschau](https://github.com/MArpogaus/rueckschau). Install it
-first, with its `docs/install.md`.
 
 ## Parameters
 
@@ -122,8 +117,7 @@ run0 systemd-run --unit=photobook-backtest --collect \
 | Stop | `run0 systemctl --machine=nextcloud@ --user stop photobook-run`; started in the app: `run0 systemctl stop nextcloud-photobook@evaluate.service` |
 | Read the result | `ncu sh -c 'cat ~/data/photobook/evaluate/*.txt'` |
 
-Once the units exist (see the install doc of rueckschau), start the backtest with
-"Run the backtest" in the app or with
+Once the units exist, start the backtest with "Run the backtest" in the app or with
 `run0 systemctl start --no-block nextcloud-photobook@evaluate.service`
 instead. The command above reports to the app as well, if the bridge
 script is in `~/bin`.
@@ -148,10 +142,7 @@ there. The quality step has no checkpoint.
 
 ## Step 2: yearly run
 
-Step 2 adds an Ansible role, which is not built yet. The role will
-install `nextcloud-photobook@.service` and `/etc/nextcloud-photobook.env`
-(example: `host/nextcloud-photobook.env.example` in rueckschau). Until
-then, install the units by hand as in the install doc of rueckschau.
+Step 2 needs the units. An Ansible role for them is not built yet.
 Each year, add the new year to `years`. After the print of the book, add
 the year to `book_years`. Its favorites came from these suggestions, so
 also add it to `assisted_years`. Else the next backtest tests on years

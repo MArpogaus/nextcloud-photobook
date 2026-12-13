@@ -38,7 +38,7 @@ management UI, several Nextcloud users per deployment, live use.
 | B. ExApp (AppAPI, HaRP) | Official path for Python in Nextcloud. | HaRP on rootless Podman only "permitted with a warning", open failure report; about 8 GB RAM. (nextcloud_integration.md in rueckschau, docs/research) | rejected |
 | C. Facet plus glue | Culling with a keeper budget, taste ranker from favorites. | One maintainer; 8 GB of images and models; 0.8 to 2 s per photo, so 11 to 28 h of CPU for the history; no Nextcloud write-back. (photo_platforms.md) | fallback if the backtest fails |
 | D. Immich | Large community. | No quality score, no learning from favorites, favorites stay in Immich; no migrator exists. (photo_platforms.md) | rejected |
-| E. Engine, SQL export, occ script | Cheapest; no PHP and no NC-major upkeep; reuses C2; engine without secrets or network. | SQL couples to NC tables; write-back is a shell script; no UI. | **first build** |
+| E. Engine, SQL export, occ script | Cheapest; no PHP and no NC-major upkeep; reuses the one-shot unit pattern of the host; engine without secrets or network. | SQL couples to NC tables; write-back is a shell script; no UI. | **first build** |
 | F. Thin PHP app on top of E | Settings page and status inside Nextcloud. | Second language; app install task; `max-version` bump per NC major or the playbook fails; same tag events as E; a root path unit reads a file of the web user (rueckschau, `docs/design.md`). | **built second** (0.2.0) |
 | G. App with the engine inside | One install through `custom_apps`. | 2 GB runtime and models in `custom_apps`, runs with the DB and a writable data directory. | rejected |
 | H. Other tools | `selects` has SigLIP 2, burst pick, taste learning. | `selects`: v0.1.x, writes into the photo folder, learns from XMP keep/reject. `photo-sorter`: 1 star. PhotoPrism, LibrePhotos: no aesthetic score. digiKam: no headless mode. czkawka and imagededup find duplicates without time context. (photo_platforms.md, digikam.md, ml_models.md) | rejected |
@@ -47,7 +47,7 @@ management UI, several Nextcloud users per deployment, live use.
 
 - No Nextcloud app culls or ranks photos (Recognize, Memories, Photos
   checked).
-- Setting tags like Recognize is easy (F2). The ML core is the hard part.
+- Setting tags like Recognize is easy (`occ tag:files:add`). The ML core is the hard part.
 - A Recognize fork is not the cheapest way (row A).
 - Classifiers: SigLIP 2, imagehash, numpy sharpness and exposure; the
   engine reuses Recognize's face boxes and object tags. MediaPipe,
@@ -429,7 +429,7 @@ slower (estimate):
    `functional_test.sh`. The test checks that the unit exists and is
    inactive, that `data/photobook` is a 0700 subvolume, and the logind
    session count. A tagged release and a submodule pin follow.
-3. The bridge and the app (F), 0.2.0. The path unit joins S2.
+3. The bridge and the app, 0.2.0. The path unit joins S2.
 4. Trips and the variant `event`, 0.3.0. The next steps and the
    feature backlog are in `docs/backlog.md`.
 
