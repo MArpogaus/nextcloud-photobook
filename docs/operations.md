@@ -147,21 +147,21 @@ script is in `~/bin`.
 
 The embed step prints the photos that it reuses and embeds. Then it
 prints a line every 30 s with the photos done, the rate and the minutes
-left. The last log line starts with
-`photobook: done evaluate`. Each variant has a
-table with the preview coverage per test year, the recall of the model
-and of 3 baselines, and the verdict. The variant `motive` also has the measures `near@0.80`, `near@0.85`,
-`near@0.90` and `events` for its picks, for the picks of `moment` and
-for the favorites. The recall of the table uses no surprise. Only the
-variants with one photo per moment or motive (`moment`, `event`,
-`motive`) can pass. A stop sends TERM to the script only
-(`KillMode=mixed`). With the default `KillMode`, TERM also ends the
-podman client, and the container keeps running. The script stops the
-container and exits only when it is gone. The stop takes up to 30 s,
-because the engine does not handle TERM and podman kills it after
-30 s. No second run can start until then, also during start-up. A stopped run keeps the embedded photos up to
-the last checkpoint, at most 10 minutes before the stop. The next run
-resumes there. The quality step has no checkpoint.
+left. The last log line starts with `photobook: done evaluate`. Each
+variant has a table with the preview coverage per test year, the recall
+of the model and of 3 baselines, and the verdict. The variant `motive`
+also has the measures `near@0.80`, `near@0.85`, `near@0.90` and `events`
+for its picks, for the picks of `moment` and for the favorites. The
+recall of the table uses no surprise. Only the variants with one photo
+per moment or motive (`moment`, `event`, `motive`) can pass. A stop
+sends TERM to the script only (`KillMode=mixed`). With the default
+`KillMode`, TERM also ends the podman client, and the container keeps
+running. The script stops the container and exits only when it is gone.
+The stop takes up to 30 s, because the engine does not handle TERM and
+podman kills it after 30 s. No second run can start until then, also
+during start-up. A stopped run keeps the embedded photos up to the last
+checkpoint, at most 10 minutes before the stop. The next run resumes
+there. The quality step has no checkpoint.
 
 ## Step 2: yearly run
 
