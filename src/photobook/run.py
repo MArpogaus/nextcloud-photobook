@@ -211,13 +211,19 @@ def _embed_years(manifest: pd.DataFrame, params: dict) -> list[int]:
     return years
 
 
+def _check_number(
+    value: object, name: str, key: str, ok: Callable[[float], bool], what: str
+) -> None:
+    if isinstance(value, bool) or not isinstance(value, int | float) or not ok(value):
+        raise ValueError(f"{key} of {name} must be {what}")
+
+
 def _check_surprise(configs: dict) -> None:
     for name, config in configs.items():
         share = config["select"].get("surprise", 0)
-        if isinstance(share, bool) or not isinstance(share, int | float):
-            share = -1
-        if not 0 <= share <= 1:
-            raise ValueError(f"select.surprise of {name} must be a number in 0..1")
+        _check_number(
+            share, name, "select.surprise", lambda v: 0 <= v <= 1, "a number in 0..1"
+        )
 
 
 def _check_scene(configs: dict) -> None:
@@ -226,11 +232,17 @@ def _check_scene(configs: dict) -> None:
         if "scene_gap_s" not in select and "per_scene" not in select:
             continue
         gap = select.get("scene_gap_s")
-        if isinstance(gap, bool) or not isinstance(gap, int | float) or gap <= 0:
-            raise ValueError(f"select.scene_gap_s of {name} must be a positive number")
+        _check_number(
+            gap, name, "select.scene_gap_s", lambda v: v > 0, "a positive number"
+        )
         cap = select.get("per_scene")
-        if isinstance(cap, bool) or not isinstance(cap, int) or cap <= 0:
-            raise ValueError(f"select.per_scene of {name} must be a positive integer")
+        _check_number(
+            cap,
+            name,
+            "select.per_scene",
+            lambda v: isinstance(v, int) and v > 0,
+            "a positive integer",
+        )
 
 
 def _check_tau(configs: dict) -> None:
@@ -238,13 +250,13 @@ def _check_tau(configs: dict) -> None:
         if "motives" not in config:
             continue
         for key in ("tau", "copy"):
-            value = config["motives"].get(key)
-            if (
-                isinstance(value, bool)
-                or not isinstance(value, int | float)
-                or not 0 < value <= 1
-            ):
-                raise ValueError(f"motives.{key} of {name} must be a number in (0, 1]")
+            _check_number(
+                config["motives"].get(key),
+                name,
+                f"motives.{key}",
+                lambda v: 0 < v <= 1,
+                "a number in (0, 1]",
+            )
 
 
 def _check_names(names: list) -> None:
