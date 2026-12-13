@@ -80,8 +80,8 @@ management UI, several Nextcloud users per deployment, live use.
 
 | Option | Pros | Cons | Verdict |
 |---|---|---|---|
-| A. Fork Recognize | Queues files, reads previews, writes tags. | Node/TF.js only, tags without scores, model list in 4 places, rebase per NC major, per-file classifier without year-level selection. 7 to 15 days for the fork alone. (notes: recognize_fork.md) | rejected |
-| B. ExApp (AppAPI, HaRP) | Official path for Python in Nextcloud. | HaRP on rootless Podman only "permitted with a warning", open failure report; about 8 GB RAM. (nextcloud_integration.md) | rejected |
+| A. Fork Recognize | Queues files, reads previews, writes tags. | Node/TF.js only, tags without scores, model list in 4 places, rebase per NC major, per-file classifier without year-level selection. 7 to 15 days for the fork alone. (notes: recognize_fork.md in rueckschau, docs/research) | rejected |
+| B. ExApp (AppAPI, HaRP) | Official path for Python in Nextcloud. | HaRP on rootless Podman only "permitted with a warning", open failure report; about 8 GB RAM. (nextcloud_integration.md in rueckschau, docs/research) | rejected |
 | C. Facet plus glue | Culling with a keeper budget, taste ranker from favorites. | One maintainer; 8 GB of images and models; 0.8 to 2 s per photo, so 11 to 28 h of CPU for the history; no Nextcloud write-back. (photo_platforms.md) | fallback if the backtest fails |
 | D. Immich | Large community. | No quality score, no learning from favorites, favorites stay in Immich; no migrator exists. (photo_platforms.md) | rejected |
 | E. Engine, SQL export, occ script | Cheapest; no PHP and no NC-major upkeep; reuses C2; engine without secrets or network. | SQL couples to NC tables; write-back is a shell script; no UI. | **first build** |

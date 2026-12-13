@@ -2,13 +2,11 @@
 
 The suite guarantees four things. The engine learns a planted taste from
 earlier favorites. It never reads the labels of the year that it ranks.
-It plans only photos of the manifest. The pipeline and the host
-scripts change only what they own.
+It plans only photos of the manifest. The pipeline changes only what it owns.
 
 `-m "not slow"` skips the tests that fit models or run the driver.
-`test_host.py` and `test_app.py` run only with `PHOTOBOOK_DEVSTACK=1`
-against a running Nextcloud stack (see their docstrings for the
-container names, the URL and the admin password).
+The tests of the Nextcloud app and the host scripts are in the
+[rueckschau](https://github.com/MArpogaus/rueckschau) repository.
 
 ## Kinds of test
 
@@ -41,12 +39,8 @@ container names, the URL and the admin password).
 | `test_transparency.py` | The photos table covers every photo; the shown file only grows |
 | `test_trips.py` | Distances, home, trip detection on planted trips, events, the quota exponent and limits, the event selection, `params.yaml` overrides |
 | `test_pipeline.py` | S5: the driver through the entry point: select, a rerun that reuses every row, evaluate, config checks (target, variant name, k, assisted years) |
-| `test_golden.py` | The golden files of `test/golden/`: manifest rows of the selected photos, the outputs and the evaluate report of one small run, the manifest reader and the export column list |
+| `test_golden.py` | The golden files of `test/golden/`: manifest rows of the selected photos, the outputs and the evaluate report of one small run and the manifest reader |
 | `test_run.py` | The per-photo cache of embed and quality, the checkpoint file, the split window |
-| `test_host.py` | `export.sql` (with places in a rolled-back transaction) and `inventory.sql` on a stack, `photobook-apply.sh` diff and scope |
-| `test_app.py` | The app's request endpoint, CSRF and stale-run rule, its page with reports and trips, and `photobook-bridge.sh` on a stack |
-| `test_units.py` | The shell lines of the root units with stand-ins for `systemctl` and `systemd-run` |
-| `test_scripts.py` | `photobook-run.sh` with stand-ins for podman, the engine and the bridge: status order, verdicts, failures, lock, engine and export flags, bad target |
 
 ## Reference numbers
 
