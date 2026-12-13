@@ -195,7 +195,7 @@ moves it; `set -euo pipefail`.
 
 The contract between the engine and its Nextcloud adapter is the
 fixture in `test/golden/`: the head of a manifest and the files of one
-small run. The header is the version: the engine rejects a manifest
+small run. The column list is the version: the engine rejects a manifest
 whose columns differ from `MANIFEST_COLUMNS`, and the aliases of
 `sql/export.sql` must equal them. A change of a column changes the
 golden files in the same commit.
