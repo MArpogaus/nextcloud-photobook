@@ -94,6 +94,15 @@ class TestMotives:
             motives.motives(fileid, emb, event, 0.9, 0.95), [5, 2, 3, 2, 1]
         )
 
+    def test_pair_beyond_the_first_block_merges(self, monkeypatch):
+        """A copy pair with both rows after the first block merges."""
+        monkeypatch.setattr(motives, "BLOCK", 2)
+        emb = _unit([0, 40, 80, 120, 80])
+        fileid, event = np.arange(5, 0, -1), np.arange(5)
+        np.testing.assert_array_equal(
+            motives.motives(fileid, emb, event, 0.9, 0.95), [5, 4, 1, 2, 1]
+        )
+
     def test_float32_copies_merge_at_no_merge(self):
         """Copies of one float32 vector are one motive, also at tau 1.0."""
         rng = np.random.default_rng(0)

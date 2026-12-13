@@ -362,10 +362,10 @@ failed `nextcloud-photobook@` unit.
   them. The default K is 2 × the median book size of the training
   years, clipped to 200 and 500.
 - Variant `motive` (`params/motive.yaml`): it is `event` plus a
-  `motives` block. A motive is a group of photos of one event that look
-  alike. Complete-linkage clustering on the cosine distance makes the
-  groups: every pair in a motive has cos >= tau, and a pair at exactly
-  tau merges. The id of a motive is its smallest fileid, so it stays when
+  `motives` block. A motive is a group of photos that look alike.
+  Within one event, complete-linkage clustering on the cosine distance
+  makes the groups. Every pair in a motive has cos >= tau, and a pair
+  at exactly tau merges. The id of a motive is its smallest fileid, so it stays when
   other photos join. The selection takes one photo per motive, where
   `event` takes one per moment. `motives.tau` sets tau (0.9, a number
   in (0, 1], checked at the start of a run). Reason: the goal is one
@@ -377,8 +377,7 @@ failed `nextcloud-photobook@` unit.
 - Copies across events (`motives.copy`, 0.95, a number in (0, 1]).
   After the clustering, the run links two photos of different events
   when cos >= copy, also at exactly copy. The motives that such links
-  connect become one motive. The id stays the
-  smallest fileid. Reason: a photo that people send by messenger or edit
+  connect become one motive. The id stays the smallest fileid. Reason: a photo that people send by messenger or edit
   appears later in another event, at a lower resolution. The dHash
   does not find an edited copy. Measured on 2026: 6 of the 10 near pairs
   among the picks were such copies. The check covers one year, and one
