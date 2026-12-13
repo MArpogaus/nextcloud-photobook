@@ -25,7 +25,7 @@ cache for each photo holds embeddings and quality features. Repo public.
 | All past years | no: each year embeds on demand (M2.3) |
 
 The engine fits. The frame does not yet: the names (`book_years`,
-`photobook-<year>`), the yearly batch and the backtest assume printed
+`rueckschau-<year>`), the yearly batch and the backtest assume printed
 books. M3.1 renames once the shape is clear; no aliases before 1.0.
 
 ## Milestones
@@ -35,7 +35,7 @@ books. M3.1 renames once the shape is clear; no aliases before 1.0.
 | # | Step | Gives |
 |---|---|---|
 | 1 | Smoke run Thailand: train 2025, rank 6. to 25.11.2026, k 200 | first suggestions on real data |
-| 2 | Tag them (`photobook-apply.sh`) on the user's go; the user judges in Memories | a quality signal: share the user would star, good shots missed |
+| 2 | Tag them (`rueckschau-apply.sh`) on the user's go; the user judges in Memories | a quality signal: share the user would star, good shots missed |
 | 3 | Night run: all of 2026 without a window, with the signed CI image by digest | the CI path proven end to end; suggestions for 2026 |
 
 ### M1: a maintained baseline

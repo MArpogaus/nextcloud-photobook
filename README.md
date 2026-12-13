@@ -7,7 +7,7 @@
 Once a year a photo book: 200 to 500 suggestions from the 6,000 to
 12,000 photos of a year. The suggestions learn from the favorites of
 earlier books. They appear in Memories as the restricted tag
-`photobook-<year>`. The final choice stays a favorite.
+`rueckschau-<year>`. The final choice stays a favorite.
 
 - The engine (`src/photosieve`) runs in a
   container without network or capabilities. It embeds the 1024 previews
@@ -44,10 +44,10 @@ installs the unit. Then start the yearly run with "Suggest photos" in
 the app of rueckschau, or on the host:
 
 ``` bash
-run0 systemctl start --no-block nextcloud-photobook@2026.service
+run0 systemctl start --no-block rueckschau@2026.service
 ```
 
-Then review Memories, Tags, `photobook-2026`. The setup, the backtest
+Then review Memories, Tags, `rueckschau-2026`. The setup, the backtest
 and the logs are in
 [docs/operations.md](https://github.com/MArpogaus/photosieve/blob/main/docs/operations.md).
 

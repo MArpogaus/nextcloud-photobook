@@ -1,4 +1,4 @@
-# Photobook suggestions for Nextcloud: design
+# photosieve: design
 
 Status: final after 3 review rounds, 2026-12-12. The review loop stopped
 at the cap of 3 rounds. The code and its tests (S5) settle the
@@ -434,7 +434,7 @@ slower (estimate):
 2. After a pass in S6: step 2, with the selfhosted cycle. The cycle is
    a fresh VM, a deploy, a second deploy with `changed=0` and
    `functional_test.sh`. The test checks that the unit exists and is
-   inactive, that `data/photobook` is a 0700 subvolume, and the logind
+   inactive, that `data/photosieve` is a 0700 subvolume, and the logind
    session count. A tagged release and a submodule pin follow.
 3. The bridge and the app, 0.2.0: done in rueckschau.
 4. Trips and the variant `event`, 0.3.0. The next steps and the

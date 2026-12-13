@@ -22,7 +22,7 @@ directory) installs from the repository
 ## Parameters
 
 Edit the parameters with
-`run0 -u nextcloud vi /var/services/nextcloud/data/photobook/params.yaml`.
+`run0 -u nextcloud vi /var/services/nextcloud/data/photosieve/params.yaml`.
 
 | Key | Meaning |
 |---|---|
@@ -91,12 +91,12 @@ The backtest runs for hours and holds a shutdown inhibitor, so the staged
 reboot waits.
 
 ```sh
-run0 systemd-run --unit=photobook-backtest --collect \
-  systemd-inhibit --what=shutdown --who=photobook --why=backtest \
-  systemd-run --machine=nextcloud@ --user --unit=photobook-run --wait --pipe --collect \
+run0 systemd-run --unit=rueckschau-backtest --collect \
+  systemd-inhibit --what=shutdown --who=rueckschau --why=backtest \
+  systemd-run --machine=nextcloud@ --user --unit=rueckschau-run --wait --pipe --collect \
   -p KillMode=mixed -p RuntimeMaxSec=36h -p MemoryMax=2G -p CPUQuota=300% -p CPUWeight=20 \
-  --setenv=PHOTOBOOK_IMAGE="$IMAGE" --setenv=PHOTOBOOK_USER="$NC_USER" \
-  /var/services/nextcloud/bin/photobook-run.sh evaluate
+  --setenv=RUECKSCHAU_IMAGE="$IMAGE" --setenv=RUECKSCHAU_USER="$NC_USER" \
+  /var/services/nextcloud/bin/rueckschau-run.sh evaluate
 ```
 
 The root gate closes after its timer, long before the backtest ends.
@@ -104,14 +104,14 @@ Open it again before each command below.
 
 | Task | Command |
 |---|---|
-| Follow the log | `run0 journalctl -u photobook-backtest -f` |
-| Stop a run started in the app | `run0 systemctl stop nextcloud-photobook@evaluate.service` |
-| Stop | `run0 systemctl --machine=nextcloud@ --user stop photobook-run` |
-| Read the result | `ncu sh -c 'cat ~/data/photobook/evaluate/*.txt'` |
+| Follow the log | `run0 journalctl -u rueckschau-backtest -f` |
+| Stop a run started in the app | `run0 systemctl stop rueckschau@evaluate.service` |
+| Stop | `run0 systemctl --machine=nextcloud@ --user stop rueckschau-run` |
+| Read the result | `ncu sh -c 'cat ~/data/photosieve/evaluate/*.txt'` |
 
 The embed step prints the photos that it reuses and embeds. Then it
 prints a line every 30 s with the photos done, the rate and the minutes
-left. The last log line starts with `photobook: done evaluate`. Each
+left. The last log line starts with `rueckschau: done evaluate`. Each
 variant has a table with the preview coverage per test year, the recall
 of the model and of 3 baselines, and the verdict. The variant `motive`
 also has the measures `near@0.80`, `near@0.85`, `near@0.90` and `events`
@@ -137,12 +137,12 @@ that the tool helped to pick. An assisted year is no test year.
 
 | Task | Command |
 |---|---|
-| Start | "Suggest photos" in the app, or `run0 systemctl start --no-block nextcloud-photobook@<year>.service` |
-| Follow the log | `run0 journalctl -u nextcloud-photobook@<year> -f` |
-| Stop | `run0 systemctl stop nextcloud-photobook@<year>.service` |
+| Start | "Suggest photos" in the app, or `run0 systemctl start --no-block rueckschau@<year>.service` |
+| Follow the log | `run0 journalctl -u rueckschau@<year> -f` |
+| Stop | `run0 systemctl stop rueckschau@<year>.service` |
 
 The run exports the manifest, ranks the year and sets the restricted tag
-`photobook-<year>`. It also finds the trips of the year: runs of days
+`rueckschau-<year>`. It also finds the trips of the year: runs of days
 away from home, by default more than 50 km. It counts the suggestions
 per trip in `select/<year>.trips.txt`, and the app shows the table.
 `select/<year>.photos.tsv` lists every photo of the year with its slot
@@ -151,7 +151,7 @@ date of its first run. A run only adds rows to it.
 `select/<year>.json` in the state directory lists the trips and the
 photos without a preview; backfill them with `occ preview:generate-all`, then run
 the year again. Review the suggestions in Memories, Tags,
-`photobook-<year>`, and mark the photos for the book as favorites. A
+`rueckschau-<year>`, and mark the photos for the book as favorites. A
 second run changes the tag only after new photos, a new K or a new
 variant. After the book, remove the tag. Find its id with
 `ncu podman exec -u www-data nextcloud-app php occ tag:list`. Then run
