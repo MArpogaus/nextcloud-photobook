@@ -186,11 +186,27 @@ def _favorites(manifest: pd.DataFrame, params: dict, year: int) -> int:
 
 
 def _embed_years(manifest: pd.DataFrame, params: dict) -> list[int]:
-    years = list(dict.fromkeys(int(y) for y in params.get("embed") or []))
+    listed = params.get("embed")
+    if listed is None:
+        listed = []
+    if not isinstance(listed, list) or not all(
+        re.fullmatch(r"[0-9]{4}", str(y)) for y in listed
+    ):
+        raise ValueError(f"embed must be a list of 4-digit years, not {listed!r}")
+    years = list(dict.fromkeys(int(y) for y in listed))
     empty = [y for y in years if not (manifest["year"] == y).any()]
     if empty:
         raise ValueError(f"embed years {empty} have no rows in the manifest")
     return years
+
+
+def _check_surprise(configs: dict) -> None:
+    for name, config in configs.items():
+        share = config["select"].get("surprise", 0)
+        if isinstance(share, bool) or not isinstance(share, int | float):
+            share = -1
+        if not 0 <= share <= 1:
+            raise ValueError(f"select.surprise of {name} must be a number in 0..1")
 
 
 def _check_names(names: list) -> None:
@@ -468,6 +484,7 @@ def run(target: str, src: Path, state: Path) -> int:
             )
             for n in names
         }
+        _check_surprise(configs)
         if target == "evaluate":
             _check_evaluate(manifest, params, configs)
         else:

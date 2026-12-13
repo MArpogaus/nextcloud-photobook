@@ -447,10 +447,29 @@ def test_embed_year_without_manifest_rows_stops_the_run(library, tmp_path):
     assert not (run.state / "split").exists()
 
 
-def test_embed_year_that_is_no_number_stops_the_run(library, tmp_path):
-    """A listed year that is no number exits 2 before any split."""
-    run = _setup(tmp_path, library, embed=["abc"])
+@pytest.mark.parametrize(
+    "embed", [["abc"], 2022, [None], [2022, None], [20225], [True]]
+)
+def test_embed_that_is_no_list_of_years_stops_the_run(library, tmp_path, embed):
+    """An embed value that is no list of 4-digit years exits 2 before any split."""
+    run = _setup(tmp_path, library, embed=embed)
     proc = run(str(run.truth["years"][-1]), check=False)
     assert proc.returncode == 2
-    assert "abc" in proc.stderr
+    assert "embed must be a list of 4-digit years" in proc.stderr
+    assert "Traceback" not in proc.stderr
+    assert not (run.state / "split").exists()
+
+
+@pytest.mark.parametrize("share", [1.5, -0.1, "x", None, True, [0.2]])
+def test_surprise_outside_zero_to_one_stops_the_run(library, tmp_path, share):
+    """A select.surprise that is no number in 0..1 exits 2 before any split."""
+    run = _setup(tmp_path, library)
+    path = run.src / "params" / "moment.yaml"
+    config = yaml.safe_load(path.read_text())
+    config["select"]["surprise"] = share
+    path.write_text(yaml.safe_dump(config))
+    proc = run(str(run.truth["years"][-1]), check=False)
+    assert proc.returncode == 2
+    assert "select.surprise of moment must be a number in 0..1" in proc.stderr
+    assert "Traceback" not in proc.stderr
     assert not (run.state / "split").exists()
