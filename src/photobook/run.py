@@ -209,6 +209,19 @@ def _check_surprise(configs: dict) -> None:
             raise ValueError(f"select.surprise of {name} must be a number in 0..1")
 
 
+def _check_tau(configs: dict) -> None:
+    for name, config in configs.items():
+        if "motives" not in config:
+            continue
+        tau = config["motives"].get("tau")
+        if (
+            isinstance(tau, bool)
+            or not isinstance(tau, int | float)
+            or not 0 < tau <= 1
+        ):
+            raise ValueError(f"motives.tau of {name} must be a number in (0, 1]")
+
+
 def _check_names(names: list) -> None:
     bad = [n for n in names if not VARIANT.fullmatch(str(n))]
     if bad:
@@ -485,6 +498,7 @@ def run(target: str, src: Path, state: Path) -> int:
             for n in names
         }
         _check_surprise(configs)
+        _check_tau(configs)
         if target == "evaluate":
             _check_evaluate(manifest, params, configs)
         else:

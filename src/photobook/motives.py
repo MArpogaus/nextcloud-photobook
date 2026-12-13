@@ -13,12 +13,6 @@ import numpy as np
 from scipy.cluster.hierarchy import fcluster, linkage
 from scipy.spatial.distance import squareform
 
-from photobook.data import YearData
-from photobook.trips import TripRule, detect, events
-
-# %% Globals
-NO_MERGE = 1.0
-
 
 # %% Private helpers
 def _trees(emb: np.ndarray, event: np.ndarray) -> list[tuple[np.ndarray, object]]:
@@ -41,12 +35,6 @@ def _labels(fileid: np.ndarray, trees: list, tau: float) -> np.ndarray:
             label = fcluster(tree, t=1.0 - tau + 1e-5, criterion="distance")
         out[rows] = group_ids(fileid[rows], label)
     return out
-
-
-def _crowded(motive: np.ndarray, favorite: np.ndarray) -> tuple[int, int]:
-    _, inverse = np.unique(motive[favorite], return_inverse=True)
-    counts = np.bincount(inverse)
-    return int((counts > 1).sum()), len(counts)
 
 
 # %% Public functions
@@ -81,44 +69,3 @@ def motives(
         Per row the smallest fileid of its motive.
     """
     return _labels(fileid, _trees(emb, event), tau)
-
-
-def fit_tau(train: list[YearData], config: dict) -> float:
-    """Pick the loosest tau that keeps favorites in separate motives.
-
-    A tau is allowed when at most ``max_fav_share`` of the motives with a
-    favorite hold 2 or more favorites in the training years.
-
-    Parameters
-    ----------
-    train : list[YearData]
-        Training years.
-    config : dict
-        Variant config: ``motives.max_fav_share``, ``motives.grid.tau`` and
-        the ``trips`` block.
-
-    Returns
-    -------
-    float
-        The smallest allowed grid value, or ``NO_MERGE`` when none is
-        allowed. At ``NO_MERGE`` (1.0) only photos with equal embeddings
-        merge.
-    """
-    rule = TripRule.from_config(config)
-    grid = config["motives"]["grid"]["tau"]
-    limit = float(config["motives"]["max_fav_share"])
-    pre = [
-        (y, _trees(y.emb, events(y.meta, detect(y.meta, rule))))
-        for y in train
-        if len(y.meta)
-    ]
-    for tau in sorted(float(t) for t in grid):
-        crowded = total = 0
-        for y, trees in pre:
-            label = _labels(y.fileid, trees, tau)
-            if y.favorite.any():
-                more, n = _crowded(label, y.favorite)
-                crowded, total = crowded + more, total + n
-        if total and crowded / total <= limit:
-            return tau
-    return NO_MERGE

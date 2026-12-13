@@ -20,7 +20,7 @@ from sklearn.preprocessing import StandardScaler
 
 from photobook.data import YearData
 from photobook.features import QUALITY_COLUMNS, hamming
-from photobook.motives import fit_tau, motives
+from photobook.motives import motives
 from photobook.surprise import surprise
 from photobook.transparency import photos_table
 from photobook.trips import (
@@ -435,7 +435,7 @@ def fit(train: list[YearData], config: dict) -> Ranker:
         Variant config: ``train.seed``, ``moments.grid``,
         ``moments.max_fav_share``; with ``select.events`` also the
         ``trips`` block for the quota exponent; with ``motives`` also
-        ``motives.grid.tau`` and ``motives.max_fav_share``.
+        ``motives.tau``.
 
     Returns
     -------
@@ -472,7 +472,7 @@ def fit(train: list[YearData], config: dict) -> Ranker:
     )
     pipeline = make_pipeline(StandardScaler(), clf).fit(x, target)
     exponent = event_exponent(train, config) if config["select"].get("events") else None
-    tau = fit_tau(train, config) if "motives" in config else None
+    tau = float(config["motives"]["tau"]) if "motives" in config else None
     return Ranker(
         rule=rule,
         pipeline=pipeline,

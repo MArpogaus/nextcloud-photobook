@@ -7,7 +7,7 @@ import pandas as pd
 import pytest
 from conftest import merging_motive, true_inputs, variant
 
-from photobook import metrics, models, motives
+from photobook import metrics, models
 from photobook.models import choose
 from photobook.trips import TripRule, detect, events
 
@@ -344,7 +344,7 @@ def test_trips_block_reaches_every_trip_search(
     far = merging_motive()
     far["trips"] = {**(far.get("trips") or {}), "away_km": 1e6}
     rules = []
-    for module in (models, motives, metrics):
+    for module in (models, metrics):
         real = module.detect
 
         def spy(meta, rule, real=real):

@@ -1,39 +1,17 @@
 """Tests of photobook.motives and the motive variant."""
 
 import numpy as np
-import pandas as pd
 import pytest
 from conftest import variant
 from sklearn.cluster import AgglomerativeClustering
 
-from photobook import models, motives
-from photobook.data import YearData
+from photobook import metrics, models, motives
 from photobook.trips import TripRule, detect, events
 
 
 def _unit(degrees):
     rad = np.radians(np.asarray(degrees, dtype=np.float64))
     return np.stack([np.cos(rad), np.sin(rad)], axis=1).astype(np.float32)
-
-
-def _year(degrees, favorite, fileid=None):
-    n = len(degrees)
-    meta = pd.DataFrame(
-        {
-            "fileid": np.arange(1, n + 1) if fileid is None else fileid,
-            "datetaken": pd.Timestamp("2020-05-01 10:00")
-            + pd.to_timedelta(np.arange(n), unit="min"),
-            "lat": np.nan,
-            "lon": np.nan,
-            "place": "",
-        }
-    )
-    empty = np.zeros(0, dtype=np.int64)
-    return YearData(2020, meta, _unit(degrees), np.asarray(favorite), empty, empty)
-
-
-def _config(grid, share=0.05):
-    return {"motives": {"max_fav_share": share, "grid": {"tau": grid}}}
 
 
 class TestMotives:
@@ -62,21 +40,14 @@ class TestMotives:
         label = motives.motives(np.array([1, 2]), emb, np.array([0, 1]), 0.9)
         np.testing.assert_array_equal(label, [1, 2])
 
-    def test_no_merge_keeps_every_photo_apart(self):
-        """At ``NO_MERGE`` each photo is its own motive, even very alike ones."""
-        emb = _unit([0, 1, 2, 3])
-        fileid = np.array([5, 6, 7, 8])
-        label = motives.motives(fileid, emb, np.zeros(4, int), motives.NO_MERGE)
-        np.testing.assert_array_equal(label, fileid)
-
     def test_float32_copies_merge_at_no_merge(self):
-        """Copies of one float32 vector are one motive, also at ``NO_MERGE``."""
+        """Copies of one float32 vector are one motive, also at tau 1.0."""
         rng = np.random.default_rng(0)
         fileid, event = np.array([4, 5, 6]), np.zeros(3, int)
         for _ in range(200):
             v = rng.normal(size=64).astype(np.float32)
             emb = np.tile(v / np.linalg.norm(v), (3, 1))
-            label = motives.motives(fileid, emb, event, motives.NO_MERGE)
+            label = motives.motives(fileid, emb, event, 1.0)
             np.testing.assert_array_equal(label, [4, 4, 4])
 
     def test_two_unlike_photos_stay_apart(self):
@@ -98,9 +69,8 @@ class TestMotives:
     def test_labels_equal_sklearn_on_the_library(self, years, library):
         """Every grid tau gives the partition of sklearn's complete linkage."""
         _, truth = library
-        config = variant("motive")
-        rule = TripRule.from_config(config)
-        for tau in config["motives"]["grid"]["tau"]:
+        rule = TripRule.from_config(variant("motive"))
+        for tau in [0.95, 0.9, 0.8, 0.6]:
             for name in truth["years"]:
                 y = years[name]
                 event = events(y.meta, detect(y.meta, rule))
@@ -128,33 +98,6 @@ def _reference(y, event, tau):
     return out
 
 
-GRID = [0.95, 0.9, 0.5]
-
-
-class TestFitTau:
-    """The loosest tau that keeps favorites apart."""
-
-    def _train(self):
-        return [_year([0, 45, 120, 165], [True, True, False, False])]
-
-    def test_smallest_allowed_tau(self):
-        """Taus 0.95 and 0.9 are allowed; 0.5 puts both favorites together.
-
-        The loosest allowed value is the smallest one, 0.9.
-        """
-        assert motives.fit_tau(self._train(), _config(GRID)) == 0.9
-
-    def test_grid_order_does_not_matter(self):
-        """The result does not depend on the order of the grid."""
-        grid = sorted(GRID)[::-1]
-        assert motives.fit_tau(self._train(), _config(grid)) == 0.9
-
-    def test_none_allowed(self):
-        """When every tau merges the favorites, no photos merge."""
-        got = motives.fit_tau(self._train(), _config([0.5]))
-        assert got == motives.NO_MERGE
-
-
 class TestVariant:
     """The motive variant on the synthetic library."""
 
@@ -167,18 +110,32 @@ class TestVariant:
         assert {**motive, **drop} == {**event, **drop}
 
     def test_picks_use_motives(self, years, library):
-        """The fit stores tau and the picks hold one photo per motive."""
+        """The config tau is stored and the picks hold one photo per motive."""
         _, truth = library
         year, books = truth["years"][-1], truth["years"][:-1]
         ids, info, _ = models.plan(years, year, books, variant("motive"), 40)
         target = years[year]
-        assert info["tau"] is not None
+        assert info["tau"] == variant("motive")["motives"]["tau"] == 0.9
         assert info["motives"] > 0
         keep = target.fileid[target.favorite]
         label = dict(zip(target.fileid, _group(years, year, books), strict=True))
         picked = [label[i] for i in ids if i not in set(keep)]
         assert len(picked) == len(set(picked))
         assert not {label[i] for i in keep} & set(picked)
+
+    def test_plan_and_backtest_read_the_config_tau(self, years, library):
+        """A changed ``motives.tau`` changes the tau of the plan and the backtest."""
+        _, truth = library
+        year, books = truth["years"][-1], truth["years"][:-1]
+        counts = {}
+        for tau in (1.0, 0.01):
+            config = variant("motive")
+            config["motives"]["tau"] = tau
+            _, info, _ = models.plan(years, year, books, config, 40)
+            ranker, _, _ = metrics.blind_rank(years, year, books, config)
+            assert info["tau"] == ranker.tau == tau
+            counts[tau] = info["motives"]
+        assert counts[0.01] < counts[1.0]
 
 
 def _group(years, year, books):

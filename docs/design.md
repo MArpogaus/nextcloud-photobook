@@ -356,12 +356,13 @@ failed `nextcloud-photobook@` unit.
   groups: every pair in a motive has cos >= tau, and a pair at exactly
   tau merges. The id of a motive is its smallest fileid, so it stays when
   other photos join. The selection takes one photo per motive, where
-  `event` takes one per moment. Tau comes from the training years. It is
-  the smallest value of `motives.grid.tau` that keeps the favorites
-  apart. At most `motives.max_fav_share` (0.05) of the motives with a
-  favorite may hold 2 or more favorites. When no value fits, tau is 1.0
-  and only photos with equal embeddings merge. A variant without a
-  `motives` block works as before.
+  `event` takes one per moment. `motives.tau` sets tau (0.9, a number
+  in (0, 1], checked at the start of a run). Reason: the goal is one
+  shot per motive. The favorites of a book hold several shots per
+  motive. A tau fitted on them gives no merging. Measured on 2026,
+  among 500 picks: near pairs with cos >= 0.95 fell from 181 (moments)
+  to 10 (tau 0.9). The events with a pick rose from 59 to 81. A
+  variant without a `motives` block works as before.
 - Surprise (`select.surprise`, default 0, 0.2 in the `motive` variant):
   the share s of the places that kept favorites leave. The budget is
   `round(s * (K - kept))`, and never
