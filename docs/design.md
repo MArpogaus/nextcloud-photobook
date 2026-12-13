@@ -362,7 +362,7 @@ failed `nextcloud-photobook@` unit.
   favorite may hold 2 or more favorites. When no value fits, tau is 1.0
   and only photos with equal embeddings merge. A variant without a
   `motives` block works as before.
-- Surprise (`select.surprise`, default 0): the share s of the places that
+- Surprise (`select.surprise`, default 0, 0.2 in the `motive` variant): the share s of the places that
   kept favorites leave. The budget is `round(s * (K - kept))`, and never
   below 0. The model fills the other places as before. With s = 0 the
   picks are the same, photo for photo. A candidate is a group without a

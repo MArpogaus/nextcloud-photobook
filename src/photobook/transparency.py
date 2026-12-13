@@ -134,8 +134,8 @@ def photos_table(
     -------
     pd.DataFrame
         One row per photo with ``PHOTO_COLUMNS``; the ``slot`` is
-        ``empty`` for a photo that is no pick. ``motive`` is 0 without
-        motives.
+        ``empty`` for a photo that is no pick. ``motive`` is empty
+        without motives.
     """
     frame = _frame(meta, score, group, ids, slots)
     frame["median"] = float(np.median(frame["sharp"])) if len(frame) else 0.0

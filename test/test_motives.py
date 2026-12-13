@@ -69,6 +69,16 @@ class TestMotives:
         label = motives.motives(fileid, emb, np.zeros(4, int), motives.NO_MERGE)
         np.testing.assert_array_equal(label, fileid)
 
+    def test_float32_copies_merge_at_no_merge(self):
+        """Copies of one float32 vector are one motive, also at ``NO_MERGE``."""
+        rng = np.random.default_rng(0)
+        fileid, event = np.array([4, 5, 6]), np.zeros(3, int)
+        for _ in range(200):
+            v = rng.normal(size=64).astype(np.float32)
+            emb = np.tile(v / np.linalg.norm(v), (3, 1))
+            label = motives.motives(fileid, emb, event, motives.NO_MERGE)
+            np.testing.assert_array_equal(label, [4, 4, 4])
+
     def test_two_unlike_photos_stay_apart(self):
         """Two photos with a low cosine are two motives; alike ones are one."""
         fileid = np.array([3, 8])
