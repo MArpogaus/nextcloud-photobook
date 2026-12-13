@@ -295,3 +295,22 @@ def test_plan_picks_with_the_true_events(trip_years, trip_library, name):
     assert not np.array_equal(ids, one)
     shown = table.set_index("fileid").loc[target.fileid, "event"]
     np.testing.assert_array_equal(shown, t["event"])
+
+
+@pytest.mark.parametrize(
+    ("name", "key", "value"),
+    [
+        ("topk", "per_moment", True),
+        ("moment", "per_moment", False),
+        ("topk", "events", True),
+    ],
+)
+def test_select_keys_change_the_plan(years, library, name, key, value):
+    """The plan reads the select keys of its variant."""
+    _, truth = library
+    year, books = truth["years"][-1], truth["years"][:-1]
+    config = variant(name)
+    other = {**config, "select": {**config["select"], key: value}}
+    ids, _, _ = models.plan(years, year, books, config, 40)
+    changed, _, _ = models.plan(years, year, books, other, 40)
+    assert list(ids) != list(changed)
