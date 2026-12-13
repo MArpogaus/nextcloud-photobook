@@ -60,6 +60,16 @@ def test_budget_comes_from_the_remainder():
     assert len(ids) == 10
 
 
+def test_more_kept_than_k_draws_nothing():
+    """Kept photos above K leave no place: the budget is 0, not negative."""
+    meta, score, group = _year()
+    group = meta["fileid"].to_numpy()
+    keep = np.arange(1, 13)
+    ids, slots = choose_slots(EXPLOIT, meta, score, group, 10, _config(0.5), keep, 2024)
+    np.testing.assert_array_equal(np.sort(ids), keep)
+    assert set(slots) == {"kept"}
+
+
 def test_picks_cover_distinct_groups():
     """A surprise pick never shares its group with another pick."""
     meta, score, group = _year()

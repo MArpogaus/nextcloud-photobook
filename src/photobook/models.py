@@ -678,7 +678,7 @@ def choose_slots(
     fileid = meta["fileid"].to_numpy()
     n_kept = int(np.isin(fileid, keep if keep is not None else []).sum())
     share = float(config["select"].get("surprise", 0))
-    budget = round(share * (k - n_kept))
+    budget = max(0, round(share * (k - n_kept)))
     event = None
     if ranker.exponent is not None or budget:
         event = events(meta, detect(meta, TripRule.from_config(config)))
