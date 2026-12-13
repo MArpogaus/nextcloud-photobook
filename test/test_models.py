@@ -6,7 +6,7 @@ import json
 import numpy as np
 import pandas as pd
 import pytest
-from conftest import variant
+from conftest import merging_motive, true_inputs, variant
 
 from photobook import metrics, models
 from photobook.data import YearData
@@ -270,3 +270,28 @@ class TestSuggest:
         with pytest.raises(ValueError, match="k must be"):
             models.plan(years, truth["years"][-1], truth["years"][:-1],
                            variant("moment"), 501)  # fmt: skip
+
+
+@pytest.mark.parametrize("name", ["event", "motive"])
+def test_plan_picks_with_the_true_events(trip_years, trip_library, name):
+    """The picks of plan are those of the true events, not of one event."""
+    _, truth = trip_library
+    year, books = truth["years"][-1], truth["years"][:-1]
+    cfg = merging_motive() if name == "motive" else variant(name)
+    t = true_inputs(trip_years, year, books, cfg)
+    target = t["target"]
+    keep = target.fileid[target.favorite]
+    ids, _, table = models.plan(trip_years, year, books, cfg, 40)
+    ranker, meta, score = t["ranker"], target.meta, t["score"]
+    same = models.choose(
+        ranker, meta, score, t["group"], t["event"], 40, cfg, keep, year
+    )
+    zeros = models.choose(
+        ranker, meta, score, t["zero_group"], t["zero"], 40, cfg, keep, year
+    )
+    one = models.choose(ranker, meta, score, t["group"], t["zero"], 40, cfg, keep, year)
+    np.testing.assert_array_equal(ids, same)
+    assert not np.array_equal(ids, zeros)
+    assert not np.array_equal(ids, one)
+    shown = table.set_index("fileid").loc[target.fileid, "event"]
+    np.testing.assert_array_equal(shown, t["event"])

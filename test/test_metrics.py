@@ -5,7 +5,7 @@ import dataclasses
 import numpy as np
 import pandas as pd
 import pytest
-from conftest import variant
+from conftest import merging_motive, true_inputs, variant
 
 from photobook import metrics
 from photobook.models import choose
@@ -237,3 +237,98 @@ class TestMeasures:
         assert a["summary"]["model"] == b["summary"]["model"]
         assert a["measures"]["moment"] == b["measures"]["moment"]
         assert a["measures"]["picks"] != b["measures"]["picks"]
+
+
+def _expected(t, k, config, year):
+    quiet = metrics._quiet(config)
+    sets = {}
+    for label, e, g, m in (
+        ("true", t["event"], t["group"], t["moment"]),
+        ("zero", t["zero"], t["zero_group"], t["moment"]),
+    ):
+        pick = metrics.choose(
+            t["ranker"], t["target"].meta, t["score"], g, e, k, config, year=year
+        )
+        moment = metrics.choose(
+            t["ranker"], t["target"].meta, t["score"], m, e, k, quiet, year=year
+        )
+        sets[label] = (pick, moment)
+    return sets
+
+
+def test_year_measures_use_the_true_events(trip_years, trip_library):
+    """The picks, the moment set and the event share come from the true events."""
+    _, truth = trip_library
+    year, books = truth["years"][-1], truth["years"][:-1]
+    cfg = merging_motive()
+    t = true_inputs(trip_years, year, books, cfg)
+    target, k = t["target"], 40
+    scored = (t["moment"], t["group"], t["score"])
+    got = metrics._year_measures(t["ranker"], target, scored, t["event"], k, cfg, year)
+    sets = _expected(t, k, cfg, year)
+    for label, event in (("true", t["event"]), ("zero", t["zero"])):
+        pick, moment = sets[label]
+        want = {
+            "picks": metrics._measure(target.emb, event, np.isin(target.fileid, pick)),
+            "moment": metrics._measure(
+                target.emb, event, np.isin(target.fileid, moment)
+            ),
+            "favorites": metrics._measure(target.emb, event, target.favorite),
+        }
+        assert (got == want) == (label == "true")
+    assert not np.array_equal(sets["true"][0], sets["zero"][0])
+    assert not np.array_equal(sets["true"][1], sets["zero"][1])
+
+
+BACKTEST_SETS = {
+    "event": [(1, "group", True), (2, "group", True)],
+    "motive": [
+        (1, "group", True),
+        (2, "group", True),
+        (2, "group", False),
+        (2, "moment", True),
+    ],
+}
+
+
+def _check_year(real, calls, t, cfg, sets, year):
+    target = t["target"]
+    book = int(target.favorite.sum()) + len(target.missing_favorites)
+    args = (t["ranker"], target.meta, t["score"])
+    differs = set()
+    for pos, (mult, label, silent) in enumerate(sets):
+        c = metrics._quiet(cfg) if silent else cfg
+        zero_label = "zero_group" if label == "group" else label
+        want = real(*args, t[label], t["event"], mult * book, c, year=year)
+        zero = real(*args, t[zero_label], t["zero"], mult * book, c, year=year)
+        np.testing.assert_array_equal(calls[pos], want)
+        differs |= {pos} if not np.array_equal(want, zero) else set()
+    return differs
+
+
+@pytest.mark.parametrize("name", ["event", "motive"])
+def test_backtest_picks_use_the_true_events(
+    trip_years, trip_library, monkeypatch, name
+):
+    """Every selection of the backtest gets the true events and their motives."""
+    _, truth = trip_library
+    books = truth["years"]
+    cfg = merging_motive() if name == "motive" else variant(name)
+    sets = BACKTEST_SETS[name]
+    calls = []
+    real = metrics.choose
+
+    def spy(*args, **kwargs):
+        picks = real(*args, **kwargs)
+        calls.append(picks)
+        return picks
+
+    monkeypatch.setattr(metrics, "choose", spy)
+    metrics.backtest(trip_years, books, [], cfg)
+    assert len(calls) == len(sets) * len(books[2:])
+    differs = set()
+    for i, year in enumerate(books[2:]):
+        t = true_inputs(trip_years, year, books, cfg)
+        mine = calls[len(sets) * i :]
+        differs |= _check_year(real, mine, t, cfg, sets, year)
+    assert differs == set(range(len(sets)))

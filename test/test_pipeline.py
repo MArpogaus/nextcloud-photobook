@@ -13,9 +13,9 @@ import numpy as np
 import pandas as pd
 import pytest
 import yaml
-from conftest import REPO
+from conftest import REPO, variant
 
-from photobook import data, features
+from photobook import data, features, trips
 from photobook import run as driver
 
 pytestmark = pytest.mark.slow
@@ -125,6 +125,21 @@ def test_select_writes_the_transparency_files(run):
     assert sorted(photos["fileid"]) == sorted([*target.fileid, *target.missing])
     picked = photos[photos["slot"] != "empty"]
     assert sorted(picked["fileid"].astype(str)) == sorted(ids)
+
+
+def test_photos_file_holds_the_true_events(trip_library, tmp_path):
+    """The event column of the photos file is the event of each photo."""
+    run = _setup(tmp_path, trip_library, variant="event", k=40)
+    year = run.truth["years"][-1]
+    run(str(year))
+    photos = pd.read_csv(run.state / "select" / f"{year}.photos.tsv", sep="\t")
+    target = data.load_year(run.state, year)
+    config = trips.with_overrides(variant("event"), {"trips": {"away_km": 77}})
+    rule = trips.TripRule.from_config(config)
+    want = trips.events(target.meta, trips.detect(target.meta, rule))
+    assert want.max() > 0
+    got = photos.set_index("fileid").loc[target.fileid, "event"]
+    np.testing.assert_array_equal(got, want)
 
 
 def test_rerun_reuses_every_row(run):
