@@ -128,6 +128,8 @@ per NC major. E came first; F builds on it as 0.2.0.
   output. `ExecStopPost` of the run unit reports `failed`, also after a
   SIGKILL. The inner units carry the instance (`photobook-run-<target>`,
   `photobook-apply-<target>`), so `ExecStopPost` stops only its own.
+  A manual stop of the run unit ends with result `success`, so
+  `ExecStopPost` stops the inner units for every result except a skip.
   `ExecCondition` skips the run unit while any `photobook-*` unit of the
   service user is active (a backtest started by hand is
   `photobook-run`), and `ExecStopPost` leaves a skipped run alone.
@@ -301,9 +303,10 @@ The host files (`photobook-run.sh`, `photobook-apply.sh`,
 copies them out once. Step 2: the role copies them out at deploy and
 writes an environment file (image, uid, limits). Root unit
 `nextcloud-photobook@.service` as in C2, `TimeoutStartSec=36h`, nested
-`systemd-run -p KillMode=mixed -p RuntimeMaxSec=36h -p MemoryMax=… -p CPUQuota=…
--p CPUWeight=20`, `ExecStartPost` the apply script, `ExecStopPost` stops
-the inner unit on failure and reports `failed` to the app. The run
+`systemd-run -p KillMode=mixed -p RuntimeMaxSec=36h -p MemoryMax=…
+-p CPUQuota=… -p CPUWeight=20`, `ExecStartPost` the apply script.
+`ExecStopPost` stops the inner units, also after a manual stop (result
+`success`), and reports `failed` to the app on failure. The run
 script holds a `flock` on the state directory, so a manual step 1 run
 and a unit run cannot overlap. The script gives each container a name
 (`photobook-export-<pid>`, `photobook-<target>-<pid>`) and starts it in the
