@@ -25,7 +25,7 @@ labels.
 | R5 | Memories stays the UI. The user reviews the suggestions there. |
 | R6 | Low maintenance; the user's conventions (Python, Ansible, signed images). |
 | R7 | The user leans to a real Nextcloud app. A cheaper first build that grows into the app is welcome. |
-| R8 | Near-duplicates and bursts: suggest at most the best one. |
+| R8 | Near-duplicates and bursts: suggest at most the best one; copies in 4.2. |
 
 Non-goals: book layout or export, app store release, videos, a face
 management UI, several Nextcloud users per deployment, live use.
@@ -278,6 +278,17 @@ photo replaces it.
   columns `fileid`,
   `first_date` and `slot`. A run adds a row for each pick that the file
   does not list. It never changes or removes a row.
+- Strict copies (R8): `select/<year>.copies.tsv` lists the photos of one
+  year that show the same picture. The engine links two photos when two
+  tests pass. The cosine of their embeddings is at least `copies.cos`
+  (default 0.98). Their aspect ratios, as stored, differ by at most 1 %.
+  A rotated copy is not linked. Linked photos form a group. The keeper
+  has the most pixels; with equal pixels it has the smallest fileid. The
+  group id is the fileid of the keeper. The file has one row per member,
+  the keeper first, then the members by falling `cos` to the keeper. The
+  columns are in `test/golden/copies_columns.txt`. Photos without an
+  embedding are not in the file. The engine does not look at favorites:
+  the app must refuse to delete a favorite when it applies a group.
 
 ### 4.3 Backtest
 

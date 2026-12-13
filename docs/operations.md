@@ -148,6 +148,12 @@ per trip in `select/<year>.trips.txt`, and the app shows the table.
 `select/<year>.photos.tsv` lists every photo of the year with its slot
 and the reason. `select/<year>.shown.tsv` lists each suggestion with the
 date of its first run. A run only adds rows to it.
+`select/<year>.copies.tsv` lists the strict copies of the year: one
+group of two or more photos per keeper, with the columns `group`,
+`fileid`, `keeper`, `cos`, `w` and `h`. A yearly run writes it; the
+backtest does not. Set the cosine limit in `params.yaml`, `copies.cos`,
+default 0.98. A favorite can be a member of a group. The app must not
+delete it.
 `select/<year>.json` in the state directory lists the trips and the
 photos without a preview; backfill them with `occ preview:generate-all`, then run
 the year again. Review the suggestions in Memories, Tags,
