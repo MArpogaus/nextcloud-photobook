@@ -162,7 +162,7 @@ Step 2: yearly run, after the backtest passes
   run0 systemctl start --no-block nextcloud-photobook@2026.service   (root unit, C2)
    └─ systemd-run --machine=nextcloud@ --user (limits) photobook-run.sh <year>
        1 export : export.sql from the image | podman exec nextcloud-db psql (read-only) > export/manifest.tsv
-       2 engine : podman run --network=none … python -m photobook.run <year>  -> select/<year>.txt
+       2 engine : podman run --network=none … python -m photosieve.run <year>  -> select/<year>.txt
    └─ photobook-apply.sh <year>: diff, occ tag:files:add/delete         -> tag photobook-<year>
   user: Memories -> Tags -> photobook-2026 -> favorite the picks
 ```
@@ -206,9 +206,9 @@ the host tests on the dev stack (`test/test_host.py`) check them.
 
 ### 3.2 Engine
 
-Python package `photobook` with a small driver. Layout:
+Python package `photosieve` with a small driver. Layout:
 
-- `src/photobook/`: `data.py` (manifest, split, preview loading),
+- `src/photosieve/`: `data.py` (manifest, split, preview loading),
   `features.py` (embedding, quality), `models.py` (moments, training,
   scoring, selection), `metrics.py` (recall, baselines, report table),
   `run.py` (the driver), `simulations.py` (synthetic data with known
@@ -217,7 +217,7 @@ Python package `photobook` with a small driver. Layout:
   (image values), `params/<variant>.yaml`.
 
 The image entry point checks `params.yaml` and the manifest in `/state`
-and runs `python -m photobook.run <year>|evaluate` there. The driver
+and runs `python -m photosieve.run <year>|evaluate` there. The driver
 reads `params/` from the image directory and writes into `/state`.
 `/state/params.yaml` holds the host values (template: `params.yaml`):
 `years` (every year that a run may use), `books.book_years`,
@@ -312,7 +312,7 @@ features and results stay out of snapshots and backups.
 
 The host files (`photobook-run.sh`, `photobook-apply.sh`,
 `photobook-bridge.sh`, the units) and the app live in the image under
-`/opt/photobook/host/` and `/opt/photobook/app/`; one source. Step 1: the user
+`/opt/photosieve/host/` and `/opt/photosieve/app/`; one source. Step 1: the user
 copies them out once. Step 2: the role copies them out at deploy and
 writes an environment file (image, uid, limits). Root unit
 `nextcloud-photobook@.service` as in C2, `TimeoutStartSec=36h`, nested

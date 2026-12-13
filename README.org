@@ -4,7 +4,7 @@
 [[https://github.com/MArpogaus/nextcloud-photobook/actions/workflows/image.yaml][https://img.shields.io/github/actions/workflow/status/MArpogaus/nextcloud-photobook/image.yaml.svg?label=image&style=flat-square]]
 [[https://github.com/MArpogaus/nextcloud-photobook/blob/main/.pre-commit-config.yaml][https://img.shields.io/badge/pre--commit-enabled-brightgreen.svg?logo=pre-commit&style=flat-square]]
 
-* Nextcloud Photobook
+* photosieve
 
 #+TOC: headlines 2 local
 
@@ -17,7 +17,7 @@ The final choice stays a favorite.
 
 - =sql/export.sql= exports the photo manifest of one Nextcloud user in a
   read-only session.
-- The engine (=src/photobook=) runs in a
+- The engine (=src/photosieve=) runs in a
   container without network or capabilities. It embeds the 1024 previews
   with the SigLIP 2 vision tower and groups bursts into moments. Then it
   trains a logistic regression on earlier favorites and picks at most one

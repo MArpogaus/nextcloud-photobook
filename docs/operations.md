@@ -30,9 +30,9 @@ step, so a running script keeps its old copy.
 run0 -u nextcloud btrfs subvolume create /var/services/nextcloud/data/photobook
 run0 -u nextcloud chmod 0700 /var/services/nextcloud/data/photobook
 ncu sh -c 'mkdir -p ~/bin && for f in photobook-run.sh photobook-apply.sh photobook-bridge.sh; do
-  podman run --rm --network=none --cap-drop=all --read-only --entrypoint cat "$1" /opt/photobook/host/$f > ~/bin/$f.new &&
+  podman run --rm --network=none --cap-drop=all --read-only --entrypoint cat "$1" /opt/photosieve/host/$f > ~/bin/$f.new &&
   chmod 0755 ~/bin/$f.new && mv -f ~/bin/$f.new ~/bin/$f; done' sh "$IMAGE"
-ncu sh -c 'podman run --rm --network=none --cap-drop=all --read-only --entrypoint cat "$1" /opt/photobook/params.yaml \
+ncu sh -c 'podman run --rm --network=none --cap-drop=all --read-only --entrypoint cat "$1" /opt/photosieve/params.yaml \
   > ~/data/photobook/params.yaml' sh "$IMAGE"
 ```
 
@@ -42,7 +42,7 @@ The inventory query prints photos, favorites and preview coverage per
 year. It runs in a read-only database session.
 
 ```sh
-ncu sh -c 'podman run --rm --network=none --cap-drop=all --read-only --entrypoint cat "$1" /opt/photobook/sql/inventory.sql |
+ncu sh -c 'podman run --rm --network=none --cap-drop=all --read-only --entrypoint cat "$1" /opt/photosieve/sql/inventory.sql |
   podman exec -i -u postgres -e PGOPTIONS="-c default_transaction_read_only=on" nextcloud-db \
   psql -U nextcloud -d nextcloud -v ON_ERROR_STOP=1 -v uid="$2"' sh "$IMAGE" "$NC_USER"
 ```
@@ -217,7 +217,7 @@ Copy the app from the image into `custom_apps`, upgrade, and enable it.
 The upgrade does nothing when the app version stays the same.
 
 ```sh
-ncu sh -c 'podman run --rm --network=none --cap-drop=all --read-only --entrypoint tar "$1" -C /opt/photobook/app -c photobook |
+ncu sh -c 'podman run --rm --network=none --cap-drop=all --read-only --entrypoint tar "$1" -C /opt/photosieve/app -c photobook |
   podman exec -i -u www-data nextcloud-app sh -c "rm -rf /var/www/html/custom_apps/photobook && tar -x -C /var/www/html/custom_apps"' sh "$IMAGE"
 ncu podman exec -u www-data nextcloud-app php occ upgrade
 ncu podman exec -u www-data nextcloud-app php occ app:enable photobook
@@ -231,7 +231,7 @@ Write the 3 units with the instance id, reload systemd and read them.
 ID=$(ncu podman exec -u www-data nextcloud-app php occ config:system:get instanceid) && test -n "$ID" &&
 for f in nextcloud-photobook@.service nextcloud-photobook-request.service nextcloud-photobook-request.path; do
   run0 sh -c 'systemd-run --machine=nextcloud@ --user --wait --pipe --collect --quiet \
-    podman run --rm --network=none --cap-drop=all --read-only --entrypoint cat "$1" "/opt/photobook/host/$2" |
+    podman run --rm --network=none --cap-drop=all --read-only --entrypoint cat "$1" "/opt/photosieve/host/$2" |
     sed "s/INSTANCEID/$3/" > "/etc/systemd/system/$2"' sh "$IMAGE" "$f" "$ID"
 done
 run0 systemctl daemon-reload
@@ -246,7 +246,7 @@ id.
 
 ```sh
 run0 sh -c 'test -e /etc/nextcloud-photobook.env || systemd-run --machine=nextcloud@ --user --wait --pipe --collect --quiet \
-  podman run --rm --network=none --cap-drop=all --read-only --entrypoint cat "$1" /opt/photobook/host/nextcloud-photobook.env.example \
+  podman run --rm --network=none --cap-drop=all --read-only --entrypoint cat "$1" /opt/photosieve/host/nextcloud-photobook.env.example \
   > /etc/nextcloud-photobook.env' sh "$IMAGE"
 run0 vi /etc/nextcloud-photobook.env
 ```

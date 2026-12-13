@@ -22,7 +22,7 @@ uv run --no-sync pytest
 uv run --no-sync pytest -m "not slow"
 ```
 
-The tests use synthetic data only (`src/photobook/simulations.py`). The
+The tests use synthetic data only (`src/photosieve/simulations.py`). The
 host script and app tests need a Nextcloud stack with the app enabled and
 run with `PHOTOBOOK_DEVSTACK=1`; the docstrings of `test/test_host.py` and
 `test/test_app.py` list their variables. CI runs the fast tests on Python
