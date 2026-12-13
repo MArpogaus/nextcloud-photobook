@@ -4,6 +4,7 @@ import numpy as np
 import pandas as pd
 
 from photobook.models import Ranker, choose, choose_slots, select
+from photobook.surprise import surprise
 
 EXPLOIT = Ranker(rule=None, pipeline=None, years=[])
 SHARP = {fileid: 1.0 if fileid % 2 == 0 else 10.0 for fileid in range(1, 19)}
@@ -107,3 +108,63 @@ def test_key_stability():
     np.testing.assert_array_equal(
         got[got_slots == "surprise"], ids[slots == "surprise"]
     )
+
+
+def _draw(fileid, score, group, event, quality, budget, seed=3, year=2024):
+    none = np.zeros(0, dtype=np.int64)
+    return surprise(fileid, score, group, event, quality, none, budget, seed, year)
+
+
+def test_best_shot_is_the_top_score():
+    """The photo with the top score stands for its group, not the lowest."""
+    fileid = np.array([1, 2, 3, 4, 5])
+    group = np.array([7, 7, 3, 4, 5])
+    score = np.array([1.0, 9.0, 1.0, 1.0, 1.0])
+    quality = np.array([10.0, 0.0, 5.0, 5.0, 5.0])
+    got = _draw(fileid, score, group, np.zeros(5, int), quality, 5)
+    assert 1 not in got
+    assert 2 not in got
+    score = np.array([9.0, 1.0, 1.0, 1.0, 1.0])
+    got = _draw(fileid, score, group, np.zeros(5, int), quality, 5)
+    assert 1 in got
+    assert 2 not in got
+
+
+def test_floor_is_the_median_not_the_mean():
+    """Photos at the median qualify when a few sharp ones lift the mean."""
+    fileid = np.arange(1, 6)
+    quality = np.array([1.0, 1.0, 1.0, 1.0, 100.0])
+    got = _draw(fileid, np.zeros(5), fileid, np.zeros(5, int), quality, 5)
+    assert sorted(got) == [1, 2, 3, 4, 5]
+
+
+def _reference(fileid, score, group, event, budget, seed, year):
+    best = {}
+    for g in np.unique(group):
+        rows = np.flatnonzero(group == g)
+        top = rows[np.lexsort((fileid[rows], -score[rows]))[0]]
+        key = np.random.default_rng([seed, year, int(fileid[rows].min())]).random()
+        best[g] = (key, event[top], fileid[top])
+    rounds = {}
+    for key, e, f in sorted(best.values()):
+        rounds.setdefault(e, []).append((key, f))
+    turns = sorted(
+        (turn, key, f)
+        for picks in rounds.values()
+        for turn, (key, f) in enumerate(picks)
+    )
+    return [f for _, _, f in turns][:budget]
+
+
+def test_draw_goes_round_by_round_over_the_events():
+    """The draw takes the smallest key of each event, then the next ones."""
+    fileid = np.arange(1, 25)
+    group = (fileid - 1) // 2
+    event = np.array([2, 0, 1, 0, 0, 2, 0, 1, 0, 0, 1, 0])[group]
+    score = np.sin(fileid * 1.7)
+    quality = np.ones(24)
+    for seed in (3, 4):
+        want = _reference(fileid, score, group, event, 12, seed, 2024)
+        for budget in (12, 5):
+            got = _draw(fileid, score, group, event, quality, budget, seed)
+            assert list(got) == want[:budget]
