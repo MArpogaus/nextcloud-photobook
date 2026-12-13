@@ -344,7 +344,7 @@ def backtest(
     book_years : list[int]
         Years with a finished book.
     assisted_years : list[int]
-        Years that train but are never tested.
+        Years that are never tested and train only later test years.
     config : dict
         Variant config (see :func:`photobook.models.plan`).
 

@@ -504,6 +504,9 @@ def evaluate_variants(
 def run(target: str, src: Path, state: Path) -> int:
     """Run the pipeline for one target.
 
+    After the target, the years of the optional ``embed`` list that the
+    target did not use get split, embed and quality.
+
     Parameters
     ----------
     target : str
@@ -517,8 +520,6 @@ def run(target: str, src: Path, state: Path) -> int:
     -------
     int
         0 on success, 2 when a variant name or the config does not fit the target.
-        After the target, the years of the optional ``embed`` list that the
-        target did not use get split, embed and quality.
     """
     params = yaml.safe_load((state / "params.yaml").read_text())
     params["window"] = params.get("window") or {}
