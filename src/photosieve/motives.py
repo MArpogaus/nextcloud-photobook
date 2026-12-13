@@ -71,7 +71,7 @@ def _merge_copies(
 def pairs(
     emb: np.ndarray,
     bound: float,
-    allow: Callable[[slice], np.ndarray] | None = None,
+    allow: Callable[[slice], np.ndarray],
 ) -> tuple[np.ndarray, np.ndarray]:
     """Return the row pairs with a cosine similarity of at least ``bound``.
 
@@ -81,9 +81,9 @@ def pairs(
         L2-normalized embeddings.
     bound : float
         Smallest cosine similarity of a pair.
-    allow : Callable[[slice], np.ndarray] or None, optional
+    allow : Callable[[slice], np.ndarray]
         Maps a block of rows to a boolean matrix against all rows; only
-        pairs where it is true count. By default every pair counts.
+        pairs where it is true count.
 
     Returns
     -------
@@ -95,8 +95,7 @@ def pairs(
     for start in range(0, len(emb), BLOCK):
         rows = slice(start, start + BLOCK)
         hit = emb[rows] @ emb.T >= bound
-        if allow is not None:
-            hit &= allow(rows)
+        hit &= allow(rows)
         i, j = np.nonzero(hit)
         src.append(i + start)
         dst.append(j)

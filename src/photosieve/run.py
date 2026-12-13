@@ -261,8 +261,9 @@ def _check_tau(configs: dict) -> None:
 
 
 def _check_copies(params: dict) -> None:
+    block = params.get("copies")
     _check_number(
-        (params.get("copies") or {}).get("cos"),
+        block.get("cos") if isinstance(block, dict) else None,
         "params",
         "copies.cos",
         lambda v: 0 < v <= 1,
@@ -469,8 +470,8 @@ def select_year(year: int, state: Path, params: dict, config: dict) -> None:
     state : Path
         State directory with the split, embed and quality files.
     params : dict
-        Content of ``params.yaml``: ``books``, ``variant``, ``k`` and the
-        optional ``copies.cos``.
+        Content of ``params.yaml``: ``books``, ``variant``, ``k`` and
+        ``copies.cos``.
     config : dict
         Variant config with the trip overrides.
     """
