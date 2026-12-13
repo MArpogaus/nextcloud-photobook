@@ -396,6 +396,15 @@ failed `nextcloud-photobook@` unit.
   least 0.10 in the mean over test years. The user confirms this
   proposal before S6. `evaluate` prints one table per variant and baseline
   with the mean, the margin and "pass" or "fail".
+- Variants with a `motives` block report the recall with surprise 0.
+  They also report measures that do not depend on tau. K is 2 times the
+  favorites. The measures cover three sets: the picks, the picks of the
+  same model with moments and no surprise, and the favorites of the test
+  year. For each set, `near@t` is the share of its photos with another
+  photo of the set at a cosine of at least t. The levels t are 0.80,
+  0.85 and 0.90.
+  `events` is the share of events with a photo of the set. They go into
+  `evaluate/<variant>.json` and `.txt`.
 - Only aggregates leave the host, and only when the user shares them.
 
 ### 4.4 Trips and events (0.3.0)

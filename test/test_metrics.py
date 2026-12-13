@@ -181,3 +181,56 @@ class TestReport:
         header = next(line for line in lines if line.lstrip().startswith("recall@"))
         assert header.split() == ["recall@2fav", "recall@fav", "mrecall@2fav",
                                   "mrecall@fav"]  # fmt: skip
+
+
+class TestMeasures:
+    """Measures of the picks that do not depend on tau."""
+
+    def test_near_share_and_events(self):
+        """A pair of equal photos is near at every level; a third photo is not."""
+        emb = np.array([[1, 0], [1, 0], [0, 1], [0, 1]], dtype=np.float32)
+        event = np.array([0, 0, 1, 2])
+        got = metrics._measure(emb, event, np.array([True, True, True, False]))
+        assert got == {
+            "near@0.80": pytest.approx(2 / 3),
+            "near@0.85": pytest.approx(2 / 3),
+            "near@0.90": pytest.approx(2 / 3),
+            "events": pytest.approx(2 / 3),
+        }
+
+    def test_single_photo_has_no_near_photo(self):
+        """One photo has no partner."""
+        emb = np.eye(2, dtype=np.float32)
+        got = metrics._measure(emb, np.array([0, 1]), np.array([True, False]))
+        assert got["near@0.80"] == 0
+        assert got["events"] == 0.5
+
+    def test_motive_variant_reports_measures(self, years, library):
+        """The backtest of a motive variant adds the three sets to result and text."""
+        _, truth = library
+        cfg = variant("motive")
+        result = metrics.backtest(years, truth["years"], [], cfg)
+        assert set(result["measures"]) == {"picks", "moment", "favorites"}
+        assert set(result["measures"]["picks"]) == {
+            "near@0.80", "near@0.85", "near@0.90", "events",
+        }  # fmt: skip
+        text = metrics.report("motive", result)
+        assert "near@0.85" in text
+        assert text.splitlines()[-1].endswith(("pass", "fail"))
+
+    def test_other_variants_have_no_measures(self, years, library):
+        """Variants without a motives block keep their result."""
+        _, truth = library
+        result = metrics.backtest(years, truth["years"], [], variant("event"))
+        assert "measures" not in result
+
+    def test_recall_ignores_surprise(self, years, library):
+        """The recall of the model is the same with and without surprise."""
+        _, truth = library
+        cfg = variant("motive")
+        plain = {**cfg, "select": {**cfg["select"], "surprise": 0}}
+        a = metrics.backtest(years, truth["years"], [], cfg)
+        b = metrics.backtest(years, truth["years"], [], plain)
+        assert a["summary"]["model"] == b["summary"]["model"]
+        assert a["measures"]["moment"] == b["measures"]["moment"]
+        assert a["measures"]["picks"] != b["measures"]["picks"]
