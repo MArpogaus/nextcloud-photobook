@@ -94,6 +94,7 @@ class TestBacktestYears:
         books = [2022, 2023, 2024]
         assert metrics.backtest_years(books, [2023]) == [2022, 2024]
         assert metrics.backtest_training(2024, books, [2023], 1) == [2023]
+        assert metrics.backtest_training(2024, books, [], 2) == [2022, 2023]
 
     def test_assisted_year_later_than_the_test_year_does_not_train(self):
         """Its favorites echo a model that saw the labels of the test year."""
