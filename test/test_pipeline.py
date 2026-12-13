@@ -430,3 +430,12 @@ def test_embed_year_without_manifest_rows_stops_the_run(library, tmp_path):
     assert proc.returncode == 2
     assert "[1999] have no rows" in proc.stderr
     assert not (run.state / "split").exists()
+
+
+def test_embed_year_that_is_no_number_stops_the_run(library, tmp_path):
+    """A listed year that is no number exits 2 before any split."""
+    run = _setup(tmp_path, library, embed=["abc"])
+    proc = run(str(run.truth["years"][-1]), check=False)
+    assert proc.returncode == 2
+    assert "abc" in proc.stderr
+    assert not (run.state / "split").exists()

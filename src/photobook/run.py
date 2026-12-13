@@ -185,10 +185,12 @@ def _favorites(manifest: pd.DataFrame, params: dict, year: int) -> int:
     return int((rows["favorite"] & (rows["preview"] != "")).sum())
 
 
-def _check_embed(manifest: pd.DataFrame, years: list[int]) -> None:
+def _embed_years(manifest: pd.DataFrame, params: dict) -> list[int]:
+    years = list(dict.fromkeys(int(y) for y in params.get("embed") or []))
     empty = [y for y in years if not (manifest["year"] == y).any()]
     if empty:
         raise ValueError(f"embed years {empty} have no rows in the manifest")
+    return years
 
 
 def _check_names(names: list) -> None:
@@ -455,12 +457,11 @@ def run(target: str, src: Path, state: Path) -> int:
     features = yaml.safe_load((src / "params" / "features.yaml").read_text())[
         "features"
     ]
-    embed = [int(y) for y in params.get("embed") or []]
     names = params["variants"] if target == "evaluate" else [params["variant"]]
     manifest = read_manifest(state / "export" / "manifest.tsv")
     try:
         _check_names(names)
-        _check_embed(manifest, embed)
+        embed = _embed_years(manifest, params)
         configs = {
             n: with_overrides(
                 yaml.safe_load((src / "params" / f"{n}.yaml").read_text()), params
@@ -493,8 +494,9 @@ def run(target: str, src: Path, state: Path) -> int:
         evaluate_variants(state, params, configs, used)
     else:
         select_year(int(target), state, params, configs[params["variant"]])
-    for year in dict.fromkeys(y for y in embed if y not in used):
-        prepare(year)
+    for year in embed:
+        if year not in used:
+            prepare(year)
     return 0
 
 
