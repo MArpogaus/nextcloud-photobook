@@ -307,9 +307,13 @@ the inner unit on failure and reports `failed` to the app. The run
 script holds a `flock` on the state directory, so a manual step 1 run
 and a unit run cannot overlap. The script gives each container a name
 (`photobook-export-<pid>`, `photobook-<target>-<pid>`) and starts it in the
-background. When the unit stops, the script gets TERM, runs `podman stop -t 30`
-on the running container, and only then exits with 143. The lock stays held
-until the container is gone.
+background. When the unit stops, the script gets TERM and runs
+`podman stop -t 30` on the container. While the stop fails, for example
+before the container exists, it tries again every second. It exits with 143
+only when the container is gone. The stop takes up to 30 s, because the
+engine does not handle TERM and podman kills it after 30 s. The next run
+continues from the last checkpoint, at most 10 minutes old. The lock stays
+held until the container is gone, also during start-up.
 
 Role changes in the deployment (step 2): the subvolume, the extraction
 and environment file, and an image pull at deploy. The README table
