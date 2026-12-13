@@ -13,7 +13,6 @@ from photobook import data, run, simulations
 
 GOLDEN = REPO / "test" / "golden"
 YEAR = 2024
-ROWS = 5
 
 
 @pytest.fixture(scope="module")
@@ -28,12 +27,21 @@ def regenerated(tmp_path_factory):
     state = _build_state(lib, truth, root / "state")
     params = yaml.safe_load((REPO / "params.yaml").read_text())
     params["books"]["book_years"] = [2022, 2023]
-    run.select_year(YEAR, state, params, run.with_overrides(variant("moment"), params))
+    config = run.with_overrides(variant("moment"), params)
+    run.select_year(YEAR, state, params, config)
     out = root / "new"
     shutil.copytree(state / "select", out)
-    head = (lib / "manifest.tsv").read_text().splitlines(keepends=True)[:ROWS]
-    (out / "manifest.tsv").write_text("".join(head))
+    _write_picked_manifest(lib / "manifest.tsv", out)
     return out
+
+
+def _write_picked_manifest(source, out):
+    manifest = data.read_manifest(source)
+    picked = {int(i) for i in (out / f"{YEAR}.txt").read_text().split()}
+    picked.add(int(manifest.loc[manifest["favorite"], "fileid"].iloc[0]))
+    lines = source.read_text().splitlines(keepends=True)
+    keep = [ln for ln in lines if int(ln.split("\t", 1)[0]) in picked]
+    (out / "manifest.tsv").write_text("".join(keep))
 
 
 def _round(text):
@@ -50,7 +58,7 @@ def _hint(new):
 
 @pytest.mark.parametrize("name", [f"{YEAR}.txt", f"{YEAR}.trips.txt", "manifest.tsv"])
 def test_text_files_match_byte_for_byte(regenerated, name):
-    """Ids, the trip table and the manifest head are equal byte for byte."""
+    """Ids, the trip table, the manifest rows are equal byte for byte."""
     new = (regenerated / name).read_bytes()
     assert new == (GOLDEN / name).read_bytes(), _hint(regenerated)
 
@@ -71,11 +79,21 @@ def test_tables_match_cell_by_cell(regenerated, name):
     assert new.equals(old), _hint(regenerated)
 
 
+def test_golden_manifest_holds_every_selected_id():
+    """Every selected id is in the manifest, as the apply script checks."""
+    ids = (GOLDEN / f"{YEAR}.txt").read_text().split()
+    known = {
+        ln.split("\t", 1)[0]
+        for ln in (GOLDEN / "manifest.tsv").read_text().splitlines()
+    }
+    assert set(ids) <= known
+
+
 def test_read_manifest_accepts_the_golden_manifest():
     """The engine reads golden/manifest.tsv and finds every preview path valid."""
     manifest = data.read_manifest(GOLDEN / "manifest.tsv")
     assert list(manifest.columns) == list(data.MANIFEST_COLUMNS)
-    assert len(manifest) == ROWS
+    assert manifest["favorite"].any()
     assert all(data.PREVIEW_RE.match(p) for p in manifest["preview"] if p)
 
 
