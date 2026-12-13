@@ -1,4 +1,4 @@
-[![](https://img.shields.io/github/actions/workflow/status/MArpogaus/nextcloud-photobook/test.yaml.svg?label=test&style=flat-square)](https://github.com/MArpogaus/nextcloud-photobook/actions/workflows/test.yaml) [![](https://img.shields.io/github/actions/workflow/status/MArpogaus/nextcloud-photobook/image.yaml.svg?label=image&style=flat-square)](https://github.com/MArpogaus/nextcloud-photobook/actions/workflows/image.yaml) [![](https://img.shields.io/badge/pre--commit-enabled-brightgreen.svg?logo=pre-commit&style=flat-square)](https://github.com/MArpogaus/nextcloud-photobook/blob/main/.pre-commit-config.yaml)
+[![](https://img.shields.io/github/actions/workflow/status/MArpogaus/photosieve/test.yaml.svg?label=test&style=flat-square)](https://github.com/MArpogaus/photosieve/actions/workflows/test.yaml) [![](https://img.shields.io/github/actions/workflow/status/MArpogaus/photosieve/image.yaml.svg?label=image&style=flat-square)](https://github.com/MArpogaus/photosieve/actions/workflows/image.yaml) [![](https://img.shields.io/badge/pre--commit-enabled-brightgreen.svg?logo=pre-commit&style=flat-square)](https://github.com/MArpogaus/photosieve/blob/main/.pre-commit-config.yaml)
 
 # photosieve
 
@@ -23,18 +23,18 @@ export query, the host scripts and units, and the app. The app shows the
 last run and requests a run.
 
 The design and its options are in
-[docs/design.md](https://github.com/MArpogaus/nextcloud-photobook/blob/main/docs/design.md),
+[docs/design.md](https://github.com/MArpogaus/photosieve/blob/main/docs/design.md),
 the next steps and the feature backlog in
-[docs/backlog.md](https://github.com/MArpogaus/nextcloud-photobook/blob/main/docs/backlog.md).
+[docs/backlog.md](https://github.com/MArpogaus/photosieve/blob/main/docs/backlog.md).
 
 ## Getting Started
 
 ### Installation
 
-CI builds and signs the image `ghcr.io/marpogaus/nextcloud-photobook`.
+CI builds and signs the image `ghcr.io/marpogaus/photosieve`.
 The host needs the one-time setup in docs/operations.md. The
 development setup is in
-[CONTRIBUTING.md](https://github.com/MArpogaus/nextcloud-photobook/blob/main/CONTRIBUTING.md).
+[CONTRIBUTING.md](https://github.com/MArpogaus/photosieve/blob/main/CONTRIBUTING.md).
 
 ### Usage
 
@@ -49,12 +49,12 @@ run0 systemctl start --no-block nextcloud-photobook@2026.service
 
 Then review Memories, Tags, `photobook-2026`. The setup, the backtest
 and the logs are in
-[docs/operations.md](https://github.com/MArpogaus/nextcloud-photobook/blob/main/docs/operations.md).
+[docs/operations.md](https://github.com/MArpogaus/photosieve/blob/main/docs/operations.md).
 
 ## Contributing
 
 Commit messages follow Conventional Commits; see
-[CONTRIBUTING.md](https://github.com/MArpogaus/nextcloud-photobook/blob/main/CONTRIBUTING.md).
+[CONTRIBUTING.md](https://github.com/MArpogaus/photosieve/blob/main/CONTRIBUTING.md).
 
 ## Use of LLM Coding Tools
 
@@ -63,7 +63,7 @@ This project was developed with the help of LLM coding assistants. The authors r
 ## License
 
 Distributed under the [MIT
-License](https://github.com/MArpogaus/nextcloud-photobook/blob/main/LICENSE).
+License](https://github.com/MArpogaus/photosieve/blob/main/LICENSE).
 The bundled SigLIP 2 weights are Apache-2.0.
 
 ## Contact
