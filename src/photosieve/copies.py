@@ -1,7 +1,7 @@
 # %% Description
 """Strict copies: photos of one year that show the same picture.
 
-Two photos are linked when their cosine similarity is at least ``cos``
+Two photos are linked when their cosine similarity is at least ``cos``,
 their aspect ratios differ by at most 1 %, as stored, and their capture
 times differ by at most 2 s: a rotated copy or another shot of the same
 scene is no strict copy. The linked photos form a group. Its keeper is the

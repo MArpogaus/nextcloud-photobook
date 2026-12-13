@@ -57,6 +57,13 @@ def test_chain_member_far_in_time_from_the_keeper_is_left_out():
     assert out["fileid"].tolist() == [1, 2]
 
 
+def test_larger_shot_later_does_not_take_the_keeper():
+    """A larger photo 100 s later is no link, so the 1-s pair keeps its group."""
+    meta = _meta((800, 600), (700, 525), (900, 675), epoch=[0, 1, 100])
+    out = copies.copies(meta, _unit([0, 0, 0]), 0.98)
+    assert out["fileid"].tolist() == [1, 2]
+
+
 def test_rotated_copy_is_not_linked():
     """A portrait and a landscape photo with the same pixels stay apart."""
     assert copies.copies(_meta((400, 300), (300, 400)), _unit([0, 0]), 0.98).empty
