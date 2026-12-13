@@ -24,13 +24,8 @@ the image by digest.
 The Nextcloud side (export query, host scripts, units, app, state
 directory) installs from the repository
 [rueckschau](https://github.com/MArpogaus/rueckschau), with its
-`docs/install.md`. Do that once. Then copy the parameter template out
-of the image.
-
-```sh
-ncu sh -c 'podman run --rm --network=none --cap-drop=all --read-only --entrypoint cat "$1" /opt/photosieve/params.yaml \
-  > ~/data/photobook/params.yaml' sh "$IMAGE"
-```
+`docs/install.md`. Do that once. It also copies the parameter template
+`params.yaml` out of the image into the state directory.
 
 ## Parameters
 
