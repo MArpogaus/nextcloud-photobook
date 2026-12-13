@@ -56,16 +56,18 @@ def _year_measures(
     ranker: Ranker,
     target: YearData,
     scored: tuple[np.ndarray, np.ndarray, np.ndarray],
+    event: np.ndarray,
     k: int,
     config: dict,
     year: int,
 ) -> dict:
     moment, group, score = scored
     meta, fileid = target.meta, target.fileid
-    event = events(meta, detect(meta, TripRule.from_config(config)))
     sets = {
-        "picks": choose(ranker, meta, score, group, k, config, year=year),
-        "moment": choose(ranker, meta, score, moment, k, _quiet(config), year=year),
+        "picks": choose(ranker, meta, score, group, event, k, config, year=year),
+        "moment": choose(
+            ranker, meta, score, moment, event, k, _quiet(config), year=year
+        ),
         "favorites": fileid[target.favorite],
     }
     return {
@@ -276,7 +278,7 @@ def blind_rank(
     book_years : list[int]
         Years with a finished book.
     config : dict
-        Variant config (see :func:`photobook.models.suggest`).
+        Variant config (see :func:`photobook.models.plan`).
 
     Returns
     -------
@@ -311,7 +313,7 @@ def backtest(
     assisted_years : list[int]
         Years that train but are never tested.
     config : dict
-        Variant config (see :func:`photobook.models.suggest`).
+        Variant config (see :func:`photobook.models.plan`).
 
     Returns
     -------
@@ -347,11 +349,15 @@ def backtest(
         fileid = target.fileid
         positives = fileid[target.favorite]
         book = len(positives) + len(target.missing_favorites)
-        group = groups(ranker, target.meta, target.emb, moment, config)
+        rule = TripRule.from_config(config)
+        event = events(target.meta, detect(target.meta, rule))
+        group = groups(ranker, fileid, target.emb, moment, event)
         for mult in (1, 2):
             k = mult * book
             picks = {
-                "model": choose(ranker, target.meta, score, group, k, quiet, year=year),
+                "model": choose(
+                    ranker, target.meta, score, group, event, k, quiet, year=year
+                ),
                 "time": baseline_time(fileid, moment, k),
                 "quality": baseline_quality(target.meta, moment, k),
             }
@@ -378,7 +384,7 @@ def backtest(
         if "motives" in config:
             scored = (moment, group, score)
             measures.append(
-                _year_measures(ranker, target, scored, 2 * book, config, year)
+                _year_measures(ranker, target, scored, event, 2 * book, config, year)
             )
     df = pd.DataFrame(rows, columns=["year", "method", "mult", "recall", "mrecall"])
     long = df.melt(id_vars=["year", "method", "mult"], var_name="metric")

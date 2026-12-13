@@ -581,10 +581,10 @@ def select_events(
 
 def groups(
     ranker: Ranker,
-    meta: pd.DataFrame,
+    fileid: np.ndarray,
     emb: np.ndarray,
     moment: np.ndarray,
-    config: dict,
+    event: np.ndarray,
 ) -> np.ndarray:
     """Return the labels that the selection treats as one shot.
 
@@ -592,14 +592,14 @@ def groups(
     ----------
     ranker : Ranker
         The fitted model.
-    meta : pd.DataFrame
-        Metadata of the ranked year, rows sorted by ``epoch``.
+    fileid : np.ndarray
+        Fileids of the ranked year, rows sorted by ``epoch``.
     emb : np.ndarray
         Embeddings in the same row order.
     moment : np.ndarray
         Moment labels per row.
-    config : dict
-        Variant config with an optional ``trips`` block.
+    event : np.ndarray
+        Event label per row (see :func:`photobook.trips.events`).
 
     Returns
     -------
@@ -609,8 +609,7 @@ def groups(
     """
     if ranker.tau is None:
         return moment
-    event = events(meta, detect(meta, TripRule.from_config(config)))
-    return motives(meta["fileid"].to_numpy(), emb, event, ranker.tau)
+    return motives(fileid, emb, event, ranker.tau)
 
 
 def _exploit(
@@ -618,7 +617,7 @@ def _exploit(
     meta: pd.DataFrame,
     score: np.ndarray,
     group: np.ndarray,
-    event: np.ndarray | None,
+    event: np.ndarray,
     k: int,
     config: dict,
     keep: np.ndarray | None,
@@ -635,6 +634,7 @@ def choose_slots(
     meta: pd.DataFrame,
     score: np.ndarray,
     group: np.ndarray,
+    event: np.ndarray,
     k: int,
     config: dict,
     keep: np.ndarray | None = None,
@@ -659,11 +659,13 @@ def choose_slots(
         Scores per row.
     group : np.ndarray
         Moment or motive labels per row (see :func:`groups`).
+    event : np.ndarray
+        Event label per row (see :func:`photobook.trips.events`).
     k : int
         Number of photos, kept photos included.
     config : dict
-        Variant config: ``select.per_moment``, ``select.surprise``,
-        ``train.seed`` and the ``trips`` block.
+        Variant config: ``select.per_moment``, ``select.surprise`` and
+        ``train.seed``.
     keep : np.ndarray, optional
         Fileids that stay in the result, by default none.
     year : int, optional
@@ -679,9 +681,6 @@ def choose_slots(
     n_kept = int(np.isin(fileid, keep if keep is not None else []).sum())
     share = float(config["select"].get("surprise", 0))
     budget = max(0, round(share * (k - n_kept)))
-    event = None
-    if ranker.exponent is not None or budget:
-        event = events(meta, detect(meta, TripRule.from_config(config)))
     ids = _exploit(ranker, meta, score, group, event, k - budget, config, keep)
     slots = ["kept"] * n_kept + ["exploit"] * (len(ids) - n_kept)
     if budget:
@@ -706,6 +705,7 @@ def choose(
     meta: pd.DataFrame,
     score: np.ndarray,
     group: np.ndarray,
+    event: np.ndarray,
     k: int,
     config: dict,
     keep: np.ndarray | None = None,
@@ -723,6 +723,8 @@ def choose(
         Scores per row.
     group : np.ndarray
         Moment or motive labels per row (see :func:`groups`).
+    event : np.ndarray
+        Event label per row (see :func:`photobook.trips.events`).
     k : int
         Number of photos, kept photos included.
     config : dict
@@ -737,7 +739,7 @@ def choose(
     np.ndarray
         Fileids (see :func:`choose_slots`).
     """
-    return choose_slots(ranker, meta, score, group, k, config, keep, year)[0]
+    return choose_slots(ranker, meta, score, group, event, k, config, keep, year)[0]
 
 
 def trip_summary(meta: pd.DataFrame, ids: np.ndarray, config: dict) -> dict:
@@ -835,8 +837,12 @@ def plan(
     check_target(year, k, len(keep))
     ranker = fit(train, config)
     moment, score = ranker.score(target.meta, target.emb)
-    group = groups(ranker, target.meta, target.emb, moment, config)
-    ids, slots = choose_slots(ranker, target.meta, score, group, k, config, keep, year)
+    found = detect(target.meta, TripRule.from_config(config))
+    event = events(target.meta, found)
+    group = groups(ranker, target.fileid, target.emb, moment, event)
+    ids, slots = choose_slots(
+        ranker, target.meta, score, group, event, k, config, keep, year
+    )
     summary = {
         "year": year,
         "k": k,
@@ -852,13 +858,12 @@ def plan(
         "exponent": ranker.exponent,
         **trip_summary(target.meta, ids, config),
     }
-    found = detect(target.meta, TripRule.from_config(config))
     table = photos_table(
         target.meta,
         score,
         moment,
         group,
-        events(target.meta, found),
+        event,
         trip_of(target.meta, found),
         ids,
         slots,
@@ -866,33 +871,3 @@ def plan(
         ranker.tau is not None,
     )
     return ids, summary, table
-
-
-def suggest(
-    years: dict[int, YearData],
-    year: int,
-    book_years: list[int],
-    config: dict,
-    k: int = 0,
-) -> tuple[np.ndarray, dict]:
-    """Suggest photos of ``year``: the first two results of :func:`plan`.
-
-    Parameters
-    ----------
-    years : dict[int, YearData]
-        Loaded years; must hold ``year`` and its training years.
-    year : int
-        Year to rank.
-    book_years : list[int]
-        Years with a finished book.
-    config : dict
-        Variant config (see :func:`plan`).
-    k : int, optional
-        Number of suggestions; 0 picks :func:`default_k`. By default 0.
-
-    Returns
-    -------
-    tuple[np.ndarray, dict]
-        Fileids and the summary.
-    """
-    return plan(years, year, book_years, config, k)[:2]

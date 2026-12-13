@@ -9,6 +9,7 @@ from conftest import variant
 
 from photobook import metrics
 from photobook.models import choose
+from photobook.trips import TripRule, detect, events
 
 
 class TestRecall:
@@ -96,8 +97,10 @@ class TestBacktest:
         np.testing.assert_array_equal(m1, m2)
         np.testing.assert_array_equal(s1, s2)
         meta = years[year].meta
+        event = events(meta, detect(meta, TripRule.from_config(cfg)))
         np.testing.assert_array_equal(
-            choose(r1, meta, s1, m1, 40, cfg), choose(r2, meta, s2, m2, 40, cfg)
+            choose(r1, meta, s1, m1, event, 40, cfg),
+            choose(r2, meta, s2, m2, event, 40, cfg),
         )
 
     def test_planted_taste_passes(self, years, library):

@@ -160,7 +160,7 @@ class TestSuggest:
         """At most K distinct photos of the year, trained on earlier years."""
         _, truth = library
         year = truth["years"][-1]
-        ids, info = models.suggest(
+        ids, info, _ = models.plan(
             years, year, truth["years"][:-1], variant("moment"), 25
         )
         assert len(ids) <= 25
@@ -173,7 +173,7 @@ class TestSuggest:
         _, truth = library
         year, books = truth["years"][-1], truth["years"][:-1]
         cfg = variant("event")
-        ids, info = models.suggest(years, year, books, cfg, 40)
+        ids, info, _ = models.plan(years, year, books, cfg, 40)
         train = [years[y] for y in info["training_years"]]
         assert info["exponent"] == models.event_exponent(train, cfg)
         assert info["exponent"] is not None
@@ -185,7 +185,7 @@ class TestSuggest:
         """Favorites already in the year stay in the result."""
         _, truth = library
         year = truth["years"][-1]
-        ids, info = models.suggest(
+        ids, info, _ = models.plan(
             years, year, truth["years"][:-1], variant("moment"), 40
         )
         favorites = years[year].fileid[years[year].favorite]
@@ -200,7 +200,7 @@ class TestSuggest:
             for y, d in years.items()
         }
         with pytest.raises(ValueError, match="need 2 years with favorites"):
-            models.suggest(blank, truth["years"][-1], truth["years"][:-1],
+            models.plan(blank, truth["years"][-1], truth["years"][:-1],
                            variant("moment"), 10)  # fmt: skip
 
     def test_no_positives_stop_the_backtest_fit(self, years, library):
@@ -226,7 +226,7 @@ class TestSuggest:
             missing=first.fileid,
             missing_favorites=first.fileid[first.favorite],
         )
-        ids, info = models.suggest(
+        ids, info, _ = models.plan(
             {**years, first.year: empty}, truth["years"][-1], truth["years"][:-1],
             variant("moment"), 20,
         )  # fmt: skip
@@ -262,11 +262,11 @@ class TestSuggest:
         _, truth = library
         year = truth["years"][index]
         with pytest.raises(ValueError, match="need 2 book years"):
-            models.suggest(years, year, truth["years"], variant("moment"))
+            models.plan(years, year, truth["years"], variant("moment"))
 
     def test_k_limit(self, years, library):
         """K above 500 fails."""
         _, truth = library
         with pytest.raises(ValueError, match="k must be"):
-            models.suggest(years, truth["years"][-1], truth["years"][:-1],
+            models.plan(years, truth["years"][-1], truth["years"][:-1],
                            variant("moment"), 501)  # fmt: skip

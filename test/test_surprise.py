@@ -5,6 +5,7 @@ import pandas as pd
 
 from photobook.models import Ranker, choose, choose_slots, select
 from photobook.surprise import surprise
+from photobook.trips import TripRule, detect, events
 
 EXPLOIT = Ranker(rule=None, pipeline=None, years=[])
 SHARP = {fileid: 1.0 if fileid % 2 == 0 else 10.0 for fileid in range(1, 19)}
@@ -35,6 +36,10 @@ def _year():
     return meta, score, meta["fileid"].to_numpy() // 2
 
 
+def _event(meta):
+    return events(meta, detect(meta, TripRule()))
+
+
 def _config(share):
     return {"select": {"per_moment": True, "surprise": share}, "train": {"seed": 3}}
 
@@ -44,9 +49,12 @@ def test_surprise_zero_is_the_plain_selection():
     meta, score, group = _year()
     plain = select(meta["fileid"].to_numpy(), score, group, 7, True)
     config = _config(0)
-    np.testing.assert_array_equal(choose(EXPLOIT, meta, score, group, 7, config), plain)
+    event = _event(meta)
+    got = choose(EXPLOIT, meta, score, group, event, 7, config)
+    np.testing.assert_array_equal(got, plain)
     del config["select"]["surprise"]
-    np.testing.assert_array_equal(choose(EXPLOIT, meta, score, group, 7, config), plain)
+    got = choose(EXPLOIT, meta, score, group, event, 7, config)
+    np.testing.assert_array_equal(got, plain)
 
 
 def test_budget_comes_from_the_remainder():
@@ -54,7 +62,9 @@ def test_budget_comes_from_the_remainder():
     meta, score, _ = _year()
     group = meta["fileid"].to_numpy()
     keep = np.array([17, 18])
-    ids, slots = choose_slots(EXPLOIT, meta, score, group, 10, _config(0.5), keep, 2024)
+    ids, slots = choose_slots(
+        EXPLOIT, meta, score, group, _event(meta), 10, _config(0.5), keep, 2024
+    )
     assert (slots == "kept").sum() == 2
     assert (slots == "surprise").sum() == 4
     assert (slots == "exploit").sum() == 4
@@ -66,7 +76,9 @@ def test_more_kept_than_k_draws_nothing():
     meta, score, group = _year()
     group = meta["fileid"].to_numpy()
     keep = np.arange(1, 13)
-    ids, slots = choose_slots(EXPLOIT, meta, score, group, 10, _config(0.5), keep, 2024)
+    ids, slots = choose_slots(
+        EXPLOIT, meta, score, group, _event(meta), 10, _config(0.5), keep, 2024
+    )
     np.testing.assert_array_equal(np.sort(ids), keep)
     assert set(slots) == {"kept"}
 
@@ -74,7 +86,9 @@ def test_more_kept_than_k_draws_nothing():
 def test_picks_cover_distinct_groups():
     """A surprise pick never shares its group with another pick."""
     meta, score, group = _year()
-    ids, _ = choose_slots(EXPLOIT, meta, score, group, 6, _config(0.5), None, 2024)
+    ids, _ = choose_slots(
+        EXPLOIT, meta, score, group, _event(meta), 6, _config(0.5), None, 2024
+    )
     label = dict(zip(meta["fileid"], group, strict=True))
     groups = [label[i] for i in ids]
     assert len(groups) == len(set(groups))
@@ -84,7 +98,9 @@ def test_quality_floor():
     """Only best shots at or above the median sharpness are drawn."""
     meta, score, group = _year()
     group = meta["fileid"].to_numpy()
-    ids, slots = choose_slots(EXPLOIT, meta, score, group, 10, _config(0.6), None, 2024)
+    ids, slots = choose_slots(
+        EXPLOIT, meta, score, group, _event(meta), 10, _config(0.6), None, 2024
+    )
     drawn = ids[slots == "surprise"]
     assert len(drawn) == 6
     assert all(SHARP[i] >= np.median(list(SHARP.values())) for i in drawn)
@@ -94,7 +110,9 @@ def test_key_stability():
     """A kept photo on a new, earlier day leaves the other surprise picks alone."""
     meta, score, group = _year()
     group = meta["fileid"].to_numpy()
-    ids, slots = choose_slots(EXPLOIT, meta, score, group, 10, _config(0.5), None, 2024)
+    ids, slots = choose_slots(
+        EXPLOIT, meta, score, group, _event(meta), 10, _config(0.5), None, 2024
+    )
     sharp = {**SHARP, 100: 10.0}
     fileids = [100, *meta["fileid"]]
     days = [-1, *((f - 1) // 6 for f in meta["fileid"])]
@@ -103,7 +121,15 @@ def test_key_stability():
     more_group = np.r_[100, group]
     keep = np.array([100])
     got, got_slots = choose_slots(
-        EXPLOIT, more, more_score, more_group, 11, _config(0.5), keep, 2024
+        EXPLOIT,
+        more,
+        more_score,
+        more_group,
+        _event(more),
+        11,
+        _config(0.5),
+        keep,
+        2024,
     )
     np.testing.assert_array_equal(
         got[got_slots == "surprise"], ids[slots == "surprise"]

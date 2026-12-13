@@ -160,7 +160,7 @@ class TestVariant:
         """The fit stores tau and the picks hold one photo per motive."""
         _, truth = library
         year, books = truth["years"][-1], truth["years"][:-1]
-        ids, info = models.suggest(years, year, books, variant("motive"), 40)
+        ids, info, _ = models.plan(years, year, books, variant("motive"), 40)
         target = years[year]
         assert info["tau"] is not None
         assert info["motives"] > 0
@@ -177,7 +177,8 @@ def _group(years, year, books):
     ranker = models.fit([years[n] for n in names], config)
     target = years[year]
     moment, _ = ranker.score(target.meta, target.emb)
-    return models.groups(ranker, target.meta, target.emb, moment, config)
+    event = events(target.meta, detect(target.meta, TripRule.from_config(config)))
+    return models.groups(ranker, target.fileid, target.emb, moment, event)
 
 
 @pytest.mark.parametrize("name", ["moment", "event", "topk"])
@@ -185,5 +186,5 @@ def test_other_variants_have_no_tau(years, library, name):
     """Variants without a motives block report no tau."""
     _, truth = library
     year, books = truth["years"][-1], truth["years"][:-1]
-    _, info = models.suggest(years, year, books, variant(name), 40)
+    _, info, _ = models.plan(years, year, books, variant(name), 40)
     assert "tau" not in info

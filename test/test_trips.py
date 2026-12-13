@@ -314,8 +314,11 @@ class TestWiring:
         limited = Ranker(rule=None, pipeline=None, years=[], exponent=0.0)
         ids = meta["fileid"].to_numpy()
         on_trip = set(ids[meta["lat"] == AWAY[0]])
-        got_plain = choose(plain, meta, score, moment, 6, config)
-        got_limited = choose(limited, meta, score, moment, 6, config)
+        event = trips.events(
+            meta, trips.detect(meta, trips.TripRule.from_config(config))
+        )
+        got_plain = choose(plain, meta, score, moment, event, 6, config)
+        got_limited = choose(limited, meta, score, moment, event, 6, config)
         np.testing.assert_array_equal(got_plain, select(ids, score, moment, 6, True))
         assert set(got_plain) <= on_trip
         assert len(set(got_limited) & on_trip) == 2
