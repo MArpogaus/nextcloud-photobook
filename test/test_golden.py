@@ -22,15 +22,17 @@ def regenerated(tmp_path_factory):
     lib = root / "lib"
     lib.mkdir()
     truth = simulations.warm_taste(
-        lib, years=(2022, 2023, YEAR), moments_per_year=3, trips_per_year=1
+        lib, years=(2021, 2022, 2023, YEAR), moments_per_year=3, trips_per_year=1
     )
     state = _build_state(lib, truth, root / "state")
     params = yaml.safe_load((REPO / "params.yaml").read_text())
-    params["books"]["book_years"] = [2022, 2023]
+    params["books"]["book_years"] = [2021, 2022, 2023]
     config = run.with_overrides(variant("moment"), params)
     run.select_year(YEAR, state, params, config)
+    run.evaluate_variants(state, params, {"moment": config}, [2021, 2022, 2023])
     out = root / "new"
     shutil.copytree(state / "select", out)
+    shutil.copy(state / "evaluate" / "moment.txt", out / "report-moment.txt")
     _write_picked_manifest(lib / "manifest.tsv", out)
     return out
 
@@ -56,7 +58,9 @@ def _hint(new):
     return f"new files are in {new}; if the change is intended, copy them to {GOLDEN}"
 
 
-@pytest.mark.parametrize("name", [f"{YEAR}.txt", f"{YEAR}.trips.txt", "manifest.tsv"])
+@pytest.mark.parametrize(
+    "name", [f"{YEAR}.txt", f"{YEAR}.trips.txt", "report-moment.txt", "manifest.tsv"]
+)
 def test_text_files_match_byte_for_byte(regenerated, name):
     """Ids, the trip table, the manifest rows are equal byte for byte."""
     new = (regenerated / name).read_bytes()
