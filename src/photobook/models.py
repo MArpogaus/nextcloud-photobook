@@ -22,6 +22,7 @@ from photobook.data import YearData
 from photobook.features import QUALITY_COLUMNS, hamming
 from photobook.motives import fit_tau, motives
 from photobook.surprise import surprise
+from photobook.transparency import photos_table
 from photobook.trips import (
     TripRule,
     detect,
@@ -787,13 +788,13 @@ def trip_summary(meta: pd.DataFrame, ids: np.ndarray, config: dict) -> dict:
     }
 
 
-def suggest(
+def plan(
     years: dict[int, YearData],
     year: int,
     book_years: list[int],
     config: dict,
     k: int = 0,
-) -> tuple[np.ndarray, dict]:
+) -> tuple[np.ndarray, dict, pd.DataFrame]:
     """Suggest photos of ``year``, trained on earlier book years.
 
     Favorites already in ``year`` stay in the result and count toward K.
@@ -808,15 +809,17 @@ def suggest(
         Years with a finished book.
     config : dict
         Variant config (see :func:`fit`), plus ``train.n_years``,
-        ``select.per_moment``, the optional ``select.events`` and the
-        optional ``trips`` block.
+        ``select.per_moment``, the optional ``select.events``,
+        ``select.surprise`` and the optional ``trips`` block.
     k : int, optional
         Number of suggestions; 0 picks :func:`default_k`. By default 0.
 
     Returns
     -------
-    tuple[np.ndarray, dict]
-        Fileids and a summary with the trips (see :func:`trip_summary`).
+    tuple[np.ndarray, dict, pd.DataFrame]
+        Fileids, a summary with the trips (see :func:`trip_summary`) and
+        the table of every photo (see
+        :func:`photobook.transparency.photos_table`).
 
     Raises
     ------
@@ -833,7 +836,7 @@ def suggest(
     ranker = fit(train, config)
     moment, score = ranker.score(target.meta, target.emb)
     group = groups(ranker, target.meta, target.emb, moment, config)
-    ids = choose(ranker, target.meta, score, group, k, config, keep, year)
+    ids, slots = choose_slots(ranker, target.meta, score, group, k, config, keep, year)
     summary = {
         "year": year,
         "k": k,
@@ -849,4 +852,47 @@ def suggest(
         "exponent": ranker.exponent,
         **trip_summary(target.meta, ids, config),
     }
-    return ids, summary
+    found = detect(target.meta, TripRule.from_config(config))
+    table = photos_table(
+        target.meta,
+        score,
+        moment,
+        group,
+        events(target.meta, found),
+        trip_of(target.meta, found),
+        ids,
+        slots,
+        target.missing,
+        ranker.tau is not None,
+    )
+    return ids, summary, table
+
+
+def suggest(
+    years: dict[int, YearData],
+    year: int,
+    book_years: list[int],
+    config: dict,
+    k: int = 0,
+) -> tuple[np.ndarray, dict]:
+    """Suggest photos of ``year``: the first two results of :func:`plan`.
+
+    Parameters
+    ----------
+    years : dict[int, YearData]
+        Loaded years; must hold ``year`` and its training years.
+    year : int
+        Year to rank.
+    book_years : list[int]
+        Years with a finished book.
+    config : dict
+        Variant config (see :func:`plan`).
+    k : int, optional
+        Number of suggestions; 0 picks :func:`default_k`. By default 0.
+
+    Returns
+    -------
+    tuple[np.ndarray, dict]
+        Fileids and the summary.
+    """
+    return plan(years, year, book_years, config, k)[:2]

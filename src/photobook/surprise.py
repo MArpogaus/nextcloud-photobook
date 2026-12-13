@@ -11,13 +11,6 @@ import numpy as np
 
 
 # %% Private helpers
-def _group_ids(fileid: np.ndarray, group: np.ndarray) -> np.ndarray:
-    _, inverse = np.unique(group, return_inverse=True)
-    low = np.full(inverse.max() + 1, np.iinfo(np.int64).max, dtype=np.int64)
-    np.minimum.at(low, inverse, fileid)
-    return low[inverse]
-
-
 def _best_shots(fileid: np.ndarray, score: np.ndarray, group: np.ndarray) -> np.ndarray:
     order = np.lexsort((fileid, -score))
     _, first = np.unique(group[order], return_index=True)
@@ -34,6 +27,14 @@ def _spread(key: np.ndarray, event: np.ndarray) -> np.ndarray:
 
 
 # %% Public functions
+def group_ids(fileid: np.ndarray, group: np.ndarray) -> np.ndarray:
+    """Return the smallest fileid of the group of each photo."""
+    _, inverse = np.unique(group, return_inverse=True)
+    low = np.full(inverse.max() + 1, np.iinfo(np.int64).max, dtype=np.int64)
+    np.minimum.at(low, inverse, fileid)
+    return low[inverse]
+
+
 def surprise(
     fileid: np.ndarray,
     score: np.ndarray,
@@ -85,6 +86,6 @@ def surprise(
     best = best[good & ~covered[best]]
     if not len(best):
         return fileid[:0]
-    ids = _group_ids(fileid, group)[best]
+    ids = group_ids(fileid, group)[best]
     key = np.array([np.random.default_rng([seed, year, int(i)]).random() for i in ids])
     return fileid[best][_spread(key, event[best])][:budget]

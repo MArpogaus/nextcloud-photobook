@@ -16,6 +16,7 @@ import sys
 import time
 import zipfile
 from collections.abc import Callable
+from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
@@ -40,7 +41,8 @@ from photobook.features import (
     quality_table,
 )
 from photobook.metrics import backtest, backtest_years, check_backtest, report
-from photobook.models import check_target, check_training, suggest, training_years
+from photobook.models import check_target, check_training, plan, training_years
+from photobook.transparency import write_shown
 from photobook.trips import table, with_overrides
 
 # %% Globals
@@ -219,13 +221,23 @@ def _check_evaluate(manifest: pd.DataFrame, params: dict, configs: dict) -> None
             _check_training(manifest, params, year, config)
 
 
-def _write_select(state: Path, year: int, ids: np.ndarray, summary: dict) -> None:
+def _write_select(
+    state: Path, year: int, ids: np.ndarray, summary: dict, photos: pd.DataFrame
+) -> None:
     outdir = state / "select"
     outdir.mkdir(parents=True, exist_ok=True)
     (outdir / f"{year}.txt").write_text("".join(f"{i}\n" for i in ids))
     (outdir / f"{year}.json").write_text(json.dumps(summary, indent=1))
     trips = table(year, summary["trips"], summary["outside_trips"])
     (outdir / f"{year}.trips.txt").write_text(trips + "\n")
+    photos.to_csv(outdir / f"{year}.photos.tsv", sep="\t", index=False)
+    slot = photos.set_index("fileid")["slot"]
+    write_shown(
+        outdir / f"{year}.shown.tsv",
+        ids,
+        slot.loc[ids].to_numpy(),
+        datetime.now(UTC).date().isoformat(),
+    )
 
 
 # %% Public functions
@@ -359,7 +371,10 @@ def quality_year(year: int, state: Path, features: dict, keep: pd.DataFrame) -> 
 
 
 def select_year(year: int, state: Path, params: dict, config: dict) -> None:
-    """Rank one year and write ``select/<year>.{txt,json,trips.txt}``.
+    """Rank one year and write ``select/<year>.*``.
+
+    The files are ``txt``, ``json``, ``trips.txt``, ``photos.tsv`` and
+    ``shown.tsv`` (see :mod:`photobook.transparency`).
 
     Parameters
     ----------
@@ -375,9 +390,9 @@ def select_year(year: int, state: Path, params: dict, config: dict) -> None:
     books = params["books"]["book_years"]
     names = _names(params, year, config)
     years = {y: load_year(state, y) for y in {year, *names}}
-    ids, summary = suggest(years, year, books, config, int(params["k"]))
+    ids, summary, photos = plan(years, year, books, config, int(params["k"]))
     summary = {"variant": params["variant"], **summary}
-    _write_select(state, year, ids, summary)
+    _write_select(state, year, ids, summary, photos)
     print(
         f"select {year}: {summary['selected']} of {summary['ranked']} photos, "
         f"{summary['kept_favorites']} favorites kept, "

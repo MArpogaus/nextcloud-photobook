@@ -372,6 +372,15 @@ failed `nextcloud-photobook@` unit.
   fileid of its group. The draw takes the smallest key of each event in
   turn. Another photo in the library does not change the other keys.
   When too few groups qualify, the selection has fewer than K photos.
+- Transparency: `select/<year>.photos.tsv` holds every photo of the
+  year, also the photos without a preview. The columns are `fileid`,
+  `event`, `trip` (-1 outside trips), `moment`, `motive` (empty without
+  motives), `score`, `slot` and `reason`. The slot is `kept`, `exploit`,
+  `surprise` or `empty`. The reason gives the numbers behind it: the
+  score, the shots of the group and, for a surprise pick, the sharpness
+  and the median. `select/<year>.shown.tsv` has the columns `fileid`,
+  `first_date` and `slot`. A run adds a row for each pick that the file
+  does not list. It never changes or removes a row.
 
 ### 4.3 Backtest
 

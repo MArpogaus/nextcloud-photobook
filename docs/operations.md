@@ -178,6 +178,9 @@ The run exports the manifest, ranks the year and sets the restricted tag
 `photobook-<year>`. It also finds the trips of the year: runs of days
 away from home, by default more than 50 km. It counts the suggestions
 per trip in `select/<year>.trips.txt`, and the app shows the table.
+`select/<year>.photos.tsv` lists every photo of the year with its slot
+and the reason. `select/<year>.shown.tsv` lists each suggestion with the
+date of its first run. A run only adds rows to it.
 `select/<year>.json` in the state directory lists the trips and the
 photos without a preview; backfill them as in the inventory, then run
 the year again. Review the suggestions in Memories, Tags,

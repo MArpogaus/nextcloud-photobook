@@ -90,7 +90,7 @@ def _counts(stdout, step, year):
 def _select(state, year):
     return [
         (state / "select" / f"{year}{name}").read_bytes()
-        for name in (".txt", ".json", ".trips.txt")
+        for name in (".txt", ".json", ".trips.txt", ".photos.tsv")
     ]
 
 
@@ -112,14 +112,31 @@ def test_select_writes_manifest_ids(run):
     assert summary["trip_rule"]["away_km"] == 77
 
 
+def test_select_writes_the_transparency_files(run):
+    """Every picked id is in the shown file; the photos file holds the year."""
+    year = run.truth["years"][-1]
+    run(str(year))
+    out = run.state / "select"
+    ids = (out / f"{year}.txt").read_text().split()
+    shown = pd.read_csv(out / f"{year}.shown.tsv", sep="\t")
+    photos = pd.read_csv(out / f"{year}.photos.tsv", sep="\t")
+    assert shown["fileid"].astype(str).tolist() == ids
+    target = data.load_year(run.state, year)
+    assert sorted(photos["fileid"]) == sorted([*target.fileid, *target.missing])
+    picked = photos[photos["slot"] != "empty"]
+    assert sorted(picked["fileid"].astype(str)) == sorted(ids)
+
+
 def test_rerun_reuses_every_row(run):
     """A second run computes no feature and gives the same select files."""
     year = run.truth["years"][-1]
     run(str(year))
     first = _select(run.state, year)
+    shown = (run.state / "select" / f"{year}.shown.tsv").read_bytes()
     proc = run(str(year))
     assert set(_to_do(proc.stdout)) == {0}
     assert _select(run.state, year) == first
+    assert (run.state / "select" / f"{year}.shown.tsv").read_bytes() == shown
 
 
 def test_reordered_rows_keep_features(run):

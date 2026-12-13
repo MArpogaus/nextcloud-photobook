@@ -35,6 +35,9 @@ container names, the URL and the admin password).
 | `test_metrics.py` | Recall, baselines, test years, label-leak guard, backtest pass and fail |
 | `test_pyproject.py` | The build pins: `[build-system]` and the `build` group agree |
 | `test_simulations.py` | Regeneration, the bytes with trips, the planted favorites, planted trips that leave the other photos |
+| `test_motives.py` | Motive clusters (complete linkage, smallest fileid), the fitted tau, the motive variant |
+| `test_surprise.py` | The surprise budget, the quality floor, the stable draw |
+| `test_transparency.py` | The photos table covers every photo; the shown file only grows |
 | `test_trips.py` | Distances, home, trip detection on planted trips, events, the quota exponent and limits, the event selection, `params.yaml` overrides |
 | `test_pipeline.py` | S5: the driver through the entry point: select, a rerun that reuses every row, evaluate, config checks (target, variant name, k, assisted years) |
 | `test_run.py` | The per-photo cache of embed and quality, the checkpoint file, the split window |
