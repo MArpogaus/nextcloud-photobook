@@ -301,7 +301,7 @@ The host files (`photobook-run.sh`, `photobook-apply.sh`,
 copies them out once. Step 2: the role copies them out at deploy and
 writes an environment file (image, uid, limits). Root unit
 `nextcloud-photobook@.service` as in C2, `TimeoutStartSec=36h`, nested
-`systemd-run -p RuntimeMaxSec=36h -p MemoryMax=… -p CPUQuota=…
+`systemd-run -p KillMode=mixed -p RuntimeMaxSec=36h -p MemoryMax=… -p CPUQuota=…
 -p CPUWeight=20`, `ExecStartPost` the apply script, `ExecStopPost` stops
 the inner unit on failure and reports `failed` to the app. The run
 script holds a `flock` on the state directory, so a manual step 1 run

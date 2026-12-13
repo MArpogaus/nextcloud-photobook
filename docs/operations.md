@@ -128,7 +128,7 @@ reboot waits.
 run0 systemd-run --unit=photobook-backtest --collect \
   systemd-inhibit --what=shutdown --who=photobook --why=backtest \
   systemd-run --machine=nextcloud@ --user --unit=photobook-run --wait --pipe --collect \
-  -p RuntimeMaxSec=36h -p MemoryMax=2G -p CPUQuota=300% -p CPUWeight=20 \
+  -p KillMode=mixed -p RuntimeMaxSec=36h -p MemoryMax=2G -p CPUQuota=300% -p CPUWeight=20 \
   --setenv=PHOTOBOOK_IMAGE="$IMAGE" --setenv=PHOTOBOOK_USER="$NC_USER" \
   /var/services/nextcloud/bin/photobook-run.sh evaluate
 ```
@@ -154,8 +154,9 @@ and of 3 baselines, and the verdict. The variant `motive` also has the measures 
 `near@0.90` and `events` for its picks, for the picks of `moment` and
 for the favorites. The recall of the table uses no surprise. Only the variants with one photo
 per moment or motive (`moment`, `event`, `motive`) can pass. A stop
-sends TERM to the script. The script stops the container and exits only
-when it is gone. The stop takes up to 30 s, because the engine does not
+sends TERM to the script only (`KillMode=mixed`). With the default
+`KillMode`, TERM also ends the podman client, and the container keeps
+running. The script stops the container and exits only when it is gone. The stop takes up to 30 s, because the engine does not
 handle TERM and podman kills it after 30 s. No second run can start until
 then, also during start-up. A stopped run keeps the embedded photos up to
 the last checkpoint, at most 10 minutes before the stop. The next run
