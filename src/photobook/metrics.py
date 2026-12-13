@@ -334,6 +334,7 @@ def backtest(
     tests = check_backtest(book_years, assisted_years)
     per_moment = bool(config["select"]["per_moment"])
     quiet = _quiet(config)
+    rule = TripRule.from_config(config)
     measures = []
     rows = []
     coverage = {}
@@ -349,7 +350,6 @@ def backtest(
         fileid = target.fileid
         positives = fileid[target.favorite]
         book = len(positives) + len(target.missing_favorites)
-        rule = TripRule.from_config(config)
         event = events(target.meta, detect(target.meta, rule))
         group = groups(ranker, fileid, target.emb, moment, event)
         for mult in (1, 2):
