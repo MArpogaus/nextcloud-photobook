@@ -79,7 +79,43 @@ def _mode(values: pd.Series) -> str:
     if named.empty:
         return ""
     counts = named.value_counts()
-    return str(sorted(counts[counts == counts.max()].index)[0])
+    return str(min(counts[counts == counts.max()].index))
+
+
+def _away_runs(known: pd.Series, rule: TripRule) -> list[list[pd.Timestamp]]:
+    runs, current, last = [], [], None
+    for day, km in known.items():
+        away = km > rule.away_km
+        gap = (day - last).days - 1 if last is not None else 0
+        if current and (not away or gap > rule.max_gap_days):
+            runs.append(current)
+            current = []
+        if away:
+            current.append(day)
+        last = day
+    if current:
+        runs.append(current)
+    return runs
+
+
+def _trip_row(
+    meta: pd.DataFrame,
+    date: pd.Series,
+    dist: np.ndarray,
+    run: list[pd.Timestamp],
+    away_km: float,
+) -> dict:
+    start, end = run[0], run[-1]
+    inside = ((date >= start) & (date <= end)).to_numpy()
+    away = inside & (dist > away_km)
+    return {
+        "start": start.date().isoformat(),
+        "end": end.date().isoformat(),
+        "days": (end - start).days + 1,
+        "photos": int(inside.sum()),
+        "place": _mode(meta["place"][inside]),
+        "km": round(float(np.median(dist[away]))),
+    }
 
 
 # %% Public functions
@@ -193,36 +229,11 @@ def detect(meta: pd.DataFrame, rule: TripRule) -> pd.DataFrame:
     dist = distance_km(base[0], base[1], lat, lon)
     known = pd.Series(dist, index=date.to_numpy()).dropna()
     known = known.groupby(level=0).median().sort_index()
-    runs, current, last = [], [], None
-    for day, km in known.items():
-        away = km > rule.away_km
-        gap = (day - last).days - 1 if last is not None else 0
-        if current and (not away or gap > rule.max_gap_days):
-            runs.append(current)
-            current = []
-        if away:
-            current.append(day)
-        last = day
-    if current:
-        runs.append(current)
-    rows = []
-    for run in runs:
-        start, end = run[0], run[-1]
-        days = (end - start).days + 1
-        if days < rule.min_days:
-            continue
-        inside = ((date >= start) & (date <= end)).to_numpy()
-        away = inside & (dist > rule.away_km)
-        rows.append(
-            {
-                "start": start.date().isoformat(),
-                "end": end.date().isoformat(),
-                "days": days,
-                "photos": int(inside.sum()),
-                "place": _mode(meta["place"][inside]),
-                "km": int(round(float(np.median(dist[away])))),
-            }
-        )
+    rows = [
+        _trip_row(meta, date, dist, run, rule.away_km)
+        for run in _away_runs(known, rule)
+        if (run[-1] - run[0]).days + 1 >= rule.min_days
+    ]
     return pd.DataFrame(rows, columns=list(TRIP_COLUMNS)) if rows else empty
 
 
@@ -359,12 +370,14 @@ def table(year: int, trips: list[dict], outside: dict) -> str:
         return f"Trips of {year}: none found.\n{tail}"
     lines = [
         f"Trips of {year}: {len(trips)}.",
-        f"{'start':<10}  {'end':<10}  {'days':>4}  {'photos':>6}  "
-        f"{'suggested':>9}  {'km':>5}  place",
+        (
+            f"{'start':<10}  {'end':<10}  {'days':>4}  {'photos':>6}  "
+            f"{'suggested':>9}  {'km':>5}  place"
+        ),
     ]
-    for t in trips:
-        lines.append(
-            f"{t['start']:<10}  {t['end']:<10}  {t['days']:>4}  {t['photos']:>6}  "
-            f"{t['suggested']:>9}  {t['km']:>5}  {t['place']}".rstrip()
-        )
+    lines.extend(
+        f"{t['start']:<10}  {t['end']:<10}  {t['days']:>4}  {t['photos']:>6}  "
+        f"{t['suggested']:>9}  {t['km']:>5}  {t['place']}".rstrip()
+        for t in trips
+    )
     return "\n".join([*lines, tail])

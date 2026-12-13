@@ -4,6 +4,7 @@
 # %% Imports
 import hashlib
 import sys
+import time
 from collections.abc import Callable, Iterator
 from pathlib import Path
 
@@ -52,8 +53,30 @@ def _images(
             yield int(fileid), None
 
 
-def _check_unreadable(files: pd.DataFrame, n_ok: int) -> None:
-    with_preview = int((files["preview"] != "").sum())
+def _with_preview(files: pd.DataFrame) -> int:
+    return int((files["preview"] != "").sum())
+
+
+# %% Public functions
+def check_unreadable(files: pd.DataFrame, n_ok: int) -> None:
+    """Fail when too many previews of a list cannot be read.
+
+    Call it with the whole list of a year and ``n_ok``. Count the reused and
+    the new photos, so that a few broken previews do not fail every rerun.
+
+    Parameters
+    ----------
+    files : pd.DataFrame
+        Output of :func:`photobook.data.read_list`.
+    n_ok : int
+        Number of previews of ``files`` that have features, reused or new.
+
+    Raises
+    ------
+    RuntimeError
+        If more than half of the previews cannot be read.
+    """
+    with_preview = _with_preview(files)
     if with_preview and (with_preview - n_ok) / with_preview > MAX_UNREADABLE:
         raise RuntimeError(
             f"only {n_ok} of {with_preview} previews readable; "
@@ -61,7 +84,6 @@ def _check_unreadable(files: pd.DataFrame, n_ok: int) -> None:
         )
 
 
-# %% Public functions
 def file_sha256(path: Path) -> str:
     """Return the hex SHA-256 of a file.
 
@@ -76,7 +98,7 @@ def file_sha256(path: Path) -> str:
         Lower-case hex digest.
     """
     digest = hashlib.sha256()
-    with open(path, "rb") as fh:
+    with path.open("rb") as fh:
         for chunk in iter(lambda: fh.read(1 << 20), b""):
             digest.update(chunk)
     return digest.hexdigest()
@@ -172,18 +194,12 @@ def quality_table(files: pd.DataFrame, root: Path) -> pd.DataFrame:
     -------
     pd.DataFrame
         ``fileid``, ``dhash`` and the ``QUALITY_COLUMNS``, sorted by fileid.
-
-    Raises
-    ------
-    RuntimeError
-        If more than half of the previews cannot be read.
     """
     rows = [
         {"fileid": fid, **quality(img)}
         for fid, img in _images(files, root, QUALITY_SIZE)
         if img is not None
     ]
-    _check_unreadable(files, len(rows))
     columns = ["fileid", "dhash", *QUALITY_COLUMNS]
     df = pd.DataFrame(rows, columns=columns)
     df = df.astype({"fileid": "int64", "dhash": "uint64"})
@@ -324,7 +340,11 @@ def make_embedder(name: str, weights: Path | None, sha256: str) -> Embedder:
 
 
 def embed_table(
-    files: pd.DataFrame, root: Path, embedder: Embedder
+    files: pd.DataFrame,
+    root: Path,
+    embedder: Embedder,
+    progress: Callable[[int, int], None] | None = None,
+    checkpoint: Callable[[list[int], list[np.ndarray]], None] | None = None,
 ) -> tuple[np.ndarray, np.ndarray]:
     """Embed every readable preview of a list.
 
@@ -337,20 +357,31 @@ def embed_table(
     embedder : Embedder
         From :func:`make_embedder`. It embeds ``BATCH_SIZE`` images per
         forward pass.
+    progress : Callable[[int, int], None] | None
+        Called after each forward pass with the number of embedded photos
+        and the number of photos with a preview.
+    checkpoint : Callable[[list[int], list[np.ndarray]], None] | None
+        Called after each forward pass with the fileids so far and the
+        embedding chunks so far.
 
     Returns
     -------
     tuple[np.ndarray, np.ndarray]
         Fileids (int64) and embeddings (float32), in list order.
-
-    Raises
-    ------
-    RuntimeError
-        If more than half of the previews cannot be read.
     """
     size = embedder.decode_size
+    total = _with_preview(files)
     ids: list[int] = []
     chunks: list[np.ndarray] = []
+
+    def run_batch(batch_ids: list[int], batch: list[Image.Image]) -> None:
+        chunks.append(embedder(batch))
+        ids.extend(batch_ids)
+        if progress:
+            progress(len(ids), total)
+        if checkpoint:
+            checkpoint(ids, chunks)
+
     batch_ids: list[int] = []
     batch: list[Image.Image] = []
     for fid, img in _images(files, root, size):
@@ -359,12 +390,53 @@ def embed_table(
         batch_ids.append(fid)
         batch.append(img)
         if len(batch) == BATCH_SIZE:
-            chunks.append(embedder(batch))
-            ids.extend(batch_ids)
+            run_batch(batch_ids, batch)
             batch_ids, batch = [], []
     if batch:
-        chunks.append(embedder(batch))
-        ids.extend(batch_ids)
-    _check_unreadable(files, len(ids))
+        run_batch(batch_ids, batch)
     emb = np.concatenate(chunks) if chunks else np.zeros((0, embedder.dim), np.float32)
     return np.asarray(ids, dtype=np.int64), emb
+
+
+def progress_printer(
+    name: str, every: float = 30, clock: Callable[[], float] = time.monotonic
+) -> Callable[[int, int], None]:
+    """Return a progress callback for :func:`embed_table` that prints a line.
+
+    The rate counts from the creation of the callback, so create it after
+    the model is loaded. It prints at most once per ``every`` seconds, and
+    always when the count reaches the total. Unreadable previews keep the
+    count below the total. The summary line of the embed step then gives
+    the last count.
+
+    Parameters
+    ----------
+    name : str
+        Name of the list, the first word of each line.
+    every : float
+        Seconds between two lines.
+    clock : Callable[[], float]
+        Source of the time in seconds.
+
+    Returns
+    -------
+    Callable[[int, int], None]
+        Takes the number of embedded photos and the total.
+    """
+    start = last = clock()
+
+    def report(done: int, total: int) -> None:
+        nonlocal last
+        now = clock()
+        if now - last < every and done < total:
+            return
+        last = now
+        rate = done / max(now - start, 1e-9)
+        left = (total - done) / rate / 60
+        print(
+            f"embed {name}: {done}/{total} photos, {rate:.1f}/s, "
+            f"about {left:.0f} min left",
+            flush=True,
+        )
+
+    return report

@@ -6,9 +6,9 @@ import json
 import numpy as np
 import pandas as pd
 import pytest
-from conftest import variant
+from conftest import merging_motive, true_inputs, variant
 
-from photobook import models
+from photobook import metrics, models
 from photobook.data import YearData
 
 
@@ -160,10 +160,11 @@ class TestSuggest:
         """At most K distinct photos of the year, trained on earlier years."""
         _, truth = library
         year = truth["years"][-1]
-        ids, info = models.suggest(
+        ids, info, _ = models.plan(
             years, year, truth["years"][:-1], variant("moment"), 25
         )
-        assert len(ids) <= 25 and len(set(ids)) == len(ids)
+        assert len(ids) <= 25
+        assert len(set(ids)) == len(ids)
         assert set(ids) <= set(years[year].fileid)
         assert info["training_years"] == truth["years"][-5:-1]
 
@@ -172,22 +173,24 @@ class TestSuggest:
         _, truth = library
         year, books = truth["years"][-1], truth["years"][:-1]
         cfg = variant("event")
-        ids, info = models.suggest(years, year, books, cfg, 40)
+        ids, info, _ = models.plan(years, year, books, cfg, 40)
         train = [years[y] for y in info["training_years"]]
         assert info["exponent"] == models.event_exponent(train, cfg)
         assert info["exponent"] is not None
-        assert info["trips"] == [] and info["outside_trips"]["suggested"] == len(ids)
+        assert info["trips"] == []
+        assert info["outside_trips"]["suggested"] == len(ids)
         json.dumps(info)
 
     def test_keeps_favorites_of_the_year(self, years, library):
         """Favorites already in the year stay in the result."""
         _, truth = library
         year = truth["years"][-1]
-        ids, info = models.suggest(
+        ids, info, _ = models.plan(
             years, year, truth["years"][:-1], variant("moment"), 40
         )
         favorites = years[year].fileid[years[year].favorite]
-        assert set(favorites) <= set(ids) and info["kept_favorites"] == len(favorites)
+        assert set(favorites) <= set(ids)
+        assert info["kept_favorites"] == len(favorites)
 
     def test_no_positives_stops(self, years, library):
         """Training years without favorites stop the engine."""
@@ -196,9 +199,20 @@ class TestSuggest:
             y: dataclasses.replace(d, favorite=np.zeros_like(d.favorite))
             for y, d in years.items()
         }
-        with pytest.raises(ValueError, match="no positives"):
-            models.suggest(blank, truth["years"][-1], truth["years"][:-1],
+        with pytest.raises(ValueError, match="need 2 years with favorites"):
+            models.plan(blank, truth["years"][-1], truth["years"][:-1],
                            variant("moment"), 10)  # fmt: skip
+
+    def test_no_positives_stop_the_backtest_fit(self, years, library):
+        """The backtest fit checks its training years too."""
+        _, truth = library
+        blank = {
+            y: dataclasses.replace(d, favorite=np.zeros_like(d.favorite))
+            for y, d in years.items()
+        }
+        with pytest.raises(ValueError, match="need 2 years with favorites"):
+            metrics.blind_rank(blank, truth["years"][-1], truth["years"][:-1],
+                               variant("moment"))  # fmt: skip
 
     def test_year_without_previews_trains(self, years, library):
         """A training year without any preview adds no rows and no crash."""
@@ -212,11 +226,35 @@ class TestSuggest:
             missing=first.fileid,
             missing_favorites=first.fileid[first.favorite],
         )
-        ids, info = models.suggest(
+        ids, info, _ = models.plan(
             {**years, first.year: empty}, truth["years"][-1], truth["years"][:-1],
             variant("moment"), 20,
         )  # fmt: skip
-        assert len(ids) == 20 and first.year in info["training_years"]
+        assert len(ids) == 20
+        assert first.year in info["training_years"]
+
+    @pytest.mark.filterwarnings("error")
+    @pytest.mark.parametrize("name", ["event", "motive", "moment"])
+    def test_target_without_previews_plans_nothing(self, years, library, name):
+        """A target year with no preview gives an empty plan for each variant."""
+        _, truth = library
+        year = truth["years"][-1]
+        last = years[year]
+        empty = dataclasses.replace(
+            last,
+            meta=last.meta.iloc[:0],
+            emb=last.emb[:0],
+            favorite=last.favorite[:0],
+            missing=last.fileid,
+            missing_favorites=last.fileid[last.favorite],
+        )
+        ids, info, table = models.plan(
+            {**years, year: empty}, year, truth["years"][:-1], variant(name), 20
+        )
+        assert len(ids) == 0
+        assert info["selected"] == 0
+        assert sorted(table["fileid"]) == sorted(last.fileid)
+        assert set(table["slot"]) == {"empty"}
 
     @pytest.mark.parametrize("index", [0, 1])
     def test_needs_two_earlier_book_years(self, years, library, index):
@@ -224,11 +262,55 @@ class TestSuggest:
         _, truth = library
         year = truth["years"][index]
         with pytest.raises(ValueError, match="need 2 book years"):
-            models.suggest(years, year, truth["years"], variant("moment"))
+            models.plan(years, year, truth["years"], variant("moment"))
 
     def test_k_limit(self, years, library):
         """K above 500 fails."""
         _, truth = library
         with pytest.raises(ValueError, match="k must be"):
-            models.suggest(years, truth["years"][-1], truth["years"][:-1],
+            models.plan(years, truth["years"][-1], truth["years"][:-1],
                            variant("moment"), 501)  # fmt: skip
+
+
+@pytest.mark.parametrize("name", ["event", "motive"])
+def test_plan_picks_with_the_true_events(trip_years, trip_library, name):
+    """The picks of plan are those of the true events, not of one event."""
+    _, truth = trip_library
+    year, books = truth["years"][-1], truth["years"][:-1]
+    cfg = merging_motive() if name == "motive" else variant(name)
+    t = true_inputs(trip_years, year, books, cfg)
+    target = t["target"]
+    keep = target.fileid[target.favorite]
+    ids, _, table = models.plan(trip_years, year, books, cfg, 40)
+    ranker, meta, score = t["ranker"], target.meta, t["score"]
+    same = models.choose(
+        ranker, meta, score, t["group"], t["event"], 40, cfg, keep, year
+    )
+    zeros = models.choose(
+        ranker, meta, score, t["zero_group"], t["zero"], 40, cfg, keep, year
+    )
+    one = models.choose(ranker, meta, score, t["group"], t["zero"], 40, cfg, keep, year)
+    np.testing.assert_array_equal(ids, same)
+    assert not np.array_equal(ids, zeros)
+    assert not np.array_equal(ids, one)
+    shown = table.set_index("fileid").loc[target.fileid, "event"]
+    np.testing.assert_array_equal(shown, t["event"])
+
+
+@pytest.mark.parametrize(
+    ("name", "key", "value"),
+    [
+        ("topk", "per_moment", True),
+        ("moment", "per_moment", False),
+        ("topk", "events", True),
+    ],
+)
+def test_select_keys_change_the_plan(years, library, name, key, value):
+    """The plan reads the select keys of its variant."""
+    _, truth = library
+    year, books = truth["years"][-1], truth["years"][:-1]
+    config = variant(name)
+    other = {**config, "select": {**config["select"], key: value}}
+    ids, _, _ = models.plan(years, year, books, config, 40)
+    changed, _, _ = models.plan(years, year, books, other, 40)
+    assert list(ids) != list(changed)

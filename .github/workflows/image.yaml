@@ -1,4 +1,4 @@
-name: Build and sign the image
+name: Build the image
 
 on:
   push:
@@ -12,73 +12,20 @@ concurrency:
   group: image-${{ github.ref }}
   cancel-in-progress: false
 
-env:
-  COSIGN_IMAGE: ghcr.io/sigstore/cosign/cosign:v2.6.1@sha256:68839b7f13dac5a6744a5d8818e984dd39183374e37855c19e14d623d9bc9037
-
 jobs:
   build:
-    runs-on: ubuntu-latest
-    timeout-minutes: 60
     permissions:
       contents: read
       packages: write
-    outputs:
-      image: ${{ steps.build.outputs.image }}
-      digest: ${{ steps.build.outputs.digest }}
-    steps:
-    - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-    - name: Build and push
-      id: build
-      env:
-        GH_TOKEN: ${{ github.token }}
-      run: |
-        set -euo pipefail
-        image="ghcr.io/${GITHUB_REPOSITORY_OWNER,,}/nextcloud-photobook"
-        case "$GITHUB_REF" in
-        refs/tags/v*) tag="${GITHUB_REF_NAME#v}"; version="$tag" ;;
-        refs/heads/main) tag=latest; version="0.0.0.dev${GITHUB_RUN_NUMBER}" ;;
-        *) tag="${GITHUB_REF_NAME//\//-}"; version="0.0.0.dev${GITHUB_RUN_NUMBER}" ;;
-        esac
-        echo "$GH_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
-        docker buildx build --push --file Containerfile \
-          --build-arg VERSION="$version" \
-          --label org.opencontainers.image.revision="$GITHUB_SHA" \
-          --tag "$image:$tag" --metadata-file /tmp/meta.json .
-        digest=$(jq -r '."containerimage.digest"' /tmp/meta.json)
-        [[ $digest == sha256:* ]]
-        echo "image=$image" >> "$GITHUB_OUTPUT"
-        echo "digest=$digest" >> "$GITHUB_OUTPUT"
-        echo "Pushed $image@$digest ($tag)" >> "$GITHUB_STEP_SUMMARY"
-
-  sign:
-    needs: build
-    environment: release
-    runs-on: ubuntu-latest
-    timeout-minutes: 10
-    permissions:
-      contents: read
-      packages: write
-    env:
-      REF: ${{ needs.build.outputs.image }}@${{ needs.build.outputs.digest }}
-    steps:
-    - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      with:
-        sparse-checkout: cosign.pub
-        sparse-checkout-cone-mode: false
-    - name: Sign by digest and verify with cosign.pub
-      env:
-        GH_TOKEN: ${{ github.token }}
-        COSIGN_PRIVATE_KEY: ${{ secrets.SIGNING_SECRET }}
-        COSIGN_PASSWORD: ''
-      run: |
-        set -euo pipefail
-        echo "$GH_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
-        cosign() {
-          docker run --rm --user "$(id -u):$(id -g)" -e DOCKER_CONFIG=/docker \
-            -e HOME=/tmp -e COSIGN_PRIVATE_KEY -e COSIGN_PASSWORD \
-            -v "$HOME/.docker:/docker:ro" -v "$PWD/cosign.pub:/cosign.pub:ro" \
-            "$COSIGN_IMAGE" "$@"
-        }
-        cosign sign --yes --key env://COSIGN_PRIVATE_KEY "$REF"
-        cosign verify --key /cosign.pub "$REF" > /dev/null
-        echo "Signed $REF" >> "$GITHUB_STEP_SUMMARY"
+      id-token: write
+      actions: read
+    uses: ./.github/workflows/reusable-build-and-publish-one-image.yml
+    with:
+      image-name: nextcloud-photobook
+      containerfile: ./Containerfile
+      platform: linux/amd64
+      latest-tag: false
+      build-args: |
+        VERSION=${{ github.ref_type == 'tag' && github.ref_name || format('0.0.0.dev{0}', github.run_number) }}
+    secrets:
+      SIGNING_SECRET: ${{ secrets.SIGNING_SECRET }}

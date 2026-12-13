@@ -9,8 +9,7 @@ die() {
 
 target=${1:-}
 case $target in
-evaluate) dvc_target=evaluate ;;
-[0-9][0-9][0-9][0-9]) dvc_target="select@$target" ;;
+evaluate | [0-9][0-9][0-9][0-9]) ;;
 *) die "usage: photobook-run.sh <year>|evaluate" ;;
 esac
 image=${PHOTOBOOK_IMAGE:?PHOTOBOOK_IMAGE is not set}
@@ -26,15 +25,31 @@ db=${PHOTOBOOK_DB_CONTAINER:-nextcloud-db}
 db_user=${PHOTOBOOK_DB_USER:-nextcloud}
 db_name=${PHOTOBOOK_DB_NAME:-nextcloud}
 [[ -d $state ]] || die "$state does not exist; create it as a subvolume first"
-exec 9>"$state/.lock"
-flock -n 9 || die "another run holds $state/.lock"
+exec 9<"$state"
+flock -n 9 || die "another run holds the lock on $state"
 bridge="$(dirname "$0")/photobook-bridge.sh"
+no_links() {
+	local link
+	link=$(find "$state" -type l -print -quit)
+	[[ -z $link ]] || die "a symlink is in the state: $link"
+}
 status() {
 	"$bridge" status "$target" "$@" || echo "photobook: cannot report the status" >&2
 }
 trap 'rm -f "$state/export/manifest.tsv.tmp"; status failed' EXIT
-trap 'exit 143' TERM INT
+cname=
+job=
+stop_all() {
+	while [[ -n $cname ]] && kill -0 "$job" 2>/dev/null; do
+		"$podman" stop -t 30 "$cname" >/dev/null 2>&1 || sleep 1
+	done
+	kill "$job" 2>/dev/null || true
+	wait || true
+	exit 143
+}
+trap stop_all TERM INT
 status running
+no_links
 
 instanceid=$("$podman" exec -u www-data "$app" php /var/www/html/occ \
 	config:system:get instanceid </dev/null)
@@ -43,25 +58,37 @@ previews="$data/appdata_$instanceid/preview"
 
 echo "photobook: export $user"
 mkdir -p "$state/export"
-"$podman" run --rm --network=none --cap-drop=all \
+cname=photobook-export-$$
+"$podman" run --name "$cname" --rm --network=none --cap-drop=all \
 	--security-opt=no-new-privileges --read-only --entrypoint cat "$image" \
 	/opt/photobook/sql/export.sql |
 	"$podman" exec -i -u postgres \
 		-e PGOPTIONS='-c default_transaction_read_only=on' "$db" \
 		psql -U "$db_user" -d "$db_name" -At -F $'\t' -v ON_ERROR_STOP=1 \
-		-v uid="$user" >"$state/export/manifest.tsv.tmp"
+		-v uid="$user" >"$state/export/manifest.tsv.tmp" &
+job=$!
+wait $job
+cname=
+job=
 mv "$state/export/manifest.tsv.tmp" "$state/export/manifest.tsv"
 echo "photobook: $(wc -l <"$state/export/manifest.tsv") photos exported"
 
 run_opts=()
 [[ $(basename "$podman") == podman ]] && run_opts+=(--cgroups=split)
-echo "photobook: engine $dvc_target"
-"$podman" run --rm "${run_opts[@]}" --network=none --cap-drop=all \
+echo "photobook: engine $target"
+[[ $target != evaluate ]] || rm -f "$state"/evaluate/*.txt
+cname=photobook-$target-$$
+"$podman" run --name "$cname" --rm "${run_opts[@]}" --network=none --cap-drop=all \
 	--security-opt=no-new-privileges --read-only --tmpfs /tmp:size=256m \
 	--pids-limit=512 -e OMP_NUM_THREADS="$threads" -e HOME=/tmp \
-	-e DVC_SITE_CACHE_DIR=/tmp/dvc -v "$previews:/previews:ro" \
+	-v "$previews:/previews:ro" \
 	-v "$state:/state:Z" -v "$state/export:/state/export:ro" \
-	"$image" "$dvc_target"
+	"$image" "$target" &
+job=$!
+wait $job
+cname=
+job=
+no_links
 
 if [[ $target == evaluate ]]; then
 	verdicts=()

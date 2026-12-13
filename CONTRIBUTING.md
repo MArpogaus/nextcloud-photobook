@@ -27,17 +27,19 @@ host script and app tests need a Nextcloud stack with the app enabled and
 run with `PHOTOBOOK_DEVSTACK=1`; the docstrings of `test/test_host.py` and
 `test/test_app.py` list their variables. CI runs the fast tests on Python
 3.12, 3.13 (the image) and 3.14 for each push, and all tests on a
-schedule. Its lint job runs `php -l` on the app, checks that `info.xml`
-is well-formed, and runs `shellcheck` on the shell scripts.
+schedule. Its lint job runs `php -l` on the app and checks that
+`info.xml` is well-formed.
 
 ## Code conventions
 
-[Ruff](https://github.com/astral-sh/ruff) lints and formats the Python
-code. Docstrings follow the numpy convention.
+Docstrings follow the numpy convention. The hooks in
+`.pre-commit-config.yaml` guard the code. They check lint, format,
+complexity, duplicate code and spelling. They check the shell scripts,
+the workflows and the lock file. They refuse comments, bad error
+messages, prose that breaks Simplified Technical English and agent
+attribution. The limits live in that file and in `pyproject.toml`.
 
 ```
-ruff check .
-ruff format --check .
 pre-commit run --all-files
 ```
 

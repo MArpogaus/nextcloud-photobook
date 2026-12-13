@@ -84,10 +84,10 @@ class TestReadManifest:
 
 
 class TestSplitYear:
-    """The per-year files of the split stage."""
+    """The per-year files of the split step."""
 
     def test_row_order_gives_same_bytes(self, library, tmp_path):
-        """Reordered manifest rows must not rerun the expensive stages (S5)."""
+        """Reordered manifest rows must not rerun the expensive steps (S5)."""
         lib, truth = library
         manifest = data.read_manifest(lib / "manifest.tsv")
         year = truth["years"][0]
@@ -106,6 +106,22 @@ class TestSplitYear:
         files = data.read_list(tmp_path / f"{year}.list.tsv")
         assert n == len(files) == int((manifest["year"] == year).sum())
         assert files["fileid"].is_monotonic_increasing
+
+    def test_window_keeps_the_days(self, library, tmp_path):
+        """A window keeps the photos of its days, both ends included."""
+        lib, truth = library
+        manifest = data.read_manifest(lib / "manifest.tsv")
+        year = truth["years"][1]
+        days = manifest.loc[manifest["year"] == year, "datetaken"].dt.strftime(
+            "%Y-%m-%d"
+        )
+        first, last = sorted(days.unique())[1:3]
+        n = data.split_year(manifest, year, tmp_path, (first, last))
+        assert n == int(((days >= first) & (days <= last)).sum()) > 0
+        meta = pd.read_feather(tmp_path / f"{year}.meta.feather")
+        kept = meta["datetaken"].dt.strftime("%Y-%m-%d")
+        assert kept.min() == first
+        assert kept.max() == last
 
 
 class TestLoadPreview:
@@ -132,4 +148,5 @@ class TestLoadYear:
         manifest = data.read_manifest(lib / "manifest.tsv")
         no_preview = set(manifest.loc[manifest["preview"] == "", "fileid"])
         missing = {int(i) for y in years.values() for i in y.missing}
-        assert no_preview and missing == no_preview
+        assert no_preview
+        assert missing == no_preview

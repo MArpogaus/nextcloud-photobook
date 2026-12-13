@@ -4,10 +4,8 @@
 !README.md
 !LICENSE
 !src/
-!dvc.yaml
 !params.yaml
 !params/
-!scripts/
 !sql/
 !host/
 !app/

@@ -20,6 +20,9 @@ from sklearn.preprocessing import StandardScaler
 
 from photobook.data import YearData
 from photobook.features import QUALITY_COLUMNS, hamming
+from photobook.motives import motives
+from photobook.surprise import surprise
+from photobook.transparency import photos_table
 from photobook.trips import (
     TripRule,
     detect,
@@ -88,6 +91,44 @@ def _rank_in_moment(values: np.ndarray, moment: np.ndarray) -> np.ndarray:
     within = np.arange(len(values)) - np.repeat(starts, sizes)
     rank[order] = within / np.maximum(np.repeat(sizes, sizes) - 1, 1)
     return rank
+
+
+def _pick(
+    order: np.ndarray,
+    moment: np.ndarray,
+    event: np.ndarray,
+    room: int,
+    used: set,
+    room_of: np.ndarray | None = None,
+) -> list[int]:
+    """Return up to ``room`` indices in ``order``, one per unused moment.
+
+    The picks add their moments to ``used``. With ``room_of``, each pick
+    takes one place of its event, and an event without a place gets none.
+    """
+    picks = []
+    for i in order:
+        if len(picks) >= room:
+            break
+        if moment[i] in used:
+            continue
+        if room_of is not None:
+            if room_of[event[i]] <= 0:
+                continue
+            room_of[event[i]] -= 1
+        picks.append(int(i))
+        used.add(moment[i])
+    return picks
+
+
+def _motive_info(ranker: "Ranker", group: np.ndarray) -> dict:
+    if ranker.tau is None:
+        return {}
+    return {"motives": len(np.unique(group)), "tau": ranker.tau}
+
+
+def _labeled(train: list[YearData]) -> list[int]:
+    return [y.year for y in train if y.favorite.any()]
 
 
 # %% Public functions
@@ -242,6 +283,50 @@ def training_years(year: int, book_years: list[int], n_years: int) -> list[int]:
     return sorted(b for b in set(book_years) if b < year)[-n_years:]
 
 
+def check_training(names: list[int], labeled: list[int]) -> None:
+    """Check that a model can be trained on these years.
+
+    Parameters
+    ----------
+    names : list[int]
+        Training years.
+    labeled : list[int]
+        The training years with favorites that have a preview.
+
+    Raises
+    ------
+    ValueError
+        If fewer than 2 training years exist or have favorites.
+    """
+    if len(names) < 2:
+        raise ValueError(f"need 2 book years, have {names}")
+    if len(labeled) < 2:
+        raise ValueError(f"need 2 years with favorites, have {labeled} of {names}")
+
+
+def check_target(year: int, k: int, favorites: int) -> None:
+    """Check K and the favorites of the year to rank.
+
+    Parameters
+    ----------
+    year : int
+        Year to rank.
+    k : int
+        Number of suggestions; 0 means the default.
+    favorites : int
+        Favorites of ``year`` that have a preview.
+
+    Raises
+    ------
+    ValueError
+        If K is outside 1 to 500 or ``favorites`` is above 500.
+    """
+    if k and not 1 <= k <= K_MAX:
+        raise ValueError(f"k must be in 1..{K_MAX}, got {k}")
+    if favorites > K_MAX:
+        raise ValueError(f"{favorites} favorites in {year}, more than {K_MAX}")
+
+
 def default_k(train: list[YearData]) -> int:
     """Return twice the median book size, clipped to [200, 500].
 
@@ -276,12 +361,16 @@ class Ranker:
         Training years.
     exponent : float | None
         Exponent of the event quotas; ``None`` without events.
+    tau : float | None
+        Smallest cosine similarity inside a motive; ``None`` without a
+        ``motives`` block.
     """
 
     rule: MomentRule
     pipeline: Pipeline
     years: list[int]
     exponent: float | None = None
+    tau: float | None = None
 
     def score(self, meta: pd.DataFrame, emb: np.ndarray) -> tuple[np.ndarray, ...]:
         """Score the photos of one year without its labels.
@@ -345,7 +434,8 @@ def fit(train: list[YearData], config: dict) -> Ranker:
     config : dict
         Variant config: ``train.seed``, ``moments.grid``,
         ``moments.max_fav_share``; with ``select.events`` also the
-        ``trips`` block for the quota exponent.
+        ``trips`` block for the quota exponent; with ``motives`` also
+        ``motives.tau``.
 
     Returns
     -------
@@ -355,11 +445,9 @@ def fit(train: list[YearData], config: dict) -> Ranker:
     Raises
     ------
     ValueError
-        If fewer than 2 training years have favorites with a preview.
+        If :func:`check_training` fails.
     """
-    labeled = [y.year for y in train if y.favorite.any()]
-    if len(labeled) < 2:
-        raise ValueError(f"no positives: need 2 years with favorites, have {labeled}")
+    check_training([y.year for y in train], _labeled(train))
     seed = int(config["train"]["seed"])
     rule = fit_moment_rule(
         train, config["moments"]["grid"], float(config["moments"]["max_fav_share"])
@@ -384,8 +472,13 @@ def fit(train: list[YearData], config: dict) -> Ranker:
     )
     pipeline = make_pipeline(StandardScaler(), clf).fit(x, target)
     exponent = event_exponent(train, config) if config["select"].get("events") else None
+    tau = float(config["motives"]["tau"]) if "motives" in config else None
     return Ranker(
-        rule=rule, pipeline=pipeline, years=[y.year for y in train], exponent=exponent
+        rule=rule,
+        pipeline=pipeline,
+        years=[y.year for y in train],
+        exponent=exponent,
+        tau=tau,
     )
 
 
@@ -476,33 +569,147 @@ def select_events(
     pairs = np.unique(np.stack([event, moment]), axis=1)
     cap = np.bincount(pairs[0], minlength=n_events)
     quota = quotas(np.bincount(event, minlength=n_events), k, exponent, cap)
-    taken = np.bincount(event[keep_mask], minlength=n_events)
+    room_of = quota - np.bincount(event[keep_mask], minlength=n_events)
     order = np.lexsort((fileid, -score))
+    room = k - len(chosen)
+    strict = _pick(order, moment, event, room, used, room_of)
+    loose = _pick(order, moment, event, room - len(strict), used)
     picked = np.zeros(len(fileid), dtype=bool)
-    count = len(chosen)
-    for strict in (True, False):
-        for i in order:
-            if count >= k:
-                break
-            if keep_mask[i] or picked[i] or moment[i] in used:
-                continue
-            if strict and taken[event[i]] >= quota[event[i]]:
-                continue
-            picked[i] = True
-            used.add(moment[i])
-            taken[event[i]] += 1
-            count += 1
+    picked[strict + loose] = True
     return np.asarray(chosen + list(fileid[order][picked[order]]), dtype=np.int64)
+
+
+def groups(
+    ranker: Ranker,
+    fileid: np.ndarray,
+    emb: np.ndarray,
+    moment: np.ndarray,
+    event: np.ndarray,
+) -> np.ndarray:
+    """Return the labels that the selection treats as one shot.
+
+    Parameters
+    ----------
+    ranker : Ranker
+        The fitted model.
+    fileid : np.ndarray
+        Fileids of the ranked year, rows sorted by ``epoch``.
+    emb : np.ndarray
+        Embeddings in the same row order.
+    moment : np.ndarray
+        Moment labels per row.
+    event : np.ndarray
+        Event label per row (see :func:`photobook.trips.events`).
+
+    Returns
+    -------
+    np.ndarray
+        The motive labels (see :func:`photobook.motives.motives`) when the
+        ranker has a ``tau``, else ``moment``.
+    """
+    if ranker.tau is None:
+        return moment
+    return motives(fileid, emb, event, ranker.tau)
+
+
+def _exploit(
+    ranker: Ranker,
+    meta: pd.DataFrame,
+    score: np.ndarray,
+    group: np.ndarray,
+    event: np.ndarray,
+    k: int,
+    config: dict,
+    keep: np.ndarray | None,
+) -> np.ndarray:
+    fileid = meta["fileid"].to_numpy()
+    if ranker.exponent is None:
+        per_moment = bool(config["select"]["per_moment"])
+        return select(fileid, score, group, k, per_moment, keep)
+    return select_events(fileid, score, group, event, k, ranker.exponent, keep)
+
+
+def choose_slots(
+    ranker: Ranker,
+    meta: pd.DataFrame,
+    score: np.ndarray,
+    group: np.ndarray,
+    event: np.ndarray,
+    k: int,
+    config: dict,
+    keep: np.ndarray | None = None,
+    year: int = 0,
+) -> tuple[np.ndarray, np.ndarray]:
+    """Pick the suggestions the way the variant says and name their slots.
+
+    ``select.surprise`` (default 0) is the share ``s`` of the places that
+    kept photos leave. The surprise budget is ``round(s * (k - kept))``.
+    The model fills the other places. Surprise picks follow
+    :func:`photobook.surprise.surprise`, with the best shot measured by
+    ``sharpness``. Fewer places go to surprise when too few groups
+    qualify.
+
+    Parameters
+    ----------
+    ranker : Ranker
+        The fitted model; event quotas when it has an exponent.
+    meta : pd.DataFrame
+        Metadata of the ranked year, rows sorted by ``epoch``.
+    score : np.ndarray
+        Scores per row.
+    group : np.ndarray
+        Moment or motive labels per row (see :func:`groups`).
+    event : np.ndarray
+        Event label per row (see :func:`photobook.trips.events`).
+    k : int
+        Number of photos, kept photos included.
+    config : dict
+        Variant config: ``select.per_moment``, ``select.surprise`` and
+        ``train.seed``.
+    keep : np.ndarray, optional
+        Fileids that stay in the result, by default none.
+    year : int, optional
+        Year to rank, for the draw of the surprise picks. By default 0.
+
+    Returns
+    -------
+    tuple[np.ndarray, np.ndarray]
+        Fileids (see :func:`select` and :func:`select_events`), then the
+        slot of each: ``kept``, ``exploit`` or ``surprise``.
+    """
+    fileid = meta["fileid"].to_numpy()
+    n_kept = int(np.isin(fileid, keep if keep is not None else []).sum())
+    share = float(config["select"].get("surprise", 0))
+    budget = max(0, round(share * (k - n_kept)))
+    ids = _exploit(ranker, meta, score, group, event, k - budget, config, keep)
+    slots = ["kept"] * n_kept + ["exploit"] * (len(ids) - n_kept)
+    if budget:
+        extra = surprise(
+            fileid,
+            score,
+            group,
+            event,
+            meta["sharpness"].to_numpy(np.float64),
+            ids,
+            budget,
+            int(config["train"]["seed"]),
+            year,
+        )
+        ids = np.concatenate([ids, extra])
+        slots += ["surprise"] * len(extra)
+    return ids, np.asarray(slots)
 
 
 def choose(
     ranker: Ranker,
     meta: pd.DataFrame,
     score: np.ndarray,
-    moment: np.ndarray,
+    group: np.ndarray,
+    event: np.ndarray,
     k: int,
     config: dict,
     keep: np.ndarray | None = None,
+    year: int = 0,
 ) -> np.ndarray:
     """Pick the suggestions the way the variant says.
 
@@ -514,26 +721,25 @@ def choose(
         Metadata of the ranked year, rows sorted by ``epoch``.
     score : np.ndarray
         Scores per row.
-    moment : np.ndarray
-        Moment labels per row.
+    group : np.ndarray
+        Moment or motive labels per row (see :func:`groups`).
+    event : np.ndarray
+        Event label per row (see :func:`photobook.trips.events`).
     k : int
         Number of photos, kept photos included.
     config : dict
-        Variant config: ``select.per_moment`` and the ``trips`` block.
+        Variant config (see :func:`choose_slots`).
     keep : np.ndarray, optional
         Fileids that stay in the result, by default none.
+    year : int, optional
+        Year to rank. By default 0.
 
     Returns
     -------
     np.ndarray
-        Fileids (see :func:`select` and :func:`select_events`).
+        Fileids (see :func:`choose_slots`).
     """
-    fileid = meta["fileid"].to_numpy()
-    if ranker.exponent is None:
-        per_moment = bool(config["select"]["per_moment"])
-        return select(fileid, score, moment, k, per_moment, keep)
-    event = events(meta, detect(meta, TripRule.from_config(config)))
-    return select_events(fileid, score, moment, event, k, ranker.exponent, keep)
+    return choose_slots(ranker, meta, score, group, event, k, config, keep, year)[0]
 
 
 def trip_summary(meta: pd.DataFrame, ids: np.ndarray, config: dict) -> dict:
@@ -584,13 +790,13 @@ def trip_summary(meta: pd.DataFrame, ids: np.ndarray, config: dict) -> dict:
     }
 
 
-def suggest(
+def plan(
     years: dict[int, YearData],
     year: int,
     book_years: list[int],
     config: dict,
     k: int = 0,
-) -> tuple[np.ndarray, dict]:
+) -> tuple[np.ndarray, dict, pd.DataFrame]:
     """Suggest photos of ``year``, trained on earlier book years.
 
     Favorites already in ``year`` stay in the result and count toward K.
@@ -605,36 +811,38 @@ def suggest(
         Years with a finished book.
     config : dict
         Variant config (see :func:`fit`), plus ``train.n_years``,
-        ``select.per_moment``, the optional ``select.events`` and the
-        optional ``trips`` block.
+        ``select.per_moment``, the optional ``select.events``,
+        ``select.surprise`` and the optional ``trips`` block.
     k : int, optional
         Number of suggestions; 0 picks :func:`default_k`. By default 0.
 
     Returns
     -------
-    tuple[np.ndarray, dict]
-        Fileids and a summary with the trips (see :func:`trip_summary`).
+    tuple[np.ndarray, dict, pd.DataFrame]
+        Fileids, a summary with the trips (see :func:`trip_summary`) and
+        the table of every photo (see
+        :func:`photobook.transparency.photos_table`).
 
     Raises
     ------
     ValueError
-        If fewer than 2 book years precede ``year``, K is outside 1 to 500
-        or ``year`` has more than 500 favorites.
+        If :func:`check_training` or :func:`check_target` fails.
     """
     names = training_years(year, book_years, int(config["train"]["n_years"]))
-    if len(names) < 2:
-        raise ValueError(f"need 2 book years before {year}, have {names}")
     train = [years[n] for n in names]
+    check_training(names, _labeled(train))
     target = years[year]
     k = k or default_k(train)
-    if not 1 <= k <= K_MAX:
-        raise ValueError(f"k must be in 1..{K_MAX}, got {k}")
     keep = target.fileid[target.favorite]
-    if len(keep) > K_MAX:
-        raise ValueError(f"{len(keep)} favorites in {year}, more than {K_MAX}")
+    check_target(year, k, len(keep))
     ranker = fit(train, config)
     moment, score = ranker.score(target.meta, target.emb)
-    ids = choose(ranker, target.meta, score, moment, k, config, keep)
+    found = detect(target.meta, TripRule.from_config(config))
+    event = events(target.meta, found)
+    group = groups(ranker, target.fileid, target.emb, moment, event)
+    ids, slots = choose_slots(
+        ranker, target.meta, score, group, event, k, config, keep, year
+    )
     summary = {
         "year": year,
         "k": k,
@@ -645,8 +853,21 @@ def suggest(
         "training_years": ranker.years,
         "moment_rule": ranker.rule.__dict__,
         "moments": int(moment.max() + 1) if len(moment) else 0,
+        **_motive_info(ranker, group),
         "alpha": ranker.alpha,
         "exponent": ranker.exponent,
         **trip_summary(target.meta, ids, config),
     }
-    return ids, summary
+    table = photos_table(
+        target.meta,
+        score,
+        moment,
+        group,
+        event,
+        trip_of(target.meta, found),
+        ids,
+        slots,
+        target.missing,
+        ranker.tau is not None,
+    )
+    return ids, summary, table

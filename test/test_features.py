@@ -5,7 +5,7 @@ import pandas as pd
 import pytest
 from PIL import Image, ImageFilter
 
-from photobook import features
+from photobook import data, features
 
 
 def _texture(seed: int = 0) -> Image.Image:
@@ -46,18 +46,20 @@ class TestQuality:
         """A black image is all dark and colorless."""
         black = Image.new("RGB", (64, 48))
         q = features.quality(black)
-        assert q["dark"] == 1.0 and q["bright"] == 0.0 and q["colorfulness"] == 0.0
+        assert q["dark"] == 1.0
+        assert q["bright"] == 0.0
+        assert q["colorfulness"] == 0.0
 
-    def test_unreadable_previews_fail(self, library, tmp_path):
+    def test_unreadable_previews_fail(self, library):
         """A wrong preview mount must fail, not give an empty year."""
         lib, _ = library
         files = pd.read_csv(
             lib / "manifest.tsv", sep="\t", header=None, keep_default_na=False
         ).rename(columns={0: "fileid", 10: "preview"})[["fileid", "preview"]]
+        features.check_unreadable(files, len(files))
+        features.check_unreadable(files, len(files) // 2 + 1)
         with pytest.raises(RuntimeError, match="mounted"):
-            features.quality_table(files, tmp_path)
-        with pytest.raises(RuntimeError, match="mounted"):
-            features.embed_table(files, tmp_path, features.ThumbEmbedder())
+            features.check_unreadable(files, 0)
 
 
 class TestEmbedders:
@@ -66,14 +68,16 @@ class TestEmbedders:
     def test_thumb_is_normalized(self):
         """Thumb embeddings are unit rows of 192 floats."""
         emb = features.ThumbEmbedder()([_texture(0), _texture(1)])
-        assert emb.shape == (2, 192) and emb.dtype == np.float32
+        assert emb.shape == (2, 192)
+        assert emb.dtype == np.float32
         np.testing.assert_allclose(np.linalg.norm(emb, axis=1), 1, rtol=1e-6)
 
     def test_year_without_previews(self, tmp_path):
         """A list without previews gives zero rows of the embedder's length."""
         files = pd.DataFrame({"fileid": [1, 2], "etag": ["a", "b"], "preview": ""})
         fileid, emb = features.embed_table(files, tmp_path, features.ThumbEmbedder())
-        assert fileid.shape == (0,) and emb.shape == (0, 192)
+        assert fileid.shape == (0,)
+        assert emb.shape == (0, 192)
 
     def test_siglip_checks_sha256(self, tmp_path):
         """Weights with another hash are refused."""
@@ -98,5 +102,38 @@ class TestEmbedders:
         save_file(model.state_dict(), weights)
         embedder = features.SiglipEmbedder(weights, features.file_sha256(weights))
         emb = embedder([_texture(0), _texture(1).resize((300, 200))])
-        assert emb.shape == (2, 768) and embedder.dim == 768
+        assert emb.shape == (2, 768)
+        assert embedder.dim == 768
         np.testing.assert_allclose(np.linalg.norm(emb, axis=1), 1, rtol=1e-5)
+
+
+def test_embed_table_reports_progress(library, tmp_path):
+    """Progress rises per forward pass and ends at the embedded count."""
+    lib, truth = library
+    year = truth["years"][0]
+    data.split_year(data.read_manifest(lib / "manifest.tsv"), year, tmp_path)
+    files = data.read_list(tmp_path / f"{year}.list.tsv")
+    files.loc[files.index[0], "preview"] = ""
+    calls = []
+    fileid, _ = features.embed_table(
+        files, lib / "previews", features.ThumbEmbedder(),
+        lambda done, total: calls.append((done, total)),
+    )  # fmt: skip
+    assert len(calls) == -(-len(fileid) // features.BATCH_SIZE)
+    assert calls[-1] == (len(fileid), len(files) - 1)
+    assert [d for d, _ in calls] == sorted(d for d, _ in calls)
+
+
+def test_progress_printer_throttles_and_estimates(capsys):
+    """Lines come every 30 s and at the end, with rate and minutes left."""
+    times = iter([0, 10, 30, 50, 55])
+    report = features.progress_printer("y.tsv", clock=lambda: next(times))
+    report(100, 7800)
+    report(600, 7800)
+    report(700, 7800)
+    report(7800, 7800)
+    lines = capsys.readouterr().out.splitlines()
+    assert lines == [
+        "embed y.tsv: 600/7800 photos, 20.0/s, about 6 min left",
+        "embed y.tsv: 7800/7800 photos, 141.8/s, about 0 min left",
+    ]

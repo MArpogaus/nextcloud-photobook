@@ -6,9 +6,11 @@ import numpy as np
 import pandas as pd
 
 from photobook.data import YearData
-from photobook.models import Ranker, choose, fit, select, training_years
+from photobook.models import Ranker, choose, fit, groups, select, training_years
+from photobook.trips import TripRule, detect, events
 
 # %% Globals
+NEAR = (0.80, 0.85, 0.90)
 RANDOM_REPEATS = 20
 PASS_MARGIN = 0.10
 DECISION = "recall@2fav"
@@ -18,12 +20,70 @@ LEGEND = (
     "mrecall: share of the moments with a favorite that have a pick; "
     "@2fav: K = 2 x favorites; @fav: K = favorites"
 )
+MEASURE_LEGEND = (
+    "measures at K = 2 x favorites, means over the test years; "
+    "near@t: share of photos with another one of the set at cosine >= t; "
+    "events: share of events with a photo of the set; "
+    "picks: the model with the configured surprise; "
+    "moment: the same model with moments, no surprise; "
+    "favorites: the favorites of the test year"
+)
 
 
 # %% Private helpers
 def _zscore(x: np.ndarray) -> np.ndarray:
     sd = x.std()
     return (x - x.mean()) / sd if sd > 0 else np.zeros_like(x)
+
+
+def _quiet(config: dict) -> dict:
+    return {**config, "select": {**config["select"], "surprise": 0}}
+
+
+def _measure(emb: np.ndarray, event: np.ndarray, mask: np.ndarray) -> dict:
+    rows = emb[mask]
+    best = np.full(len(rows), -1.0)
+    if len(rows) > 1:
+        sim = rows @ rows.T
+        np.fill_diagonal(sim, -1.0)
+        best = sim.max(axis=1)
+    out = {f"near@{t:.2f}": float((best >= t).mean()) for t in NEAR}
+    out["events"] = len(np.unique(event[mask])) / len(np.unique(event))
+    return out
+
+
+def _year_measures(
+    ranker: Ranker,
+    target: YearData,
+    scored: tuple[np.ndarray, np.ndarray, np.ndarray],
+    event: np.ndarray,
+    k: int,
+    config: dict,
+    year: int,
+) -> dict:
+    moment, group, score = scored
+    meta, fileid = target.meta, target.fileid
+    sets = {
+        "picks": choose(ranker, meta, score, group, event, k, config, year=year),
+        "moment": choose(
+            ranker, meta, score, moment, event, k, _quiet(config), year=year
+        ),
+        "favorites": fileid[target.favorite],
+    }
+    return {
+        name: _measure(target.emb, event, np.isin(fileid, ids))
+        for name, ids in sets.items()
+    }
+
+
+def _mean_measures(per_year: list[dict]) -> dict:
+    return {
+        name: {
+            key: round(float(np.mean([y[name][key] for y in per_year])), 4)
+            for key in per_year[0][name]
+        }
+        for name in per_year[0]
+    }
 
 
 def _column_order(metric: str) -> tuple[bool, bool]:
@@ -175,6 +235,35 @@ def backtest_years(book_years: list[int], assisted_years: list[int]) -> list[int
     ]
 
 
+def check_backtest(book_years: list[int], assisted_years: list[int]) -> list[int]:
+    """Return the test years and check that there are at least 2.
+
+    Parameters
+    ----------
+    book_years : list[int]
+        Years with a finished book.
+    assisted_years : list[int]
+        Years whose favorites were picked from this tool's suggestions.
+
+    Returns
+    -------
+    list[int]
+        Sorted test years, see :func:`backtest_years`.
+
+    Raises
+    ------
+    ValueError
+        With fewer than 2 test years.
+    """
+    tests = backtest_years(book_years, assisted_years)
+    if len(tests) < 2:
+        raise ValueError(
+            f"need at least 2 test years, have {tests}: a test year is a book "
+            "year after 2 earlier book years and not an assisted year"
+        )
+    return tests
+
+
 def blind_rank(
     years: dict[int, YearData], year: int, book_years: list[int], config: dict
 ) -> tuple[Ranker, np.ndarray, np.ndarray]:
@@ -189,7 +278,7 @@ def blind_rank(
     book_years : list[int]
         Years with a finished book.
     config : dict
-        Variant config (see :func:`photobook.models.suggest`).
+        Variant config (see :func:`photobook.models.plan`).
 
     Returns
     -------
@@ -224,27 +313,29 @@ def backtest(
     assisted_years : list[int]
         Years that train but are never tested.
     config : dict
-        Variant config (see :func:`photobook.models.suggest`).
+        Variant config (see :func:`photobook.models.plan`).
 
     Returns
     -------
     dict
         ``rows`` (one per test year, method and metric), ``summary`` (means
         per method and metric), ``coverage`` (photos and favorites without
-        a preview per test year) and ``decision`` (margin and pass).
+        a preview per test year) and ``decision`` (margin and pass). The
+        recall of ``model`` uses surprise 0. A variant with a ``motives``
+        block also has ``measures``: for ``picks``, ``moment`` and
+        ``favorites`` the means over the test years of ``near@0.80``,
+        ``near@0.85``, ``near@0.90`` and ``events``, at K = 2 x favorites.
 
     Raises
     ------
     ValueError
         With fewer than 2 test years.
     """
-    tests = backtest_years(book_years, assisted_years)
-    if len(tests) < 2:
-        raise ValueError(
-            f"need at least 2 test years, have {tests}: a test year is a book "
-            "year after 2 earlier book years and not an assisted year"
-        )
+    tests = check_backtest(book_years, assisted_years)
     per_moment = bool(config["select"]["per_moment"])
+    quiet = _quiet(config)
+    rule = TripRule.from_config(config)
+    measures = []
     rows = []
     coverage = {}
     for year in tests:
@@ -259,10 +350,14 @@ def backtest(
         fileid = target.fileid
         positives = fileid[target.favorite]
         book = len(positives) + len(target.missing_favorites)
+        event = events(target.meta, detect(target.meta, rule))
+        group = groups(ranker, fileid, target.emb, moment, event)
         for mult in (1, 2):
             k = mult * book
             picks = {
-                "model": choose(ranker, target.meta, score, moment, k, config),
+                "model": choose(
+                    ranker, target.meta, score, group, event, k, quiet, year=year
+                ),
                 "time": baseline_time(fileid, moment, k),
                 "quality": baseline_quality(target.meta, moment, k),
             }
@@ -286,13 +381,18 @@ def backtest(
                     [moment_recall(c, positives, fileid, moment) for c in randoms]
                 )),
             ))  # fmt: skip
+        if "motives" in config:
+            scored = (moment, group, score)
+            measures.append(
+                _year_measures(ranker, target, scored, event, 2 * book, config, year)
+            )
     df = pd.DataFrame(rows, columns=["year", "method", "mult", "recall", "mrecall"])
     long = df.melt(id_vars=["year", "method", "mult"], var_name="metric")
     long["metric"] = long["metric"] + "@" + long["mult"].map({1: "fav", 2: "2fav"})
     table = long.pivot_table(index="method", columns="metric", values="value")
     decision_scores = table[DECISION]
     best_baseline = float(decision_scores.loc[list(BASELINES)].max())
-    margin = float(decision_scores.loc["model"]) - best_baseline
+    margin = round(float(decision_scores.loc["model"]) - best_baseline, 4)
     return {
         "test_years": tests,
         "rows": long.drop(columns="mult").to_dict(orient="records"),
@@ -301,10 +401,11 @@ def backtest(
         "decision": {
             "metric": DECISION,
             "per_moment": per_moment,
-            "margin": round(margin, 4),
+            "margin": margin,
             "required": PASS_MARGIN,
             "pass": bool(per_moment and margin >= PASS_MARGIN),
         },
+        **({"measures": _mean_measures(measures)} if measures else {}),
     }
 
 
@@ -337,10 +438,12 @@ def report(name: str, result: dict) -> str:
             f"{c['favorites_without_preview']} of {c['favorites']} favorites "
             "without preview"
         )
-    lines += [
-        LEGEND,
-        table.to_string(float_format=lambda v: f"{v:.3f}"),
+    lines += [LEGEND, table.to_string(float_format=lambda v: f"{v:.3f}")]
+    if "measures" in result:
+        measures = pd.DataFrame(result["measures"]).T
+        lines += [MEASURE_LEGEND, measures.to_string(float_format=lambda v: f"{v:.3f}")]
+    lines.append(
         f"margin {d['metric']}: {d['margin']:+.3f} over the best baseline "
-        f"(required {d['required']:+.2f}): {verdict}",
-    ]
+        f"(required {d['required']:+.2f}): {verdict}"
+    )
     return "\n".join(lines)
