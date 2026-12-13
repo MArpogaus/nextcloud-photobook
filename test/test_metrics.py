@@ -113,7 +113,7 @@ class TestBacktestYears:
 
 @pytest.mark.slow
 class TestBacktest:
-    """Forward-chaining backtest on the synthetic library."""
+    """Leave-one-year-out backtest on the synthetic library."""
 
     @pytest.mark.parametrize("name", ["moment", "event"])
     def test_labels_of_the_test_year_do_not_change_the_ranking(

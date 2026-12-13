@@ -278,10 +278,10 @@ def check_backtest(book_years: list[int], assisted_years: list[int]) -> list[int
     Raises
     ------
     ValueError
-        With fewer than 2 book years or fewer than 2 test years.
+        With fewer than 2 test years.
     """
     tests = backtest_years(book_years, assisted_years)
-    if len(set(book_years)) < 2 or len(tests) < 2:
+    if len(tests) < 2:
         raise ValueError(
             f"need at least 2 test years, have {tests}: a test year is a book "
             "year that is not an assisted year"

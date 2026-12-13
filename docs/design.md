@@ -220,7 +220,8 @@ A run first checks the config. The driver exits with code 2 and one
 message before any heavy work in these cases. A year that the run uses
 is not in `years`. The run uses the target year and its training years.
 For `evaluate`, it uses the test years and their training years.
-Fewer than 2 earlier book years exist. Fewer than 2 of them have
+Fewer than 2 training years exist (yearly run: earlier book years;
+`evaluate`: the nearest other book years). Fewer than 2 of them have
 favorites with a preview in the manifest, inside the `window`. The
 value `k` is out of range. The target year has more than 500 favorites
 with a preview. The backtest has fewer than 2 test years. Then the
