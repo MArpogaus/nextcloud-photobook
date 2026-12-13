@@ -305,7 +305,11 @@ writes an environment file (image, uid, limits). Root unit
 -p CPUWeight=20`, `ExecStartPost` the apply script, `ExecStopPost` stops
 the inner unit on failure and reports `failed` to the app. The run
 script holds a `flock` on the state directory, so a manual step 1 run
-and a unit run cannot overlap.
+and a unit run cannot overlap. The script gives each container a name
+(`photobook-export-<pid>`, `photobook-<target>-<pid>`) and starts it in the
+background. When the unit stops, the script gets TERM, runs `podman stop -t 30`
+on the running container, and only then exits with 143. The lock stays held
+until the container is gone.
 
 Role changes in the deployment (step 2): the subvolume, the extraction
 and environment file, and an image pull at deploy. The README table

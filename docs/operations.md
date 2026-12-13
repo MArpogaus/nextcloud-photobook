@@ -153,8 +153,10 @@ table with the preview coverage per test year, the recall of the model
 and of 3 baselines, and the verdict. The variant `motive` also has the measures `near@0.80`, `near@0.85`,
 `near@0.90` and `events` for its picks, for the picks of `moment` and
 for the favorites. The recall of the table uses no surprise. Only the variants with one photo
-per moment or motive (`moment`, `event`, `motive`) can pass. A
-stopped run keeps the embedded photos up to the last checkpoint, at most
+per moment or motive (`moment`, `event`, `motive`) can pass. A stop
+sends TERM to the script. The script stops the engine container (30 s
+limit) before it exits. No second run can start while the container runs.
+A stopped run keeps the embedded photos up to the last checkpoint, at most
 10 minutes before the stop. The next run resumes there. The quality step
 has no checkpoint.
 
