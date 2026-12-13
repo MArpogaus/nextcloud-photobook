@@ -43,8 +43,8 @@ def _setup(root, library, **changes):
     env = {
         **os.environ,
         "PATH": f"{Path(sys.executable).parent}{os.pathsep}{os.environ['PATH']}",
-        "PHOTOBOOK_SRC": str(src),
-        "PHOTOBOOK_STATE": str(state),
+        "PHOTOSIEVE_SRC": str(src),
+        "PHOTOSIEVE_STATE": str(state),
     }
 
     def _run(*args: str, check: bool = True) -> subprocess.CompletedProcess:

@@ -588,7 +588,7 @@ def main(argv: list[str] | None = None) -> int:
     target = parser.parse_args(argv).target
     if not TARGET.fullmatch(target):
         parser.error("target must be <year> or evaluate")
-    src = Path(os.environ.get("PHOTOBOOK_SRC", "/opt/photosieve"))
+    src = Path(os.environ.get("PHOTOSIEVE_SRC", "/opt/photosieve"))
     return run(target, src, Path.cwd())
 
 

@@ -1,7 +1,7 @@
 #!/bin/sh
 set -eu
-src=${PHOTOBOOK_SRC:-/opt/photosieve}
-state=${PHOTOBOOK_STATE:-/state}
+src=${PHOTOSIEVE_SRC:-/opt/photosieve}
+state=${PHOTOSIEVE_STATE:-/state}
 cd "$state"
 if [ ! -f params.yaml ]; then
 	echo "photosieve: $state/params.yaml is missing; template: $src/params.yaml" >&2
