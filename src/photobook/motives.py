@@ -3,7 +3,7 @@
 
 A motive is a complete-linkage cluster inside one event. Its photos have
 a cosine similarity of at least ``tau`` to each other: a pair with exactly
-``tau`` is one motive, with a tolerance of 1e-6 for float32 rounding. The
+``tau`` is one motive, with a tolerance of 1e-5 for float32 rounding. The
 id of a motive is its smallest fileid, so it does not change when other
 photos join.
 """
@@ -38,7 +38,7 @@ def _labels(fileid: np.ndarray, trees: list, tau: float) -> np.ndarray:
     for rows, tree in trees:
         label = np.zeros(len(rows), dtype=np.int64)
         if tree is not None:
-            label = fcluster(tree, t=1.0 - tau + 1e-6, criterion="distance")
+            label = fcluster(tree, t=1.0 - tau + 1e-5, criterion="distance")
         out[rows] = group_ids(fileid[rows], label)
     return out
 
