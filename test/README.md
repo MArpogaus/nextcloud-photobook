@@ -41,7 +41,7 @@ container names, the URL and the admin password).
 | `test_transparency.py` | The photos table covers every photo; the shown file only grows |
 | `test_trips.py` | Distances, home, trip detection on planted trips, events, the quota exponent and limits, the event selection, `params.yaml` overrides |
 | `test_pipeline.py` | S5: the driver through the entry point: select, a rerun that reuses every row, evaluate, config checks (target, variant name, k, assisted years) |
-| `test_golden.py` | The golden files of `test/golden/`: manifest head and the outputs of one small run, the manifest reader and the export header |
+| `test_golden.py` | The golden files of `test/golden/`: manifest rows of the selected photos, the outputs and the evaluate report of one small run, the manifest reader and the export column list |
 | `test_run.py` | The per-photo cache of embed and quality, the checkpoint file, the split window |
 | `test_host.py` | `export.sql` (with places in a rolled-back transaction) and `inventory.sql` on a stack, `photobook-apply.sh` diff and scope |
 | `test_app.py` | The app's request endpoint, CSRF and stale-run rule, its page with reports and trips, and `photobook-bridge.sh` on a stack |

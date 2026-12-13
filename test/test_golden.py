@@ -105,7 +105,7 @@ def test_read_manifest_accepts_the_golden_manifest():
     assert all(data.PREVIEW_RE.match(p) for p in manifest["preview"] if p)
 
 
-def test_export_sql_aliases_equal_the_manifest_header():
+def test_export_sql_aliases_equal_the_manifest_column_list():
     """The top-level aliases of sql/export.sql are MANIFEST_COLUMNS, in order."""
     sql = (REPO / "sql" / "export.sql").read_text()
     head = sql.split("\nFROM oc_memories m\n")[0]

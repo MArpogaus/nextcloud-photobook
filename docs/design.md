@@ -194,11 +194,13 @@ mimetype), empty when missing. Filters: `home::<uid>`, `files/%`,
 moves it; `set -euo pipefail`.
 
 The contract between the engine and its Nextcloud adapter is the
-fixture in `test/golden/`: the head of a manifest and the files of one
-small run. The column list is the version: the engine rejects a manifest
-whose columns differ from `MANIFEST_COLUMNS`, and the aliases of
-`sql/export.sql` must equal them. A change of a column changes the
-golden files in the same commit.
+fixture in `test/golden/`. It holds the manifest rows of the selected
+photos, the files of one small run and the evaluate report.
+`read_manifest` checks the field count only. The column list is the
+version: the alias test and the golden files pin the names and the order
+of the columns. The aliases of `sql/export.sql` must equal
+`MANIFEST_COLUMNS`. A change of a column changes the golden files in the
+same commit.
 
 ### 3.2 Engine
 
