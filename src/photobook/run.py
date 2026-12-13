@@ -163,10 +163,10 @@ def _load_quality(path: Path, version: int) -> pd.DataFrame:
     return _read_cache(path, read, empty)
 
 
-def _names(params: dict, year: int, config: dict, test: bool = False) -> list[int]:
+def _names(params: dict, year: int, config: dict, target: str = "") -> list[int]:
     books = params["books"]["book_years"]
     n_years = int(config["train"]["n_years"])
-    if test:
+    if target == "evaluate":
         return backtest_training(
             year, books, params["assisted"]["assisted_years"], n_years
         )
@@ -187,9 +187,9 @@ def _targets(params: dict, target: str) -> list[int]:
 
 
 def _used(
-    params: dict, targets: list[int], configs: dict, test: bool = False
+    params: dict, targets: list[int], configs: dict, target: str = ""
 ) -> list[int]:
-    names = (_names(params, t, c, test) for t in targets for c in configs.values())
+    names = (_names(params, t, c, target) for t in targets for c in configs.values())
     return sorted({*targets, *(n for group in names for n in group)})
 
 
@@ -268,9 +268,9 @@ def _check_names(names: list) -> None:
 
 
 def _check_training(
-    manifest: pd.DataFrame, params: dict, year: int, config: dict, test: bool = False
+    manifest: pd.DataFrame, params: dict, year: int, config: dict, target: str = ""
 ) -> None:
-    names = _names(params, year, config, test)
+    names = _names(params, year, config, target)
     missing = [y for y in (year, *names) if y not in params["years"]]
     if missing:
         raise ValueError(f"{missing} must be in years {params['years']}")
@@ -288,7 +288,7 @@ def _check_evaluate(manifest: pd.DataFrame, params: dict, configs: dict) -> None
     tests = check_backtest(books, params["assisted"]["assisted_years"])
     for config in configs.values():
         for year in tests:
-            _check_training(manifest, params, year, config, True)
+            _check_training(manifest, params, year, config, "evaluate")
 
 
 def _write_select(
@@ -551,7 +551,7 @@ def run(target: str, src: Path, state: Path) -> int:
             features["embedder"], Path(features["weights"]), features["model_sha256"]
         )
     )
-    used = _used(params, _targets(params, target), configs, target == "evaluate")
+    used = _used(params, _targets(params, target), configs, target)
 
     def prepare(year: int) -> None:
         split(manifest, year, state, _window(params["window"], year))
