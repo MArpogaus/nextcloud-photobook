@@ -1,8 +1,9 @@
 # %% Description
 """Manifest, per-year split, preview loading and per-year feature tables.
 
-The manifest is the TSV that ``sql/export.sql`` writes: one row per photo
-of one Nextcloud user, without a header, ``ORDER BY fileid``.
+The manifest is the TSV that the adapter's export query (rueckschau)
+writes: one row per photo of one Nextcloud user, without a header,
+``ORDER BY fileid``.
 """
 
 # %% Imports
@@ -72,7 +73,7 @@ def read_manifest(path: Path) -> pd.DataFrame:
     Parameters
     ----------
     path : Path
-        TSV written by ``sql/export.sql``.
+        TSV written by the adapter's export query (rueckschau).
 
     Returns
     -------

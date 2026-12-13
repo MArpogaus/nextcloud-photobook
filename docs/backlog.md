@@ -48,10 +48,10 @@ books. M3.1 renames once the shape is clear; no aliases before 1.0.
    env file, state subvolume, timer); test VM first.
 5. S2 on the test VM: units, path unit, bridge, app, apply.
 6. **Fast apply.** `occ` boots Nextcloud for each photo, about 11 s.
-   One PHP process changes all tags instead: the image ships
-   `php/tag.php`, and the apply script pipes it into
+   One PHP process changes all tags instead: rueckschau
+   ships `php/tag.php`, and its apply script pipes it into
    `podman exec -i -u www-data nextcloud-app php -- <tag> <ids>`, as
-   with `export.sql`. The script loads `lib/base.php` and uses
+   with its export query. The script loads `lib/base.php` and uses
    `ISystemTagManager` and `ISystemTagObjectMapper`. It skips ids that
    `IRootFolder::getFirstNodeById` does not find. The psql member query
    and all checks of the apply script stay. Needs the dev stack for

@@ -255,7 +255,7 @@ class TestReport:
         ("per_moment", "passed"), [(True, True), (True, False), (False, False)]
     )
     def test_last_line_ends_with_the_verdict(self, per_moment, passed):
-        """photobook-run.sh reads a pass only from a last line ending ': pass'."""
+        """The adapter's run script reads a pass only from a last line ': pass'."""
         last = metrics.report("v", _result(per_moment, passed)).splitlines()[-1]
         assert last.endswith(": pass") == passed
 
