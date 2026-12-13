@@ -1,0 +1,78 @@
+"""The golden fixture of test/golden/: the contract of engine input and outputs."""
+
+import json
+import shutil
+
+import pandas as pd
+import pytest
+import yaml
+from conftest import REPO, _build_state, variant
+
+from photobook import data, run, simulations
+
+GOLDEN = REPO / "test" / "golden"
+YEAR = 2024
+ROWS = 5
+
+
+@pytest.fixture(scope="module")
+def regenerated(tmp_path_factory):
+    """Run one small synthetic year and return the directory with the new files."""
+    root = tmp_path_factory.mktemp("golden")
+    lib = root / "lib"
+    lib.mkdir()
+    truth = simulations.warm_taste(
+        lib, years=(2022, 2023, YEAR), moments_per_year=3, trips_per_year=1
+    )
+    state = _build_state(lib, truth, root / "state")
+    params = yaml.safe_load((REPO / "params.yaml").read_text())
+    params["books"]["book_years"] = [2022, 2023]
+    run.select_year(YEAR, state, params, run.with_overrides(variant("moment"), params))
+    out = root / "new"
+    shutil.copytree(state / "select", out)
+    head = (lib / "manifest.tsv").read_text().splitlines(keepends=True)[:ROWS]
+    (out / "manifest.tsv").write_text("".join(head))
+    return out
+
+
+def _round(text):
+    return json.loads(text, parse_float=lambda s: round(float(s), 6))
+
+
+def _table(path):
+    return pd.read_csv(path, sep="\t", dtype={"event": str}).round(6)
+
+
+def _hint(new):
+    return f"new files are in {new}; if the change is intended, copy them to {GOLDEN}"
+
+
+@pytest.mark.parametrize("name", [f"{YEAR}.txt", f"{YEAR}.trips.txt", "manifest.tsv"])
+def test_text_files_match_byte_for_byte(regenerated, name):
+    """Ids, the trip table and the manifest head are equal byte for byte."""
+    new = (regenerated / name).read_bytes()
+    assert new == (GOLDEN / name).read_bytes(), _hint(regenerated)
+
+
+def test_summary_matches_up_to_six_decimals(regenerated):
+    """The summary is equal after rounding floats; the fit varies in the last digits."""
+    name = f"{YEAR}.json"
+    new = _round((regenerated / name).read_text())
+    assert new == _round((GOLDEN / name).read_text()), _hint(regenerated)
+
+
+@pytest.mark.parametrize("name", [f"{YEAR}.photos.tsv", f"{YEAR}.shown.tsv"])
+def test_tables_match_cell_by_cell(regenerated, name):
+    """Tables are equal after rounding floats; shown.tsv keeps no date (a clock)."""
+    new, old = _table(regenerated / name), _table(GOLDEN / name)
+    if name.endswith("shown.tsv"):
+        new, old = new.drop(columns="first_date"), old.drop(columns="first_date")
+    assert new.equals(old), _hint(regenerated)
+
+
+def test_read_manifest_accepts_the_golden_manifest():
+    """The engine reads golden/manifest.tsv and finds every preview path valid."""
+    manifest = data.read_manifest(GOLDEN / "manifest.tsv")
+    assert list(manifest.columns) == list(data.MANIFEST_COLUMNS)
+    assert len(manifest) == ROWS
+    assert all(data.PREVIEW_RE.match(p) for p in manifest["preview"] if p)
