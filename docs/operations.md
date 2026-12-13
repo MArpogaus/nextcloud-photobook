@@ -105,6 +105,7 @@ Open it again before each command below.
 | Task | Command |
 |---|---|
 | Follow the log | `run0 journalctl -u photobook-backtest -f` |
+| Stop a run started in the app | `run0 systemctl stop nextcloud-photobook@evaluate.service` |
 | Stop | `run0 systemctl --machine=nextcloud@ --user stop photobook-run` |
 | Read the result | `ncu sh -c 'cat ~/data/photobook/evaluate/*.txt'` |
 
