@@ -69,30 +69,31 @@ def scene_of(meta: pd.DataFrame, config: dict) -> tuple[np.ndarray | None, int |
 class SceneCap:
     """The picks per scene, with the cap.
 
+    Without ``scene`` or ``per_scene`` it never fills and counts nothing.
+
     Parameters
     ----------
-    scene : np.ndarray
+    scene : np.ndarray | None
         Scene id per row.
-    per_scene : int
+    per_scene : int | None
         Most picks per scene.
     mask : np.ndarray
         Rows that are picked already.
     """
 
-    def __init__(self, scene: np.ndarray, per_scene: int, mask: np.ndarray):
+    def __init__(
+        self, scene: np.ndarray | None, per_scene: int | None, mask: np.ndarray
+    ):
         self.scene = scene
         self.per_scene = per_scene
-        self.count = Counter(scene[mask].tolist())
-
-    @classmethod
-    def of(cls, scene, per_scene, mask) -> "SceneCap | None":
-        """Return the cap, or ``None`` when ``per_scene`` is ``None``."""
-        return None if per_scene is None else cls(scene, per_scene, mask)
+        self.on = scene is not None and per_scene is not None
+        self.count = Counter(scene[mask].tolist() if self.on else [])
 
     def full(self, i: int) -> bool:
         """Whether the scene of row ``i`` holds its most picks."""
-        return self.count[self.scene[i]] >= self.per_scene
+        return self.on and self.count[self.scene[i]] >= self.per_scene
 
     def take(self, i: int) -> None:
         """Count a pick in the scene of row ``i``."""
-        self.count[self.scene[i]] += 1
+        if self.on:
+            self.count[self.scene[i]] += 1

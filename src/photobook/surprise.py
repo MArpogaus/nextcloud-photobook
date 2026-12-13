@@ -88,14 +88,10 @@ def surprise(
     covered = np.isin(group, group[np.isin(fileid, picked)])
     good = quality[best] >= np.median(quality)
     best = best[good & ~covered[best]]
-    if not len(best):
-        return fileid[:0]
     ids = group_ids(fileid, group)[best]
     key = np.array([np.random.default_rng([seed, year, int(i)]).random() for i in ids])
     drawn = best[_spread(key, event[best])]
-    cap = SceneCap.of(scene, per_scene, np.isin(fileid, picked))
-    if not cap:
-        return fileid[drawn][:budget]
+    cap = SceneCap(scene, per_scene, np.isin(fileid, picked))
     out = []
     for i in drawn:
         if len(out) >= budget:

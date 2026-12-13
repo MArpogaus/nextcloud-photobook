@@ -13,6 +13,7 @@ import numpy as np
 import pandas as pd
 
 from photobook.motives import group_ids
+from photobook.scenes import SceneCap
 
 # %% Globals
 PHOTO_COLUMNS = (
@@ -90,7 +91,8 @@ def _frame(
     )
     taken = (frame["slot"] != EMPTY).groupby(frame["scene"]).transform("sum")
     frame["scene_picks"] = taken
-    frame["capped"] = per_scene is not None and (taken >= (per_scene or 0)).to_numpy()
+    cap = SceneCap(scene, per_scene, (frame["slot"] != EMPTY).to_numpy())
+    frame["capped"] = [cap.full(i) for i in range(len(frame))]
     frame["shots"] = frame.groupby("group")["fileid"].transform("size")
     top = frame.sort_values(["score", "fileid"], ascending=[False, True])
     best = top.drop_duplicates("group").set_index("group")

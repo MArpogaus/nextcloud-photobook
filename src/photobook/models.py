@@ -100,14 +100,14 @@ def _pick(
     event: np.ndarray,
     room: int,
     used: set,
+    cap: SceneCap,
     room_of: np.ndarray | None = None,
-    cap: SceneCap | None = None,
 ) -> list[int]:
     """Return up to ``room`` indices in ``order``, one per unused moment.
 
-    The picks add their moments to ``used``. With ``room_of``, each pick
-    takes one place of its event, and an event without a place gets none.
-    With ``cap``, a photo in a full scene gets none.
+    The picks add their moments to ``used``. A photo in a full scene of
+    ``cap`` gets none. With ``room_of``, each pick takes one place of its
+    event, and an event without a place gets none.
     """
     picks = []
     for i in order:
@@ -115,7 +115,7 @@ def _pick(
             break
         if moment[i] in used:
             continue
-        if cap and cap.full(i):
+        if cap.full(i):
             continue
         if room_of is not None:
             if room_of[event[i]] <= 0:
@@ -123,8 +123,7 @@ def _pick(
             room_of[event[i]] -= 1
         picks.append(int(i))
         used.add(moment[i])
-        if cap:
-            cap.take(i)
+        cap.take(i)
     return picks
 
 
@@ -546,19 +545,18 @@ def select(
     keep_mask = np.isin(fileid, keep if keep is not None else [])
     chosen = list(fileid[keep_mask])
     used = set(moment[keep_mask].tolist())
-    cap = SceneCap.of(scene, per_scene, keep_mask)
+    cap = SceneCap(scene, per_scene, keep_mask)
     order = np.lexsort((fileid, -score))
     for i in order:
         if len(chosen) >= k:
             break
         if keep_mask[i] or (per_moment and moment[i] in used):
             continue
-        if cap and cap.full(i):
+        if cap.full(i):
             continue
         chosen.append(fileid[i])
         used.add(moment[i])
-        if cap:
-            cap.take(i)
+        cap.take(i)
     return np.asarray(chosen, dtype=np.int64)
 
 
@@ -613,9 +611,9 @@ def select_events(
     room_of = quota - np.bincount(event[keep_mask], minlength=n_events)
     order = np.lexsort((fileid, -score))
     room = k - len(chosen)
-    cap = SceneCap.of(scene, per_scene, keep_mask)
-    strict = _pick(order, moment, event, room, used, room_of, cap)
-    loose = _pick(order, moment, event, room - len(strict), used, None, cap)
+    cap = SceneCap(scene, per_scene, keep_mask)
+    strict = _pick(order, moment, event, room, used, cap, room_of)
+    loose = _pick(order, moment, event, room - len(strict), used, cap)
     picked = np.zeros(len(fileid), dtype=bool)
     picked[strict + loose] = True
     return np.asarray(chosen + list(fileid[order][picked[order]]), dtype=np.int64)
