@@ -42,7 +42,7 @@ development setup is in
 ### Usage
 
 First run the backtest on the host. It shows whether the suggestions
-beat simple baselines on your earlier books. After a pass, step 2
+beat simple baselines on your books. After a pass, step 2
 installs the unit. Then start the yearly run with "Suggest photos" in
 the app, or on the host:
 

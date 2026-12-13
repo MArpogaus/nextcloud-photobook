@@ -3,7 +3,7 @@
 
 A moment is a run of photos taken close together that look alike: a burst
 or a series of near-duplicates. The model learns from the favorites of
-earlier book years. Selection never reads the labels of the year it ranks.
+other book years. Selection never reads the labels of the year it ranks.
 """
 
 # %% Imports
