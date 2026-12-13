@@ -3,6 +3,7 @@
 import dataclasses
 
 import numpy as np
+import pytest
 from conftest import variant
 
 from photobook import models, transparency
@@ -60,6 +61,21 @@ def test_shown_only_grows(tmp_path):
     assert path.read_text() == first + "7\td2\tsurprise\n"
     transparency.write_shown(path, ids, slots, "d3")
     assert path.read_text() == first + "7\td2\tsurprise\n"
+
+
+def test_failed_write_keeps_the_shown_file(tmp_path, monkeypatch):
+    """A write that fails before the replace leaves the old file as it was."""
+    path = tmp_path / "2026.shown.tsv"
+    transparency.write_shown(path, np.array([5]), np.array(["kept"]), "d1")
+    first = path.read_text()
+
+    def broken(self, target):
+        raise OSError("disk full")
+
+    monkeypatch.setattr(type(path), "replace", broken)
+    with pytest.raises(OSError, match="disk full"):
+        transparency.write_shown(path, np.array([6]), np.array(["kept"]), "d2")
+    assert path.read_text() == first
 
 
 def test_reasons_hold_no_tab_or_newline(years, library):

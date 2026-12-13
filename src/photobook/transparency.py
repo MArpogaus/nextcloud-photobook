@@ -171,7 +171,7 @@ def photos_table(
 def write_shown(path: Path, ids: np.ndarray, slots: np.ndarray, today: str) -> None:
     """Add the picks that the file does not list yet.
 
-    Rows that the file holds stay as they are.
+    Rows that the file holds stay as they are. The file is replaced whole.
 
     Parameters
     ----------
@@ -186,12 +186,12 @@ def write_shown(path: Path, ids: np.ndarray, slots: np.ndarray, today: str) -> N
     """
     new = path.exists()
     known = set(pd.read_csv(path, sep="\t")["fileid"]) if new else set()
+    head = path.read_text() if new else "\t".join(SHOWN_COLUMNS) + "\n"
     rows = [
         f"{i}\t{today}\t{s}\n"
         for i, s in zip(ids, slots, strict=True)
         if i not in known
     ]
-    with path.open("a") as fh:
-        if not new:
-            fh.write("\t".join(SHOWN_COLUMNS) + "\n")
-        fh.writelines(rows)
+    tmp = path.with_name(path.name + ".tmp")
+    tmp.write_text(head + "".join(rows))
+    tmp.replace(path)
