@@ -50,7 +50,8 @@ Edit the parameters with
 | `trips` | Optional. Overrides the trip thresholds of the variants: `away_km` (50), `min_days` (2), `max_gap_days` (1), `cell_deg` (0.1) and `home` (`[lat, lon]`; empty estimates it per year). |
 
 The variant files in the image (`params/<variant>.yaml`) hold the
-settings of one variant. Change them only in a new image. The variant
+settings of one variant. Change them only in a new image. A new variant
+of the image joins the backtest only once you add it to `variants`. The variant
 `motive` adds these rows to `event`:
 
 | Key | Meaning |

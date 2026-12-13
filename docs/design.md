@@ -75,8 +75,10 @@ The engine reads these inputs and writes these outputs in `/state`:
   `fileid, etag, year, datetaken, epoch, w, h, lat, lon, favorite,
   preview, faces, face_max_area, place`. `preview` is the path relative
   to the preview root, empty when missing.
-- The preview root, mounted read-only. The engine joins it with
-  `preview`.
+- The preview root. The adapter mounts it read-only at `/previews`. The engine joins
+  it with `preview`. The path is `c1/c2/c3/c4/c5/c6/c7/<fileid>/<file>`,
+  where `c1`..`c7` are the first 7 hex characters of `md5(fileid)`;
+  `read_manifest` rejects any other path.
 - `params.yaml`, the host values.
 - Outputs: `select/<year>.txt` (one fileid per line), `select/<year>.json`,
   `select/<year>.trips.txt`, `evaluate/<variant>.txt` and
@@ -92,6 +94,12 @@ keeps a copy that its export query must match. A change of a column
 changes the golden files in the same commit.
 
 ### 3.2 Engine
+
+The adapter starts the container with `--network=none --cap-drop=all
+--security-opt=no-new-privileges --read-only --tmpfs /tmp:size=256m
+--pids-limit=512`, `HOME=/tmp` and `OMP_NUM_THREADS`. `/state` is
+writable. The adapter mounts `/state/export` again read-only, so the engine
+cannot change the manifest.
 
 Python package `photosieve` with a small driver. Layout:
 
