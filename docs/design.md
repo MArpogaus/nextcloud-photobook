@@ -353,25 +353,28 @@ failed `nextcloud-photobook@` unit.
 - Variant `motive` (`params/motive.yaml`): it is `event` plus a
   `motives` block. A motive is a group of photos of one event that look
   alike. Complete-linkage clustering on the cosine distance makes the
-  groups: every pair in a motive has a cosine of at least tau. The id of
-  a motive is its smallest fileid, so it stays when other photos join.
-  The selection takes one photo per motive, where `event` takes one per
-  moment. Tau comes from the training years. It is the smallest value of
-  `motives.grid.tau` that keeps the favorites apart. At most
-  `motives.max_fav_share` (0.05) of the motives with a favorite may hold
-  2 or more favorites. When no value fits, no photos merge. A variant
-  without a `motives` block works as before.
+  groups: every pair in a motive has cos >= tau, and a pair at exactly
+  tau merges. The id of a motive is its smallest fileid, so it stays when
+  other photos join. The selection takes one photo per motive, where
+  `event` takes one per moment. Tau comes from the training years. It is
+  the smallest value of `motives.grid.tau` that keeps the favorites
+  apart. At most `motives.max_fav_share` (0.05) of the motives with a
+  favorite may hold 2 or more favorites. When no value fits, tau is 1.0
+  and only photos with equal embeddings merge. A variant without a
+  `motives` block works as before.
 - Surprise (`select.surprise`, default 0): the share s of the places that
-  kept favorites leave. The budget is `round(s * (K - kept))`. The model
-  fills the other places as before. With s = 0 the picks are the same,
-  photo for photo. A candidate is a group without a pick. It is a motive, or a moment in
-  other variants. Its best shot must be at least as sharp as the median
-  photo of the year. Sharpness is the log variance of the
-  Laplacian, the quality column that the quality baseline uses too. Each
-  candidate has a fixed key from the seed, the year and the smallest
-  fileid of its group. The draw takes the smallest key of each event in
-  turn. Another photo in the library does not change the other keys.
-  When too few groups qualify, the selection has fewer than K photos.
+  kept favorites leave. The budget is `round(s * (K - kept))`, and never
+  below 0. The model fills the other places as before. With s = 0 the
+  picks are the same, photo for photo. A candidate is a group without a
+  pick. It is a motive, or a moment in other variants. The best shot of
+  a group is its photo with the top score; equal scores go to the
+  smallest fileid. The best shot must be at least as sharp as the median
+  photo of the year. Sharpness is the log variance of the Laplacian, the
+  quality column that the quality baseline uses too. Each candidate has a
+  fixed key from the seed, the year and the smallest fileid of its group.
+  The draw takes the smallest key of each event in turn. Another photo in
+  the library does not change the other keys. When too few groups
+  qualify, the selection has fewer than K photos.
 - Transparency: `select/<year>.photos.tsv` holds every photo of the
   year, also the photos without a preview. The columns are `fileid`,
   `event`, `trip` (-1 outside trips), `moment`, `motive` (empty without
@@ -396,13 +399,13 @@ failed `nextcloud-photobook@` unit.
   least 0.10 in the mean over test years. The user confirms this
   proposal before S6. `evaluate` prints one table per variant and baseline
   with the mean, the margin and "pass" or "fail".
-- Variants with a `motives` block report the recall with surprise 0.
-  They also report measures that do not depend on tau. K is 2 times the
-  favorites. The measures cover three sets: the picks, the picks of the
-  same model with moments and no surprise, and the favorites of the test
-  year. For each set, `near@t` is the share of its photos with another
-  photo of the set at a cosine of at least t. The levels t are 0.80,
-  0.85 and 0.90.
+- Every variant reports the recall with surprise 0. Variants with a
+  `motives` block also report measures that do not depend on tau. K is
+  2 times the book size, the favorites without a preview included. The
+  measures cover three sets: the picks, the picks of the same model with
+  moments and no surprise, and the favorites of the test year. For each
+  set, `near@t` is the share of its photos with another photo of the set
+  at a cosine of at least t. The levels t are 0.80, 0.85 and 0.90.
   `events` is the share of events with a photo of the set. They go into
   `evaluate/<variant>.json` and `.txt`.
 - Only aggregates leave the host, and only when the user shares them.
