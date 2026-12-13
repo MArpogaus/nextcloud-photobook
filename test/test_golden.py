@@ -50,19 +50,22 @@ def _round(text):
     return json.loads(text, parse_float=lambda s: round(float(s), 6))
 
 
-def _table(path):
-    return pd.read_csv(path, sep="\t", dtype={"event": str}).round(6)
-
-
 def _hint(new):
     return f"new files are in {new}; if the change is intended, copy them to {GOLDEN}"
 
 
 @pytest.mark.parametrize(
-    "name", [f"{YEAR}.txt", f"{YEAR}.trips.txt", "report-moment.txt", "manifest.tsv"]
+    "name",
+    [
+        f"{YEAR}.txt",
+        f"{YEAR}.trips.txt",
+        f"{YEAR}.photos.tsv",
+        "report-moment.txt",
+        "manifest.tsv",
+    ],
 )
 def test_text_files_match_byte_for_byte(regenerated, name):
-    """Ids, the trip table, the manifest rows are equal byte for byte."""
+    """Ids, trips, photos, evaluate report and manifest rows are byte for byte equal."""
     new = (regenerated / name).read_bytes()
     assert new == (GOLDEN / name).read_bytes(), _hint(regenerated)
 
@@ -74,12 +77,13 @@ def test_summary_matches_up_to_six_decimals(regenerated):
     assert new == _round((GOLDEN / name).read_text()), _hint(regenerated)
 
 
-@pytest.mark.parametrize("name", [f"{YEAR}.photos.tsv", f"{YEAR}.shown.tsv"])
-def test_tables_match_cell_by_cell(regenerated, name):
-    """Tables are equal after rounding floats; shown.tsv keeps no date (a clock)."""
-    new, old = _table(regenerated / name), _table(GOLDEN / name)
-    if name.endswith("shown.tsv"):
-        new, old = new.drop(columns="first_date"), old.drop(columns="first_date")
+def test_shown_table_matches_without_its_date(regenerated):
+    """shown.tsv is equal cell by cell; first_date is a clock and stays out."""
+    name = f"{YEAR}.shown.tsv"
+    new, old = (
+        pd.read_csv(d / name, sep="\t").drop(columns="first_date")
+        for d in (regenerated, GOLDEN)
+    )
     assert new.equals(old), _hint(regenerated)
 
 
