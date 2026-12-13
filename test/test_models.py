@@ -233,6 +233,29 @@ class TestSuggest:
         assert len(ids) == 20
         assert first.year in info["training_years"]
 
+    @pytest.mark.filterwarnings("error")
+    @pytest.mark.parametrize("name", ["event", "motive", "moment"])
+    def test_target_without_previews_plans_nothing(self, years, library, name):
+        """A target year with no preview gives an empty plan for each variant."""
+        _, truth = library
+        year = truth["years"][-1]
+        last = years[year]
+        empty = dataclasses.replace(
+            last,
+            meta=last.meta.iloc[:0],
+            emb=last.emb[:0],
+            favorite=last.favorite[:0],
+            missing=last.fileid,
+            missing_favorites=last.fileid[last.favorite],
+        )
+        ids, info, table = models.plan(
+            {**years, year: empty}, year, truth["years"][:-1], variant(name), 20
+        )
+        assert len(ids) == 0
+        assert info["selected"] == 0
+        assert sorted(table["fileid"]) == sorted(last.fileid)
+        assert set(table["slot"]) == {"empty"}
+
     @pytest.mark.parametrize("index", [0, 1])
     def test_needs_two_earlier_book_years(self, years, library, index):
         """A year with fewer than 2 earlier book years fails."""

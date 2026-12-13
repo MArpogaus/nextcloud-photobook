@@ -29,8 +29,8 @@ def _spread(key: np.ndarray, event: np.ndarray) -> np.ndarray:
 # %% Public functions
 def group_ids(fileid: np.ndarray, group: np.ndarray) -> np.ndarray:
     """Return the smallest fileid of the group of each photo."""
-    _, inverse = np.unique(group, return_inverse=True)
-    low = np.full(inverse.max() + 1, np.iinfo(np.int64).max, dtype=np.int64)
+    unique, inverse = np.unique(group, return_inverse=True)
+    low = np.full(len(unique), np.iinfo(np.int64).max, dtype=np.int64)
     np.minimum.at(low, inverse, fileid)
     return low[inverse]
 
@@ -80,6 +80,8 @@ def surprise(
     np.ndarray
         Fileids of the drawn best shots, the first draw first.
     """
+    if not len(fileid):
+        return fileid
     best = _best_shots(fileid, score, group)
     covered = np.isin(group, group[np.isin(fileid, picked)])
     good = quality[best] >= np.median(quality)
