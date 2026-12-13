@@ -152,9 +152,12 @@ date of its first run. A run only adds rows to it.
 `select/<year>.copies.tsv` lists the strict copies of the year: one
 group of two or more photos per keeper, with the columns `group`,
 `fileid`, `keeper`, `cos`, `w` and `h`. A yearly run writes it; the
-backtest does not. Set the cosine limit in `params.yaml`, `copies.cos`;
-the template sets 0.98. A favorite can be a member of a group. The app must not
-delete it.
+backtest does not. `copies.cos` in `params.yaml` sets the cosine
+limit. The template sets `0.98`. A member links to the keeper through a chain of
+copies, so its `cos` to the keeper can be below the limit. A member can
+have as many pixels as the keeper. A favorite can be a member of a
+group. The app must not delete a favorite, and it offers only members
+whose `cos` reaches the limit.
 `select/<year>.json` in the state directory lists the trips and the
 photos without a preview; backfill them with `occ preview:generate-all`, then run
 the year again. Review the suggestions in Memories, Tags,
