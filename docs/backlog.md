@@ -2,99 +2,114 @@
 
 ## Goal
 
-A self-improving "Rückschau": Nextcloud shows the best shots of each
-past trip, month and year, and keeps them current as photos arrive.
-The user's favorites teach the ranking; each new favorite improves it.
-A printed photo book is one use of a year's selection, not the goal.
+A self-improving "Rückschau" for a Nextcloud photo library. One index
+holds the data of each photo. Collections read that index in different
+ways. Examples are the best shots of a year or of a trip. Others are a
+person or a place over the years, or a topic. The user's favorites teach the ranking.
 
-State: 0.3.0 released. On `dev`: the image from `image-builder-action`
-(signed, SLSA provenance), a day window per year, hardened host
-scripts and build tools from `uv.lock`. Hooks are frozen to SHAs. A
-cache for each photo holds embeddings and quality features. Repo public.
+State 2026-12-14: on `dev` the engine writes the picks, the trips and
+the strict copies of a year. The app rueckschau sets the tag, the
+albums and the copies review. Both run end to end on the test VM. The
+production host still runs the old `photobook` names.
 
-## Fit with the goal
+## Concept
 
-| Need | State |
-|---|---|
-| Rank by personal taste | yes: classifier on SigLIP 2 embeddings, labels from favorites |
-| Trips, moments, events | yes: trip detection, moment and event variants |
-| Months | no: feature M2.2 |
-| Show it in Nextcloud | partly: one restricted tag per year; no albums (M2.1) |
-| Current without a click | no: runs by hand, a year at a time (M1.3, M2.3) |
-| Learns from new favorites | partly: favorites of listed years only; no feedback loop (M3) |
-| All past years | no: each year embeds on demand (M2.3) |
-
-The engine fits. The frame does not yet: the names (`book_years`,
-`rueckschau-<year>`), the yearly batch and the backtest assume printed
-books. M3.1 renames once the shape is clear; no aliases before 1.0.
-
-## Milestones
-
-### M0: first results (2026-12-12)
-
-| # | Step | Gives |
+| Level | Holds | Built |
 |---|---|---|
-| 1 | Smoke run Thailand: train 2025, rank 6. to 25.11.2026, k 200 | first suggestions on real data |
-| 2 | Tag them (`rueckschau-apply.sh`) on the user's go; the user judges in Memories | a quality signal: share the user would star, good shots missed |
-| 3 | Night run: all of 2026 without a window, with the signed CI image by digest | the CI path proven end to end; suggestions for 2026 |
+| L0 index | per photo: embedding, quality, time, position, place, faces, favorite | a nightly timer, only new or changed photos |
+| L1 structure | moments, motives, scenes, trips, copies, people, places | each run, from the index |
+| L2 taste | a model trained on the favorites | each run |
+| L3 collection | a filter, a ranking, a size and an output | each run, one per collection |
 
-### M1: a maintained baseline
+A collection is a view of the same data. It never embeds again.
 
-1. Release 0.3.1: review loop (two clean rounds), `main`, tag.
-2. Remove the temporary host build: policy exception, local image,
-   `~/src/photobook`.
-3. A nightly user timer for the current year (full year until M2.3).
-4. Ansible: an optional part of the Nextcloud deployment (app, units,
-   env file, state subvolume, timer); test VM first.
-5. S2 on the test VM: units, path unit, bridge, app, apply.
-6. **Fast apply.** `occ` boots Nextcloud for each photo, about 11 s.
-   One PHP process changes all tags instead: rueckschau
-   ships `php/tag.php`, and its apply script pipes it into
-   `podman exec -i -u www-data nextcloud-app php -- <tag> <ids>`, as
-   with its export query. The script loads `lib/base.php` and uses
-   `ISystemTagManager` and `ISystemTagObjectMapper`. It skips ids that
-   `IRootFolder::getFirstNodeById` does not find. The psql member query
-   and all checks of the apply script stay. Needs the dev stack for
-   its test, so it waits for S2.
+| Collection | Filter | Ranking | Output |
+|---|---|---|---|
+| Yearly book | one year | taste, one per motive | tag and album |
+| Trip | one trip | taste, spread over the days | album |
+| Person over time | one Recognize cluster | taste, a few per year | album (later) |
+| Place over time | one place | taste, a few per visit | album (later) |
+| Topic | a text query to the SigLIP 2 text tower | taste | album (later) |
 
-### M2: Rückschau collections
+Only the yearly book has a ground truth, the printed books. Only it has
+a backtest. The user reviews the other collections in the app.
 
-1. **Albums.** One album per trip, month and year through the app
-   (Memories shows albums). The app owns these albums and never edits an
-   album of the user. Design:
-   - Source: `select/<year>.photos.tsv` (slot, trip, event, motive).
-     A trip album holds the picks of the trip, a month album the best N
-     picks of the month, one per motive.
-   - Names: `Rückschau <year>`, `Rückschau <year>-<month>`, and
-     `Reise <first day> to <last day>` for a trip. No place names,
-     because the engine has no geocoder.
-   - Write: the same one PHP process as fast apply (M1.6), with the
-     album mapper of the Photos app (`oc_photos_albums`,
-     `oc_photos_albums_files`). It adds and removes only the
-     difference, as with the tag.
-   - Ownership: the app keeps the ids of the albums that it created in
-     its app data. It changes only these albums. An album of the user
-     with the same name stays untouched, and the app takes another name.
-2. **Monthly best.** The best N shots of each month, one per moment.
-3. **Embed all photos once.** The cache holds each photo, so a nightly
-   run embeds only new or changed photos. Embed all 72 800 photos once
-   (about 8 h on 3 threads, over nights).
-4. **Past years.** Collections for every year with enough photos, not
-   only the current one.
+An album of a collection updates with each run until the user freezes
+it. A frozen album never changes.
 
-### M3: self-improving
+## Plan (agreed 2026-12-14)
 
-1. **All favorites train.** Every year's favorites are labels, book
-   years weigh more. Rename `book_years` and the tag after the shape is
-   clear.
-2. **Feedback.** A shown suggestion that the user stars is a strong
-   label; one that stays unstarred for a while is a weak negative.
-3. **Quality over time.** Track per run the share of earlier
-   suggestions that the user starred; the app shows the trend.
-4. **Backtest without books.** Hold out favorites of a year instead of
-   whole book years.
+The redesign comes before the host migration. The host then installs
+once, through the Ansible role of step 4.
 
-### M4: quality
+### 1. Index (photosieve)
+
+- One SQLite database `index.sqlite` in the state directory. One row
+  per photo, keyed by fileid: etag, preview path, model hash, features
+  version, embedding (float32 blob), quality features.
+- A changed etag or preview replaces the row. A photo whose date moves
+  to another year keeps its row.
+- A new target `index` embeds and scores the new or changed photos of
+  all years in `years`. It commits after each batch. A deadline in
+  seconds stops it cleanly; the next run goes on.
+- On SIGTERM the engine finishes the batch, commits and exits 0.
+- A year and `evaluate` only read the index. A photo without a row
+  fails the run with exit 2 and names the count. The run does not
+  embed.
+- A one-off command `import-npz` moves the rows of `embed/<year>.npz`
+  and `quality/<year>.feather` into the database. The npz code and
+  `CHECKPOINT_SECONDS` go away. The `embed` parameter goes away.
+
+### 2. Collections (photosieve)
+
+- The target `collection <name>` replaces the year target. The
+  collections are entries of `params.yaml`: name, filter, size, spread
+  rule, output name.
+- First two collections: the yearly book (the current selection) and
+  the trip. The output files keep their columns.
+
+### 3. Units (rueckschau)
+
+- All units run in the systemd manager of the service user. No root
+  units, no `/etc/rueckschau.env`, no `--machine=` hops.
+- `rueckschau-index.timer` starts at 03:30, after the nightly reboot,
+  with `RuntimeMaxSec=3h`. The first backfill runs as a one-off job.
+- The 36 h run limit and the 37 h stale rule go away: a collection run
+  takes minutes.
+
+### 4. occ as the one interface (rueckschau)
+
+- `occ rueckschau:export <user>` writes the manifest to stdout through
+  the database connection of Nextcloud. The host needs no `psql` and
+  no `podman exec` into the database. The manifest gets the Recognize
+  cluster ids of each photo.
+- `occ rueckschau:take-request` returns and removes a waiting request.
+  A user timer runs it every 5 min and starts the run.
+- `occ rueckschau:import <year>` reads the result files on stdin and
+  checks them as the bridge does today. `rueckschau-bridge.sh` goes
+  away.
+
+### 5. Install (rueckschau)
+
+- An Ansible role in the rueckschau repo, pinned under
+  `home-server/services/` like the other services. It creates the state
+  subvolume and templates `params.yaml` from the role config. It
+  installs the scripts and the user units, and copies the app into
+  `custom_apps`.
+- The image digest is a role default, so Renovate bumps it.
+- `docs/install.md` keeps the role variables, the backtest gate and
+  the trash notes only.
+- Test on a fresh VM, then migrate the host once through the role.
+
+### Kept on purpose
+
+The engine runs without network and reads previews only. The taste
+model has a backtest gate. Each pick has a reason. Deletes go to the
+trash only, with protected folders. The app pages are admin only.
+AppAPI stays out: HaRP holds the container socket, and manual-install
+is for development only.
+
+## Later
 
 - **Undated photos.** Build it when `no_exif_date` is a relevant share
   of a year (2018: 4 237 of 7 130). Photos without an EXIF capture
@@ -127,6 +142,11 @@ books. M3.1 renames once the shape is clear; no aliases before 1.0.
   - Tests: the generator scrambles the dates of a share of photos, with
     its own random stream and unchanged output by default. Copies land in
     their true moment. Wrong placements stay under the calibrated share.
+- **Eyes check.** Face Landmarker blink scores on Recognize face boxes.
+  It needs 3 to 5 more examples from the user and a read-only measure
+  on the host before it changes picks.
+- **More copies.** Exact duplicates with equal pixels, and messenger
+  copies without a capture time.
 - **Candidate variants from design 4.2:** pairwise favorite-over-sibling
   ranker, MMR, Recognize faces, MediaPipe eyes and smile, object tags.
 
