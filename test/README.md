@@ -20,15 +20,17 @@ The tests of the Nextcloud app and the host scripts are in the
 4. Frozen-data contracts: the generator regenerates bit-identically from
    its seed; reordered manifest rows give the same split bytes.
 5. Stability guards: no label leak from the test year, no positives stop
-   the engine, unreadable previews fail the year, a kept photo appears once.
+   the engine, unreadable previews fail the index run, a kept photo appears once.
 
 ## Files
 
 | File | Covers |
 |---|---|
-| `conftest.py` | One synthetic library per worker; split, quality and thumb embeddings of all years |
+| `conftest.py` | One synthetic library per worker; the split and an index with thumb embeddings of all years; the old cache files for `import-npz` |
 | `test_data.py` | Manifest validation, split determinism, preview paths, year loading |
-| `test_features.py` | dHash, sharpness and exposure, embedders, sha256 check, unreadable previews |
+| `test_features.py` | dHash, sharpness and exposure, embedders, sha256 check, unreadable previews, the features of one batch |
+| `test_index.py` | One row per photo, current rows, replaced rows, retried unreadable previews, whole batches on a stop, read-only readers, year loading, `import-npz` |
+| `test_collection.py` | The `collections` schema, the book equals the yearly plan, trips pick their own days with equal shares, kept favorites, filter errors |
 | `test_models.py` | Moments, rule recovery, PU mask, training years, K, selection, plan |
 | `test_metrics.py` | Recall, baselines, test years, label-leak guard, backtest pass and fail, the measures of the motive variant |
 | `test_pyproject.py` | The build pins: `[build-system]` and the `build` group agree |
@@ -39,9 +41,9 @@ The tests of the Nextcloud app and the host scripts are in the
 | `test_transparency.py` | The photos table covers every photo; the shown file only grows |
 | `test_copies.py` | The strict-copy groups: link rule, keeper, order, blocks |
 | `test_trips.py` | Distances, home, trip detection on planted trips, events, the quota exponent and limits, the event selection, `params.yaml` overrides |
-| `test_pipeline.py` | S5: the driver through the entry point: select, a rerun that reuses every row, evaluate, config checks (target, variant name, k, assisted years) |
+| `test_pipeline.py` | S5: the driver through the entry point: index, the book and a trip, a rerun that indexes nothing, evaluate, `import-npz`, a deadline, config checks (target, collection, variant name, size, assisted years), photos without an index row |
 | `test_golden.py` | The golden files of `test/golden/`: manifest rows of the selected photos, the outputs and the evaluate report of one small run and the manifest reader |
-| `test_run.py` | The per-photo cache of embed and quality, the checkpoint file, the split window |
+| `test_run.py` | The checks of the driver, the split and index window, the deadline, SIGTERM in a real index process, the exit code of a filter error |
 
 ## Reference numbers
 

@@ -6,9 +6,9 @@ import shutil
 import pandas as pd
 import pytest
 import yaml
-from conftest import REPO, _build_state, variant
+from conftest import MODEL, REPO, _build_state, variant
 
-from photosieve import data, run, simulations
+from photosieve import collection, data, run, simulations
 
 GOLDEN = REPO / "test" / "golden"
 YEAR = 2024
@@ -27,8 +27,9 @@ def regenerated(tmp_path_factory):
     params = yaml.safe_load((REPO / "params.yaml").read_text())
     params["books"]["book_years"] = [2021, 2022, 2023]
     config = run.with_overrides(variant("moment"), params)
-    run.select_year(YEAR, state, params, config)
-    run.evaluate_variants(state, params, {"moment": config}, [2021, 2022, 2023])
+    book = collection.Collection("book", YEAR, None, 0, "variant", str(YEAR))
+    run.select_collection(book, state, params, config, MODEL)
+    run.evaluate_variants(state, params, {"moment": config}, [2021, 2022, 2023], MODEL)
     out = root / "new"
     shutil.copytree(state / "select", out)
     shutil.copy(state / "evaluate" / "moment.txt", out / "report-moment.txt")

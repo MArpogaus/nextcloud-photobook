@@ -5,6 +5,18 @@ assisted:
   assisted_years: []
 variants: [topk, moment, event]
 variant: moment
-k: 0
+collections:
+- name: book
+  filter:
+    year: 2026
+  size: 0
+  spread: variant
+  output: '2026'
+- name: trip
+  filter:
+    trip: 2026-11-06
+  size: 40
+  spread: days
+  output: trip-2026-11-06
 copies:
   cos: 0.98
