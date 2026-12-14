@@ -89,6 +89,8 @@ collections:
 
 `book` is the yearly book. It writes the files of step 2. Keep its
 `output` equal to its year, because the app reads `select/<year>.*`.
+A year run of rueckschau fails when the year or the output of `book`
+is not the year of the run.
 `trip` picks photos of one trip, spread over its days. Set its day to a
 day of a trip in `select/<year>.trips.txt`.
 
@@ -152,10 +154,11 @@ only rows of the current model hash and features version. The etag and
 the preview path of a row must match the manifest. Run it once after the
 update to this engine. Then delete `embed/` and `quality/` by hand.
 
-The units of rueckschau still call the targets `<year>` and
-`evaluate`. Until rueckschau calls `index` and `collection`, run the
-new targets by hand as the Nextcloud user. Set the variables of "Before
-you start" first. The block uses the flags of `rueckschau-run.sh`:
+A run of rueckschau starts `index` first. Then it starts `collection
+book` in a year run, or `evaluate` in step 1. Run `import-npz` by hand
+as the Nextcloud user, before the first run with this engine. Set the
+variables of "Before you start" first. The block uses the flags of
+`rueckschau-run.sh`:
 
 ```sh
 ID=$(ncu podman exec -u www-data nextcloud-app php occ config:system:get instanceid)
@@ -168,13 +171,10 @@ engine() {
     -v "$STATE:/state:Z" -v "$STATE/export:/state/export:ro" "$IMAGE" "$@"
 }
 engine import-npz
-engine index --deadline 10800
-engine collection book
 ```
 
-The engine reads the manifest of the last export. A run from the app
-exports a new manifest first. With this engine, its engine step then
-exits 2, because the target `<year>` is gone.
+The engine reads the manifest of the last export. The same function
+runs other targets by hand, for example `engine collection trip`.
 
 ## Step 1: backtest
 
@@ -216,8 +216,8 @@ during start-up. Only the target `index` handles TERM.
 
 ## Step 2: yearly run
 
-Step 2 needs the units of the install guide. Until rueckschau calls the
-new targets, run `index` and `collection book` by hand (see "Index").
+Step 2 needs the units of the install guide. A year run indexes the new
+photos, then runs the collection `book`.
 Each year, add the new year to `years` and set it in the filter and the
 output of the collection `book`. After the print of the book, add
 the year to `book_years`. Its favorites came from these suggestions, so

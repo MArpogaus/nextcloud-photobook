@@ -79,6 +79,10 @@ collection replaces it. Until step 3, the units call the target
 
 ### 3. Units (rueckschau)
 
+A first part is in the pull request `cloud/collection-targets` of
+rueckschau: its run script starts `index`, then `collection book` or
+`evaluate`. The units and the targets of the app stay.
+
 - All units run in the systemd manager of the service user. No root
   units, no `/etc/rueckschau.env`, no `--machine=` hops.
 - `rueckschau-index.timer` starts at 03:30, after the nightly reboot,
