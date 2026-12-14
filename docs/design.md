@@ -79,9 +79,10 @@ The engine reads these inputs and writes these outputs in `/state`:
   where `c1`..`c7` are the first 7 hex characters of `md5(fileid)`;
   `read_manifest` rejects any other path.
 - `params.yaml`, the host values.
-- Outputs: `select/<year>.txt` (one fileid per line), `select/<year>.json`,
-  `select/<year>.trips.txt`, `evaluate/<variant>.txt` and
-  `evaluate/<variant>.json`.
+- Outputs: `index.sqlite` (3.2), the files `select/<output>.*` of each
+  collection (3.3), `evaluate/<variant>.txt` and `evaluate/<variant>.json`.
+  The yearly book writes `select/<year>.txt` (one fileid per line),
+  `.json`, `.trips.txt`, `.photos.tsv`, `.shown.tsv` and `.copies.tsv`.
 
 The contract between the engine and its adapter is the fixture in
 `test/golden/`. It holds the manifest rows of the selected photos, the
@@ -103,65 +104,86 @@ cannot change the manifest.
 Python package `photosieve` with a small driver. Layout:
 
 - `src/photosieve/`: `data.py` (manifest, split, preview loading),
-  `features.py` (embedding, quality), `models.py` (moments, training,
-  scoring, selection), `metrics.py` (recall, baselines, report table).
+  `features.py` (embedding, quality), `index.py` (the index),
+  `models.py` (moments, training, scoring, selection), `collection.py`
+  (the collections), `metrics.py` (recall, baselines, report table).
   It also holds `run.py` (the driver) and `simulations.py` (synthetic
   data with known truth).
 - `params.yaml` (template of the host values), `params/features.yaml`
   (image values), `params/<variant>.yaml`.
 
 The image entry point checks `params.yaml` and the manifest in `/state`
-and runs `python -m photosieve.run <year>|evaluate` there. The driver
-reads `params/` from the image directory and writes into `/state`.
-`/state/params.yaml` holds the host values (template: `params.yaml`):
-`years` (every year that a run may use), `books.book_years`,
-`assisted.assisted_years`, `variants`, `variant` and `k` (0: rule in
-4.2). The optional `embed` lists years that a run embeds after its own work. `params/features.yaml` comes from the image: embedder,
+and runs `python -m photosieve.run <target>` there. The targets are
+`index [--deadline <s>]`, `collection <name>`, `evaluate` and the
+one-off `import-npz`. The driver reads `params/` from the image
+directory and writes into `/state`. `/state/params.yaml` holds the host
+values (template: `params.yaml`): `years` (every year that the index
+holds and a run may use), `books.book_years`, `assisted.assisted_years`,
+`variants`, `variant` and `collections` (3.3). `params/features.yaml` comes from the image: embedder,
 `features_version`, `model_sha256`, the weights path and the preview
 mount. A new image therefore brings new weights and their hash
-together. The year to select comes only from the unit instance.
+together. The collection to pick comes only from the unit instance.
 
-A run first checks the config. The driver exits with code 2 and one
-message before any heavy work in these cases. A year that the run uses
-is not in `years`. The run uses the target year and its training years.
-For `evaluate`, it uses the test years and their training years.
-Fewer than 2 training years exist. A yearly run trains on earlier book
-years. `evaluate` trains on the nearest other book years, without
-assisted years after the test year. Fewer than 2 of them have
-favorites with a preview in the manifest, inside the `window`. The
-value `k` is out of range. The target year has more than 500 favorites
-with a preview. The backtest has fewer than 2 test years. Then the
-driver runs these steps for each year that the run uses:
+Each run first checks that `years` is a list of unique 4-digit years.
+A `collection` or `evaluate` run then checks the rest of the config. The
+driver exits with code 2 and one message before any heavy work in these
+cases. A year that the run uses is not in `years`. The run uses the year of
+the collection and its training years. For `evaluate`, it uses the test
+years and their training years. Fewer than 2 training years exist. A
+collection trains on earlier book years. `evaluate` trains on the
+nearest other book years, without assisted years after the test year.
+Fewer than 2 of them have favorites with a preview in the manifest,
+inside the `window`. An entry of `collections` breaks the schema. The
+year of a whole-year collection has more than 500 favorites with a
+preview. The backtest has fewer than 2 test years. Then the driver runs
+`split` for each year that the run uses:
 
 | Step | Reads | Writes |
 |---|---|---|
+| index | `export/manifest.tsv`; params `years`, `window`; the previews | `index.sqlite`: one row per photo (fileid, etag, preview, `model_sha256`, `features_version`, float32 SigLIP 2 embedding, dHash, Laplacian, exposure) |
 | split | `export/manifest.tsv`; param `window` | `split/<year>.list.tsv` (fileid, etag, preview; sorted), `split/<year>.meta.feather`, `split/<year>.labels.tsv` |
-| embed | `split/<year>.list.tsv`, `export/manifest.tsv` | `embed/<year>.npz` (fileid, etag, preview, float32 SigLIP 2 embeddings, `model_sha256`, `features_version`) |
-| quality | `split/<year>.list.tsv`, `export/manifest.tsv` | `quality/<year>.feather` (fileid, etag, preview, dHash, Laplacian, exposure, `features_version`) |
 
-For `evaluate`, the driver then runs the backtest of each variant in
+The run then reads the features of these years from the index. A photo
+with a preview but no current row stops it with exit 2. The message
+counts these photos per year. A collection or `evaluate` run never
+embeds. For `evaluate`, the driver runs the backtest of each variant in
 `variants`. It writes `evaluate/<variant>.json` and
-`evaluate/<variant>.txt` (the printed table). For a year, it ranks that
-year with the chosen `variant` and writes `select/<year>.txt`,
-`select/<year>.json` and `select/<year>.trips.txt`.
+`evaluate/<variant>.txt` (the printed table). For a collection, it picks
+the photos and writes `select/<output>.*` (3.3).
 
 `split` always runs, so the code of a new image applies at once. It
-writes identical files when nothing changed. `embed` and `quality` keep
-a cache for each photo. The driver reuses a row when its fileid, etag
-and preview path match. The file must also hold the same `model_sha256`
-and `features_version`. It computes only the other photos of the list and
-drops the rows of photos that left the year in the manifest. A `window`
-does not drop rows. The file keeps the photos of the year outside the
-window. `select` and `evaluate` read only the windowed rows. The
-driver writes the file through a temporary file and a rename. It recomputes a
-file in full when the file has other versions. It does the same, with a
-warning, when it cannot read the file or the file lacks a column.
-`embed` also writes its file at most every 10 minutes, so a killed run
-keeps its progress. `features_version` is the manual switch for a change
-of the feature code.
+writes identical files when nothing changed.
+
+The target `index` keeps one row per photo in `index.sqlite`, keyed by
+fileid. A row is current when its etag, preview path, `model_sha256`
+and `features_version` match. The target computes only the photos with
+a preview and no current row with features. A changed etag or preview
+path replaces the row. A photo whose date moves to another year keeps
+its row. A `window` limits the photos of its year, also in the index.
+Rows of photos outside the window or outside the manifest stay.
+
+A preview that the index cannot read gets a current row without
+features. Each index run tries such a photo again. The run fails when
+more than half of the tried photos have no features. Then the preview
+root is likely not mounted. `features_version` is the manual switch for
+a change of the feature code.
+
+The index writes in WAL mode and commits after each batch of 32 photos.
+`--deadline <s>` stops the run after the batch that passes the
+deadline. The deadline counts from the first batch, so a slow model load
+cannot stop a run before any progress. SIGTERM finishes the current
+batch, commits and exits 0. The next run goes on from there. Readers
+open the file read-only.
+
+The one-off target `import-npz` moves the rows of the old cache files
+`embed/<year>.npz` and `quality/<year>.feather` into the index. A row
+moves when both files hold it with the current model hash and features
+version. Its etag and preview path must match the manifest. The target
+skips a pair of files that it cannot read, with a line on stderr. The
+files stay until the operator deletes them.
 
 A late upload or a preview backfill costs only the new photos. A full
-embed takes 40 to 80 min per year on the host.
+year takes 40 to 80 min on the host.
 
 Dependencies: torch and torchvision (CPU index, `explicit = true`),
 timm, safetensors, pillow, numpy, pandas, pyarrow, scikit-learn and
@@ -175,8 +197,32 @@ packages are wheels from `uv.lock`.
 Tooling decision: no DVC. The unit of work is one photo, and a DVC
 stage is one year, so a changed photo re-embedded the whole year. DVC
 also pulled in about 85 packages, among them a source build of
-antlr4-python3-runtime. A driver in one module with a cache for each
-photo replaces it.
+antlr4-python3-runtime. A driver with one index row for each photo
+replaces it.
+
+### 3.3 Collections
+
+A collection is one entry of `collections` in `params.yaml`: a name, a
+filter, a size, a spread rule and an output name. The schema is in
+`docs/operations.md`. The filter `year: YYYY` takes one year. The filter
+`trip: YYYY-MM-DD` takes the trip that holds that day, as trip detection
+finds it (4.4).
+
+Each collection ranks its whole year with the variant `variant` (4.2).
+Then it picks among the photos of its filter only. The spread `variant`
+picks the way the variant says. For a whole year this is the yearly
+selection, with the same files, so the golden files stay valid. The
+spread `days` gives each day of the filter an equal share of the size.
+It picks at most one photo per moment or motive. Places that a day
+cannot fill go to the best photos of other unused moments. Favorites of
+the filter stay in the picks and count toward the size.
+
+A whole year writes `txt`, `json`, `trips.txt`, `photos.tsv`,
+`shown.tsv` and `copies.tsv`. A trip writes `txt`, `json`, `photos.tsv`
+and `shown.tsv`. Its `json` adds the picks per day. A trip day outside
+all trips and more than 500 favorites in the filter exit 2. Trip
+detection runs per year, so a trip over New Year splits at the year
+edge.
 
 ## 4. ML design
 
@@ -215,8 +261,9 @@ photo replaces it.
   smile, Recognize object tags. Ablation results go into
   `docs/ablation.md`.
 - `select` keeps favorites already in Y in the result, and K counts
-  them. The default K is 2 × the median book size of the training
-  years, clipped to 200 and 500.
+  them. K is the `size` of the collection (3.3). The size 0 gives the
+  default K: 2 × the median book size of the training years, clipped to
+  200 and 500.
 - Variant `motive` (`params/motive.yaml`): it is `event` plus a
   `motives` block. A motive is a group of photos that look alike.
   Within one event, complete-linkage clustering on the cosine distance
@@ -381,7 +428,7 @@ photo replaces it.
   truth beats the baselines. Permuted labels of the test year do not
   change the selection. No positives stop the engine. The `select`
   output holds only manifest ids and at most K lines. Reordered manifest
-  rows recompute no features (S5).
+  rows index nothing again (S5).
 - Each test turns red when a change removes its guard.
 
 ## 6. Efficiency
@@ -396,14 +443,14 @@ slower (estimate):
 | dHash, Laplacian, exposure | 6 |
 | total | 132 |
 
-- Step 1: photos in the years that the target uses × 132 ms. `select`
-  uses the target year and its training years. These are the N latest
-  book years before it. `evaluate` uses the test years and their training
-  years.
-  Other years are not embedded. 8 book years of 10k take 3 h in the
-  sandbox and 4.5 to 9 h on an idle host. If S4 projects more than a day
-  under load, cap `book_years` to the newest 5 or 6.
-- A yearly run: 40 to 80 min for the new year on the host.
+- The first `index` run takes 132 ms for each photo in `years`. Eight
+  book years of 10k take 3 h in the sandbox and 4.5 to 9 h on an idle
+  host. A
+  deadline splits this work over several nights. If S4 projects more
+  than a day under load, cap `years` to the newest 5 or 6 book years.
+- A later `index` run embeds only the new photos: 40 to 80 min for a
+  new year on the host. A collection run reads the index and takes
+  minutes.
 - `evaluate`: about a minute per test year on synthetic data. Peak RSS
   on synthetic years of 12k photos: 1.3 GB to fit 4 years, 1.5 GB for a
   backtest over 8 years. S4 measures the host.
@@ -420,7 +467,8 @@ slower (estimate):
 | No EXIF date | wrong year; S1 counts |
 | Fewer than 2 test years | no backtest; reported |
 | No positives | engine stops |
-| Engine fails, reboot | no tag change; the next run reuses the cached photos |
+| Engine fails, reboot | no tag change; the next `index` run goes on after the last committed batch |
+| Photo without index row | `collection` and `evaluate` exit 2 with the count; run `index` |
 
 ## 8. Security
 
@@ -464,7 +512,7 @@ slower (estimate):
 | S2 | `--cgroups=split` limits, SELinux `:Z` with the nested `export:ro` mount, preview permissions, nested `systemd-run`, a stop of the root unit stops the inner unit, journal commands, activity entries; the request path unit on the data directory with SELinux, the bridge as `www-data`, the app install | agent on the test VM (user starts it) |
 | S3 | CI build and sign by digest; host pulls; image size | agent (CI), agent on the VM |
 | S4 | Time and peak RSS per photo and of `evaluate` under load | user, host |
-| S5 | The driver with the production run flags: read-only root, cache reuse, unchanged lists compute nothing | agent, sandbox |
+| S5 | The driver with the production run flags: read-only root, index reuse, unchanged lists compute nothing | agent, sandbox |
 | S6 | Backtest pass or fail | user, host |
 
 ## 10. Open questions

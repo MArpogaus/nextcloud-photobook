@@ -1,7 +1,7 @@
 # Operations
 
-Host commands for step 1 (the backtest) and step 2 (the yearly run). The
-design and its reasons are in `docs/design.md`.
+Host commands for the index, step 1 (the backtest) and step 2 (the
+yearly run). The design and its reasons are in `docs/design.md`.
 
 ## Before you start
 
@@ -26,14 +26,13 @@ Edit the parameters with
 
 | Key | Meaning |
 |---|---|
-| `years` | Every year that a run may use: the book years and the years to select. A run embeds only the years that it needs. The first run embeds every photo, 40 to 80 min per year on the host. A later run embeds only new or changed photos. |
-| `embed` | Optional list of 4-digit years. After its own work, a run also embeds these years and computes their quality features, for years that the run did not use. A listed year needs rows in the manifest, but no favorites. Else the run exits 2 before any work. |
+| `years` | Every year that the index holds and a run may use: the book years and the years to select. A list of unique 4-digit years, else every target exits 2. The first `index` run embeds every photo of these years, 40 to 80 min per year on the host. A later run embeds only new or changed photos. |
 | `books.book_years` | Years with a printed book. Their favorites are the labels. |
 | `assisted.assisted_years` | Book years whose favorites came from these suggestions. They are no test years. A yearly run trains on them. In the backtest, they train only test years after them. |
 | `variants` | Variants that the backtest compares. A name has only the characters `a-z`, `0-9`, `_` and `-`. |
-| `variant` | Variant that the yearly run uses. The name rule of `variants` applies. |
-| `k` | Number of suggestions, at most 500. 0 gives 2 x the median book size, clipped to 200 to 500. |
-| `window` | Optional. First and last day per year, for example `2026: [2026-11-06, 2026-11-25]`. The year keeps only these photos, for a quick look at one trip. Set `trips.home` with it: a window holds no home photos. A windowed run reports the reused rows of the whole year, also those outside the window. |
+| `variant` | Variant that the collections use. The name rule of `variants` applies. |
+| `collections` | The collections that the target `collection <name>` picks. See "Collections" below. |
+| `window` | Optional. First and last day per year, for example `2026: [2026-11-06, 2026-11-25]`. The year keeps only these photos, also in `index`, for a quick look at one trip. Set `trips.home` with it: a window holds no home photos. |
 | `copies.cos` | Smallest cosine of two strict copies, a number in (0, 1]; the template sets 0.98. |
 | `trips` | Optional. Overrides the trip thresholds of the variants: `away_km` (50), `min_days` (2), `max_gap_days` (1), `cell_deg` (0.1) and `home` (`[lat, lon]`; empty estimates it per year). |
 
@@ -56,7 +55,52 @@ It never trains on the test year itself or on an assisted year after
 it. The backtest needs 2 test years. Each test year needs 2 training
 years with favorites that have a preview. For a first test, list only
 the 3 latest book years in both `years` and `book_years`: about one
-night of embedding. Later runs reuse the cache.
+night of embedding. Later runs reuse the index.
+
+## Collections
+
+A collection is one entry of `collections` in `params.yaml`. The target
+`collection <name>` picks its photos from the index and writes
+`select/<output>.*`. Each entry has exactly these keys:
+
+| Key | Meaning |
+|---|---|
+| `name` | Name of the collection, the argument of `collection <name>`. Only `a-z`, `0-9`, `_` and `-`. No two entries share a name. |
+| `filter` | `year: YYYY` takes the photos of one year. `trip: YYYY-MM-DD` takes the trip that holds that day, as the trips table shows it. The year must be in `years`. |
+| `size` | Number of picks, kept favorites included, at most 500. 0 gives 2 x the median book size, clipped to 200 to 500. Only a `year` filter accepts 0. |
+| `spread` | `variant` picks the way the variant says: one photo per moment, event or motive. `days` gives each day of the filter an equal share, one photo per moment or motive. |
+| `output` | Name of the output files `select/<output>.*`. The rule of `name` applies. No two entries share an output. |
+
+The template holds two collections:
+
+```yaml
+collections:
+  - name: book
+    filter: {year: 2026}
+    size: 0
+    spread: variant
+    output: '2026'
+  - name: trip
+    filter: {trip: 2026-11-06}
+    size: 40
+    spread: days
+    output: trip-2026-11-06
+```
+
+`book` is the yearly book. It writes the files of step 2. Keep its
+`output` equal to its year, because the app reads `select/<year>.*`.
+`trip` picks photos of one trip, spread over its days. Set its day to a
+day of a trip in `select/<year>.trips.txt`.
+
+Each collection ranks its whole year with the model of `variant`. Then
+it picks among the photos of its filter only. Favorites of the filter
+stay in the picks and count toward the size. A trip day can have fewer
+moments than its share. Its free places go to the best photos of
+other unused moments. A trip writes `select/<output>.txt`, `.json`,
+`.photos.tsv` and `.shown.tsv`. Its `.json` counts the picks per day.
+These cases exit 2 with a message: a day that no trip holds, and more
+than 500 favorites in the filter. A trip ends at the end of its year:
+a trip over New Year gives two collections, one per year.
 
 ## Places
 
@@ -86,10 +130,56 @@ position. Set what you know in the `trips` block of `params.yaml`:
 | Many 2-day trips to the same place | A commute or a weekend flat beyond 50 km | `away_km` above that distance |
 | A known trip missing | Its photos carry a position only every few days | `max_gap_days` 2 or 3 |
 
+## Index
+
+The target `index` fills `index.sqlite` in the state directory. It
+embeds and scores the new or changed photos of all years in `years`.
+`collection` and `evaluate` read the index only. When the index lacks a
+photo that they need, they exit 2 and count the photos per year.
+
+The index commits after each batch of 32 photos. `--deadline <s>` stops
+the run after the batch that passes the deadline. The deadline counts
+from the first batch, so each run indexes at least one batch. TERM
+finishes the current batch, commits and exits 0. The next run goes on
+there. The run
+prints the photos, the indexed photos and the photos to index. Then it
+prints a line every 30 s with the photos done, the rate and the minutes
+left.
+
+The one-off target `import-npz` moves the old cache files
+`embed/<year>.npz` and `quality/<year>.feather` into the index. It takes
+only rows of the current model hash and features version. The etag and
+the preview path of a row must match the manifest. Run it once after the
+update to this engine. Then delete `embed/` and `quality/` by hand.
+
+The units of rueckschau still call the targets `<year>` and
+`evaluate`. Until rueckschau calls `index` and `collection`, run the
+new targets by hand as the Nextcloud user. Set the variables of "Before
+you start" first. The block uses the flags of `rueckschau-run.sh`:
+
+```sh
+ID=$(ncu podman exec -u www-data nextcloud-app php occ config:system:get instanceid)
+STATE=$NCHOME/data/photosieve
+engine() {
+  ncu podman run --rm --cgroups=split --network=none --cap-drop=all \
+    --security-opt=no-new-privileges --read-only --tmpfs /tmp:size=256m \
+    --pids-limit=512 -e OMP_NUM_THREADS=3 -e HOME=/tmp \
+    -v "$NCHOME/data/data/appdata_$ID/preview:/previews:ro" \
+    -v "$STATE:/state:Z" -v "$STATE/export:/state/export:ro" "$IMAGE" "$@"
+}
+engine import-npz
+engine index --deadline 10800
+engine collection book
+```
+
+The engine reads the manifest of the last export. A run from the app
+exports a new manifest first. With this engine, its engine step then
+exits 2, because the target `<year>` is gone.
+
 ## Step 1: backtest
 
-The backtest runs for hours and holds a shutdown inhibitor, so the staged
-reboot waits.
+Run `index` first: the backtest reads the index only. The backtest
+holds a shutdown inhibitor, so the staged reboot waits.
 
 ```sh
 run0 systemd-run --unit=rueckschau-backtest --collect \
@@ -110,9 +200,7 @@ Open it again before each command below.
 | Stop | `run0 systemctl --machine=nextcloud@ --user stop rueckschau-run` |
 | Read the result | `ncu sh -c 'cat ~/data/photosieve/evaluate/*.txt'` |
 
-The embed step prints the photos that it reuses and embeds. Then it
-prints a line every 30 s with the photos done, the rate and the minutes
-left. The last log line starts with `rueckschau: done evaluate`. Each
+The last log line starts with `rueckschau: done evaluate`. Each
 variant has a table with the preview coverage per test year, the recall
 of the model and of 3 baselines, and the verdict. The variant `motive`
 also has the measures `near@0.80`, `near@0.85`, `near@0.90` and `events`
@@ -122,16 +210,16 @@ per moment or motive (`moment`, `event`, `motive`) can pass. A stop
 sends TERM to the script only (`KillMode=mixed`). With the default
 `KillMode`, TERM also ends the podman client, and the container keeps
 running. The script stops the container and exits only when it is gone.
-The stop takes up to 30 s, because the engine does not handle TERM and
+The stop takes up to 30 s, because `evaluate` does not handle TERM and
 podman kills it after 30 s. No second run can start until then, also
-during start-up. A stopped run keeps the embedded photos up to the last
-checkpoint, at most 10 minutes before the stop. The next run resumes
-there. The quality step has no checkpoint.
+during start-up. Only the target `index` handles TERM.
 
 ## Step 2: yearly run
 
-Step 2 needs the units of the install guide.
-Each year, add the new year to `years`. After the print of the book, add
+Step 2 needs the units of the install guide. Until rueckschau calls the
+new targets, run `index` and `collection book` by hand (see "Index").
+Each year, add the new year to `years` and set it in the filter and the
+output of the collection `book`. After the print of the book, add
 the year to `book_years`. Its favorites came from these suggestions, so
 also add it to `assisted_years`. Else the next backtest tests on years
 that the tool helped to pick. An assisted year is no test year.
@@ -160,7 +248,7 @@ a member of a group. The app must not delete a favorite.
 photos without a preview; backfill them with `occ preview:generate-all`, then run
 the year again. Review the suggestions in Memories, Tags,
 `rueckschau-<year>`, and mark the photos for the book as favorites. A
-second run changes the tag only after new photos, a new K or a new
+second run changes the tag only after new photos, a new size or a new
 variant. After the book, remove the tag. Find its id with
 `ncu podman exec -u www-data nextcloud-app php occ tag:list`. Then run
 `ncu podman exec -u www-data nextcloud-app php occ tag:delete <id>`.
