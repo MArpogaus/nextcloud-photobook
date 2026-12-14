@@ -44,6 +44,10 @@ once, through the Ansible role of step 4.
 
 ### 1. Index (photosieve)
 
+Done 2026-12-14, in the pull request `cloud/index-collections` to `dev`.
+The index also takes the `window` of a year. Rows of deleted photos
+stay. `import-npz` leaves the old files in place.
+
 - One SQLite database `index.sqlite` in the state directory. One row
   per photo, keyed by fileid: etag, preview path, model hash, features
   version, embedding (float32 blob), quality features.
@@ -61,6 +65,11 @@ once, through the Ansible role of step 4.
   `CHECKPOINT_SECONDS` go away. The `embed` parameter goes away.
 
 ### 2. Collections (photosieve)
+
+Done 2026-12-14, in the same pull request. The schema is in
+`docs/operations.md`. The parameter `k` went away: the size of a
+collection replaces it. Until step 3, the units call the target
+`<year>`, which the engine no longer has.
 
 - The target `collection <name>` replaces the year target. The
   collections are entries of `params.yaml`: name, filter, size, spread
@@ -142,6 +151,11 @@ is for development only.
   - Tests: the generator scrambles the dates of a share of photos, with
     its own random stream and unchanged output by default. Copies land in
     their true moment. Wrong placements stay under the calibrated share.
+- **Trips over New Year.** Trip detection runs per year, so such a trip
+  splits into two collections. Detect over the neighbouring year when a
+  trip touches the year edge.
+- **Prune the index.** Delete the rows of photos that left the manifest.
+  They cost disk space only.
 - **Eyes check.** Face Landmarker blink scores on Recognize face boxes.
   It needs 3 to 5 more examples from the user and a read-only measure
   on the host before it changes picks.
