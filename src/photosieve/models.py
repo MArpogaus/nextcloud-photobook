@@ -840,6 +840,78 @@ def trip_summary(meta: pd.DataFrame, ids: np.ndarray, config: dict) -> dict:
     }
 
 
+@dataclass
+class Ranked:
+    """One year scored by the taste model, with its moments, trips and events.
+
+    Attributes
+    ----------
+    target : YearData
+        The ranked year.
+    ranker : Ranker
+        The model, fitted on the training years.
+    k : int
+        The default K of the training years (see :func:`default_k`).
+    moment : np.ndarray
+        Moment label per row of ``target``.
+    score : np.ndarray
+        Score per row.
+    trips : pd.DataFrame
+        The trips of the year (see :func:`photosieve.trips.detect`).
+    event : np.ndarray
+        Event label per row (see :func:`photosieve.trips.events`).
+    group : np.ndarray
+        Moment or motive label per row (see :func:`groups`).
+    """
+
+    target: YearData
+    ranker: Ranker
+    k: int
+    moment: np.ndarray
+    score: np.ndarray
+    trips: pd.DataFrame
+    event: np.ndarray
+    group: np.ndarray
+
+
+def rank(
+    years: dict[int, YearData], year: int, book_years: list[int], config: dict
+) -> Ranked:
+    """Fit the model on the latest book years before ``year`` and score ``year``.
+
+    Parameters
+    ----------
+    years : dict[int, YearData]
+        Loaded years; must hold ``year`` and its training years.
+    year : int
+        Year to rank.
+    book_years : list[int]
+        Years with a finished book.
+    config : dict
+        Variant config (see :func:`plan`).
+
+    Returns
+    -------
+    Ranked
+        The scores and the structure of the year.
+
+    Raises
+    ------
+    ValueError
+        If :func:`check_training` fails.
+    """
+    names = training_years(year, book_years, int(config["train"]["n_years"]))
+    train = [years[n] for n in names]
+    check_training(names, _labeled(train))
+    target = years[year]
+    ranker = fit(train, config)
+    moment, score = ranker.score(target.meta, target.emb)
+    found = detect(target.meta, TripRule.from_config(config))
+    event = events(target.meta, found)
+    group = groups(ranker, target.fileid, target.emb, moment, event)
+    return Ranked(target, ranker, default_k(train), moment, score, found, event, group)
+
+
 def plan(
     years: dict[int, YearData],
     year: int,
@@ -878,18 +950,13 @@ def plan(
     ValueError
         If :func:`check_training` or :func:`check_target` fails.
     """
-    names = training_years(year, book_years, int(config["train"]["n_years"]))
-    train = [years[n] for n in names]
-    check_training(names, _labeled(train))
     target = years[year]
-    k = k or default_k(train)
     keep = target.fileid[target.favorite]
     check_target(year, k, len(keep))
-    ranker = fit(train, config)
-    moment, score = ranker.score(target.meta, target.emb)
-    found = detect(target.meta, TripRule.from_config(config))
-    event = events(target.meta, found)
-    group = groups(ranker, target.fileid, target.emb, moment, event)
+    ranked = rank(years, year, book_years, config)
+    ranker, moment, score = ranked.ranker, ranked.moment, ranked.score
+    group, event, found = ranked.group, ranked.event, ranked.trips
+    k = k or ranked.k
     ids, slots = choose_slots(
         ranker, target.meta, score, group, event, k, config, keep, year
     )
