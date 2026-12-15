@@ -4,7 +4,7 @@
  "filter": "year",
  "year": 2024,
  "spread": "variant",
- "k": 200,
+ "size": 200,
  "selected": 16,
  "favorites": 5,
  "kept_favorites": 5,

@@ -208,7 +208,7 @@ def pick(
         "filter": collection.filter,
         "year": year,
         "spread": collection.spread,
-        "k": collection.size,
+        "size": collection.size,
         "selected": len(ids),
         "favorites": int((rows & target.favorite).sum()),
         "kept_favorites": int(np.isin(ids, target.fileid[target.favorite]).sum()),
