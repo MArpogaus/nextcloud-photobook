@@ -28,7 +28,7 @@ import pandas as pd
 import yaml
 
 from photosieve import index
-from photosieve.collection import Collection, find, pick
+from photosieve.collection import NAME, Collection, find, pick
 from photosieve.copies import copies
 from photosieve.data import read_manifest, split_year, year_rows
 from photosieve.features import make_embedder
@@ -44,7 +44,6 @@ from photosieve.transparency import write_shown
 from photosieve.trips import table, with_overrides
 
 # %% Globals
-VARIANT = re.compile(r"[a-z0-9_-]+")
 CONTRACT = 1
 
 
@@ -150,7 +149,7 @@ def _check_copies(params: dict) -> None:
 
 
 def _check_names(names: list) -> None:
-    bad = [n for n in names if not VARIANT.fullmatch(str(n))]
+    bad = [n for n in names if not NAME.fullmatch(str(n))]
     if bad:
         raise ValueError(f"bad variant name {bad[0]!r}")
 
@@ -180,13 +179,10 @@ def _write(
     ids: np.ndarray,
     summary: dict,
     photos: pd.DataFrame,
-    extra: dict[str, Callable[[Path], None]],
 ) -> None:
     out.mkdir(parents=True, exist_ok=True)
     (out / f"{name}.txt").write_text("".join(f"{i}\n" for i in ids))
     (out / f"{name}.json").write_text(json.dumps(summary, indent=1))
-    for suffix, write in extra.items():
-        write(out / f"{name}.{suffix}")
     photos.to_csv(out / f"{name}.photos.tsv", sep="\t", index=False)
     slot = photos.set_index("fileid")["slot"]
     write_shown(
@@ -359,12 +355,15 @@ def select_collection(
     ids, summary, photos = pick(years, year, collection, books, config)
     summary = {"variant": params["variant"], **summary}
     trips = table(year, summary["trips"], summary["outside_trips"])
-    extra = {"trips.txt": lambda path: path.write_text(trips + "\n")}
+    same = None
     if collection.filter == "year":
         target = years[year]
         same = copies(target.meta, target.emb, params["copies"]["cos"])
-        extra["copies.tsv"] = lambda path: same.to_csv(path, sep="\t", index=False)
-    _write(state / "select", f"{year}-{collection.name}", ids, summary, photos, extra)
+    out, name = state / "select", f"{year}-{collection.name}"
+    _write(out, name, ids, summary, photos)
+    (out / f"{name}.trips.txt").write_text(trips + "\n")
+    if same is not None:
+        same.to_csv(out / f"{name}.copies.tsv", sep="\t", index=False)
     print(
         f"collection {collection.name} {year}: {summary['selected']} of "
         f"{summary['ranked']} photos, {summary['kept_favorites']} of "
