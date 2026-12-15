@@ -228,7 +228,7 @@ class TestSelectCollection:
 
 
 class TestContract:
-    """The target contract prints the version of the targets and the files."""
+    """The target contract prints the contract number."""
 
     def test_contract_prints_the_version(self, tmp_path, monkeypatch, capsys):
         """It needs no params, no manifest and no index."""

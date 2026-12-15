@@ -127,9 +127,9 @@ The image entry point checks `params.yaml` and the manifest in `/state`
 and runs `python -m photosieve.run <target>` there. Only the target
 `contract` runs without both. The targets are `index [--deadline <s>]`,
 `collection <name> <year>`, `evaluate`, the one-off `import-npz` and
-`contract`. `contract` prints the version of the targets and the output
-files, so that the adapter can check it before a run. The driver reads
-`params/` from the image directory and writes into `/state`.
+`contract`. `contract` prints the contract number (3.1), so that the
+adapter can check it before a run. The driver reads `params/` from the
+image directory and writes into `/state`.
 `/state/params.yaml` holds the host values (template: `params.yaml`):
 `years` (every year that the index holds and a run may use),
 `books.book_years`, `assisted.assisted_years`, `variants`, `variant` and

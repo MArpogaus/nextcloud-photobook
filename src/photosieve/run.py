@@ -5,7 +5,7 @@
 target ``index`` embeds and scores the new or changed photos of the years
 in ``years``. ``collection <name> <year>`` and ``evaluate`` only read the
 index. ``import-npz`` moves the rows of the old cache files into the index.
-``contract`` prints the version of the targets and the output files.
+``contract`` prints the contract number.
 """
 
 # %% Imports
@@ -527,7 +527,7 @@ def main(argv: list[str] | None = None) -> int:
     chosen.add_argument("name", help="name of an entry of collections")
     chosen.add_argument("year", type=_year, help="year of the photos")
     targets.add_parser("evaluate", help="run the backtest")
-    targets.add_parser("contract", help="print the version of the targets")
+    targets.add_parser("contract", help="print the contract number")
     args = parser.parse_args(argv)
     if args.target == "contract":
         print(CONTRACT)
