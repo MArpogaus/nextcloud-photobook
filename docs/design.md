@@ -90,10 +90,16 @@ The contract between the engine and its adapter is the fixture in
 `test/golden/`. It holds the manifest rows of the selected photos, the
 files of one small run and the evaluate report. `read_manifest` checks
 the field count and the value of each field. It cannot see two swapped
-columns of one type. The column list is the version:
-`test/golden/columns.txt` names the columns in order, and the adapter
-keeps a copy that its export query must match. A change of a column
+columns of one type. The column list is the version of the manifest.
+`test/golden/columns.txt` names the columns in order. The adapter keeps
+a copy that its export query must match. A change of a column
 changes the golden files in the same commit.
+
+`test/golden/contract.txt` holds the contract number. The number is the
+version of the targets and of the names of the output files. The target
+`contract` prints it. A change of a target or of a file name raises the
+number in the same commit. The adapter keeps a copy and stops before the
+export when the numbers differ.
 
 ### 3.2 Engine
 
@@ -115,7 +121,8 @@ Python package `photosieve` with a small driver. Layout:
   (image values), `params/<variant>.yaml`.
 
 The image entry point checks `params.yaml` and the manifest in `/state`
-and runs `python -m photosieve.run <target>` there. The targets are
+and runs `python -m photosieve.run <target>` there. Only the target
+`contract` runs without both. The targets are
 `index [--deadline <s>]`, `collection <name> <year>`, `evaluate`, the
 one-off `import-npz` and `contract`. `contract` prints the version of
 the targets and the output files, so that the adapter can check it
