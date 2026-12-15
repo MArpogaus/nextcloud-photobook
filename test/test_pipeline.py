@@ -266,7 +266,11 @@ def test_assisted_years_reach_the_backtest(library, tmp_path):
         (("index", "--deadline", "0"), {}, "not a positive number of seconds: 0"),
         (("index",), {"years": [2023, 2023]}, "years must be a list of unique 4-digit"),
         (("import-npz",), {"years": "2023"}, "years must be a list of unique 4-digit"),
-        (BOOK, {"collections": None}, "collections must be a list of entries"),
+        (
+            BOOK,
+            {"collections": None},
+            "collections must be a list of entries; template: params.yaml of the image",
+        ),
         (BOOK, {"variant": "../x"}, "bad variant name '../x'"),
         (("evaluate",), {"variants": ["moment", "../x"]}, "bad variant name '../x'"),
         (BOOK, {"variant": "moment/../x"}, "bad variant name 'moment/../x'"),

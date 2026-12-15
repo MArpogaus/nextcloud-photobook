@@ -145,7 +145,9 @@ def find(params: dict, name: str) -> Collection:
     """
     block = params.get("collections")
     if not isinstance(block, list) or not block:
-        raise ValueError("collections must be a list of entries")
+        raise ValueError(
+            "collections must be a list of entries; template: params.yaml of the image"
+        )
     found = [_entry(entry) for entry in block]
     names = [c.name for c in found]
     twice = sorted({n for n in names if names.count(n) > 1})
