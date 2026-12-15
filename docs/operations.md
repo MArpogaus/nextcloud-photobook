@@ -157,10 +157,10 @@ and `quality/` by hand.
 
 A run of rueckschau starts `index` first. A year run then starts
 `collection year <year>` and `collection trips <year>`. Step 1 starts
-`evaluate`. Run `import-npz` once by hand as the Nextcloud user, before
-the first run with this engine. Set the variables of "Before you start"
-first. The block uses the flags of
-`rueckschau-run.sh`:
+`evaluate`. When the state holds the folders `embed/` and `quality/`,
+run `import-npz` once by hand as the Nextcloud user before the next run.
+Set the variables of "Before you start" first. The block uses the flags
+of `rueckschau-run.sh`:
 
 ```sh
 ID=$(ncu podman exec -u www-data nextcloud-app php occ config:system:get instanceid)
