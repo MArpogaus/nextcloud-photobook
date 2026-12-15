@@ -203,11 +203,7 @@ class TestBacktest:
         assert "fail" in metrics.report("topk", result)
 
     def test_k_counts_favorites_without_preview(self, years, library, monkeypatch):
-        """K is the book size, favorites without a preview included.
-
-        Symptom of the fixed regression: K counted only the favorites with a
-        preview, so a year with missing previews got a smaller K than its book.
-        """
+        """K is the favorite count of the test year, with or without a preview."""
         _, truth = library
         year = truth["years"][-1]
         target = dataclasses.replace(
