@@ -23,6 +23,12 @@ directory) installs from the repository
 
 Edit the parameters with
 `run0 -u nextcloud vi /var/services/nextcloud/data/photosieve/params.yaml`.
+To compare them with the template of an image, print the template:
+
+```sh
+ncu podman run --rm --network=none --cap-drop=all --read-only \
+  --entrypoint cat "$IMAGE" /opt/photosieve/params.yaml
+```
 
 | Key | Meaning |
 |---|---|
