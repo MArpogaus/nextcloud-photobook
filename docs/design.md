@@ -8,18 +8,19 @@ command-level details, not this file. Background research with sources:
 
 ## 1. Problem
 
-Once a year the user wants 200 to 500 suggestions from the 6,000 to
-12,000 photos of that year. The suggestions are a start for albums of
-the year and of its trips. The user collects the photos of a printed
-book in an album. The user marks the photos that they like as Nextcloud
-favorites. The favorites of earlier years are the training labels.
-See `docs/operations.md` for `book_years` and `assisted_years`.
+Once a year the user wants suggestions from the 6,000 to 12,000 photos
+of that year. They are up to 500 for the year and a set for each trip.
+The suggestions are a start for albums of the year and of its trips. The
+user collects the photos of a printed book in an album. The user marks
+the photos that they like as Nextcloud favorites. The favorites of
+earlier years are the training labels. See `docs/operations.md` for
+`book_years` and `assisted_years`.
 
 ### Requirements
 
 | ID | Requirement |
 |---|---|
-| R1 | For year Y and Nextcloud user U, rank the photos of Y and suggest the size of each collection (200 to 500 for the year). The time range is the calendar year of `datetaken`. |
+| R1 | For year Y and Nextcloud user U, rank the photos of Y and suggest the size of each collection (1 to 500 for the year). The time range is the calendar year of `datetaken`. |
 | R2 | Learn the user's taste from the favorites of earlier book years. |
 | R3 | Never change favorites. A favorite is a photo that the user likes. |
 | R4 | Run on the existing host: Nextcloud 35 pod, rootless Podman, Ansible, Fedora CoreOS with SELinux, CPU only, memory ceilings. |

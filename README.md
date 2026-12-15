@@ -4,12 +4,12 @@
 
 ## About The Project
 
-Once a year the engine suggests 200 to 500 of the 6,000 to 12,000
-photos of a year. The suggestions are a start for albums of the year
-and of its trips. They learn from the favorites, the photos that the
-user likes. They appear in Memories as the restricted tag
-`rueckschau-<year>` and as albums in the Photos app. The engine never
-changes a favorite.
+Once a year the engine suggests photos from the 6,000 to 12,000 photos
+of a year. They are up to 500 for the year and a set for each trip.
+The suggestions are a start for albums of the year and of its trips.
+They learn from the favorites, the photos that the user likes. They
+appear in Memories as the restricted tag `rueckschau-<year>` and as
+albums in the Photos app. The engine never changes a favorite.
 
 - The engine (`src/photosieve`) runs in a
   container without network or capabilities. It embeds the 1024 previews
