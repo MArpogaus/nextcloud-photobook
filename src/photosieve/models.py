@@ -312,7 +312,7 @@ def training_years(year: int, book_years: list[int], n_years: int) -> list[int]:
     year : int
         Year to rank.
     book_years : list[int]
-        Years with a finished book.
+        Years with complete favorites.
     n_years : int
         Most training years.
 
@@ -864,9 +864,9 @@ def rank(
     year : int
         Year to rank.
     book_years : list[int]
-        Years with a finished book.
+        Years with complete favorites.
     config : dict
-        Variant config (see :func:`plan`).
+        Variant config, the content of ``params/<variant>.yaml``.
 
     Returns
     -------
