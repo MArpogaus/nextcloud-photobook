@@ -244,8 +244,9 @@ a member of a group. The app must not delete a favorite.
 the photos without a preview. Backfill them with
 `occ preview:generate-all`, then run the year again. Review the
 suggestions in Memories, in the tag `rueckschau-<year>` and in the
-albums. Mark the photos that you like as favorites. Put the photos of a
-book in an album of your own. A second run changes the tag only after
-new photos, a new size or a new variant. After the book, remove the tag. Find its id with
+albums. Mark the photos that you like as favorites. Each run resets the
+albums of the app, so put the photos of a book in an album of your own.
+A second run changes the tag only after new photos, a new size or a new
+variant. When you do not need the tag, remove it. Find its id with
 `ncu podman exec -u www-data nextcloud-app php occ tag:list`. Then run
 `ncu podman exec -u www-data nextcloud-app php occ tag:delete <id>`.
