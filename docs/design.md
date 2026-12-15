@@ -479,7 +479,7 @@ slower (estimate):
 
 | Failure | Handling |
 |---|---|
-| Preview missing | listed in `select/<Y>.json`; backfill (6), re-run |
+| Preview missing | listed in `select/<year>-year.json`; backfill (6), re-run |
 | No EXIF date | wrong year; S1 counts |
 | Fewer than 2 test years | no backtest; reported |
 | No positives | engine stops |

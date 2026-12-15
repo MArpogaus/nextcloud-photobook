@@ -136,7 +136,7 @@ is for development only.
     its own random stream and unchanged output by default. Copies land in
     their true moment. Wrong placements stay under the calibrated share.
 - **Trips over New Year.** Trip detection runs per year, so such a trip
-  splits into two collections. Detect over the neighbouring year when a
+  splits into two trips. Detect over the neighbouring year when a
   trip touches the year edge.
 - **Albums of days out.** A filter `events` for the days outside trips
   with many photos, such as a party or a day out, with one album each.
@@ -184,4 +184,5 @@ AppAPI and Talk. Where no app gives a pattern, the defensive default:
 - `image-builder-action` resolves each `FROM` tag itself and refuses a
   `tag@digest` reference.
 - A window holds no home photos, so the trips table of a window needs
-  `trips.home`. The selection does not use the trips.
+  `trips.home`. The collection `trips` and the variant `event` use the
+  trips.
