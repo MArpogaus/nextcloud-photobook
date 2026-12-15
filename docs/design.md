@@ -97,10 +97,12 @@ a copy that its export query must match. A change of a column
 changes the golden files in the same commit.
 
 `test/golden/contract.txt` holds the contract number. The number is the
-version of the targets and of the names of the output files. The target
-`contract` prints it. A change of a target or of a file name raises the
-number in the same commit. The adapter keeps a copy and stops before the
-export when the numbers differ.
+version of the targets, of the names of the output files and of the
+largest `size`. The target `contract` prints it. A change of a target,
+of a file name or of the largest `size` raises the number in the same
+commit. The adapter keeps a copy and stops before the export when the
+numbers differ. It also caps the picks of the year at the largest
+`size`.
 
 ### 3.2 Engine
 

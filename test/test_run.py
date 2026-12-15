@@ -16,7 +16,7 @@ import pytest
 import yaml
 from conftest import FEATURES, MODEL, REPO, variant
 
-from photosieve import data, features, index, run
+from photosieve import data, features, index, models, run
 from photosieve.collection import Collection
 
 WAIT = 60
@@ -240,6 +240,10 @@ class TestContract:
         """golden/contract.txt holds the contract that rueckschau checks."""
         golden = REPO / "test" / "golden" / "contract.txt"
         assert golden.read_text() == f"{run.CONTRACT}\n"
+
+    def test_largest_size_is_part_of_the_contract(self):
+        """The adapter caps the year picks at the largest size of contract 1."""
+        assert (run.CONTRACT, models.K_MAX) == (1, 500)
 
 
 class TestIndexWindow:
