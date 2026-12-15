@@ -1,10 +1,8 @@
 # photosieve: design
 
-Status: final after 3 review rounds, 2026-12-12. The review loop stopped
-at the cap of 3 rounds. The code and its tests (S5) settle the
-command-level details, not this file. Background research with sources:
-`docs/research/` (notes of the research phase). Host commands:
-`docs/operations.md`.
+The code and its tests (S5) settle the command-level details, not this
+file. Background research with sources: `docs/research/` (notes of the
+research phase). Host commands: `docs/operations.md`.
 
 ## 1. Problem
 
