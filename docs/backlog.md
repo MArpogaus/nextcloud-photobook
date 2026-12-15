@@ -49,48 +49,19 @@ once, through the Ansible role of step 4.
 ### 1. Index (photosieve)
 
 Done 2026-12-14, in the pull request `cloud/index-collections` to `dev`.
-The index also takes the `window` of a year. Rows of deleted photos
-stay. `import-npz` leaves the old files in place.
-
-- One SQLite database `index.sqlite` in the state directory. One row
-  per photo, keyed by fileid: etag, preview path, model hash, features
-  version, embedding (float32 blob), quality features.
-- A changed etag or preview replaces the row. A photo whose date moves
-  to another year keeps its row.
-- A new target `index` embeds and scores the new or changed photos of
-  all years in `years`. It commits after each batch. A deadline in
-  seconds stops it cleanly; the next run goes on.
-- On SIGTERM the engine finishes the batch, commits and exits 0.
-- A year and `evaluate` only read the index. A photo without a row
-  fails the run with exit 2 and names the count. The run does not
-  embed.
-- A one-off command `import-npz` moves the rows of `embed/<year>.npz`
-  and `quality/<year>.feather` into the database. The npz code and
-  `CHECKPOINT_SECONDS` go away. The `embed` parameter goes away.
+`docs/design.md` 3.2 and the section "Index" of `docs/operations.md`
+describe it.
 
 ### 2. Collections (photosieve)
 
-Done 2026-12-15, in the same pull request. The schema is in
-`docs/operations.md`.
-
-- The target `collection <name> <year>` replaces the year target. The
-  year comes from the run, so `params.yaml` holds it only in `years`.
-  The collections are entries of `params.yaml`: name, filter, size and
-  spread. The files are `select/<year>-<name>.*`.
-- First two collections: `year` (the whole year, spread `variant`) and
-  `trips` (each trip on its own, size 40 per trip, spread `days`).
-- No size 0 and no limit on the favorites. A part with more favorites
-  than the size picks among its favorites only.
-- The target `contract` prints the version of the targets and the
-  files. The run script of rueckschau checks it before the export.
+Done 2026-12-15, in the same pull request. `docs/design.md` 3.1 and 3.3
+and the section "Collections" of `docs/operations.md` describe it.
 
 ### 3. Units (rueckschau)
 
 A first part is in the pull request `cloud/collection-targets` of
-rueckschau. Its run script checks the contract, then starts `index`. A
-year run then starts the collections `year` and `trips`, and step 1
-starts `evaluate`. The albums `Reise <start> bis <end>` come from the
-collection `trips`. The units and the targets of the app stay.
+rueckschau: its run script uses the targets of steps 1 and 2. The units
+and the targets of the app stay.
 
 - All units run in the systemd manager of the service user. No root
   units, no `/etc/rueckschau.env`, no `--machine=` hops.
