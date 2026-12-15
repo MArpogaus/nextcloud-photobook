@@ -4,8 +4,8 @@
 
 ## About The Project
 
-Once a year the engine suggests photos from the 6,000 to 12,000 photos
-of a year. They are up to 500 for the year and a set for each trip.
+Once a year the engine reads the 6,000 to 12,000 photos of a year. It
+suggests up to 500 photos for the year and a set for each trip.
 The suggestions are a start for albums of the year and of its trips.
 They learn from the favorites, the photos that the user likes. They
 appear in Memories as the restricted tag `rueckschau-<year>` and as

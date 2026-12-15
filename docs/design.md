@@ -9,7 +9,8 @@ command-level details, not this file. Background research with sources:
 ## 1. Problem
 
 Once a year the user wants suggestions from the 6,000 to 12,000 photos
-of that year. They are up to 500 for the year and a set for each trip.
+of that year. The user wants up to 500 for the year and a set for each
+trip.
 The suggestions are a start for albums of the year and of its trips. The
 user collects the photos of a printed book in an album. The user marks
 the photos that they like as Nextcloud favorites. The favorites of
