@@ -156,11 +156,12 @@ class TestPick:
         years, books, year, config, found = setting
         target = years[year]
         inside = target.fileid[target.favorite & (_trip(years, year, found) >= 0)]
-        ids, summary, _ = pick(
+        ids, summary, table = pick(
             years, year, Collection("t", "trips", 12, "days"), books, config
         )
         assert summary["kept_favorites"] == summary["favorites"] == len(inside)
         assert set(inside) <= set(ids)
+        assert (table[table["fileid"].isin(inside)]["slot"] == "kept").all()
 
     @pytest.mark.parametrize("filter_", ["year", "trips"])
     def test_more_favorites_than_size_pick_among_them(self, setting, filter_):
@@ -177,7 +178,9 @@ class TestPick:
             liked, year, Collection("c", filter_, 2, "variant"), books, config
         )
         assert set(ids) <= set(target.fileid[favorite])
-        assert summary["kept_favorites"] == summary["selected"] == len(ids) > 0
+        parts = 1 if filter_ == "year" else len(summary["trips"])
+        assert 0 < len(ids) <= 2 * parts < len(low)
+        assert summary["kept_favorites"] == summary["selected"] == len(ids)
         assert summary["favorites"] == len(low)
         picked = table[table["slot"] != "empty"]
         assert (picked["slot"] == "kept").all()
