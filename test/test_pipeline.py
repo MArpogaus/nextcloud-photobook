@@ -124,7 +124,7 @@ def _select(state, name):
 
 
 def test_select_writes_manifest_ids(run):
-    """The book holds at most 500 ids, all from the manifest."""
+    """The year collection holds at most 500 ids, all from the manifest."""
     year = run.truth["years"][-1]
     out = _book(run)
     assert f"collection year {year}: " in out
