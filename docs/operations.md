@@ -146,14 +146,14 @@ left.
 The one-off target `import-npz` moves the old cache files
 `embed/<year>.npz` and `quality/<year>.feather` into the index. It takes
 only rows of the current model hash and features version. The etag and
-the preview path of a row must match the manifest. Run it once after the
-update to this engine. Then delete `embed/` and `quality/` by hand.
+the preview path of a row must match the manifest. Then delete `embed/`
+and `quality/` by hand.
 
 A run of rueckschau starts `index` first. A year run then starts
 `collection year <year>` and `collection trips <year>`. Step 1 starts
-`evaluate`. Run `import-npz` by hand
-as the Nextcloud user, before the first run with this engine. Set the
-variables of "Before you start" first. The block uses the flags of
+`evaluate`. Run `import-npz` once by hand as the Nextcloud user, before
+the first run with this engine. Set the variables of "Before you start"
+first. The block uses the flags of
 `rueckschau-run.sh`:
 
 ```sh
@@ -174,8 +174,7 @@ runs other targets by hand, for example `engine collection trips 2026`.
 
 ## Step 1: backtest
 
-Run `index` first: the backtest reads the index only. The backtest
-holds a shutdown inhibitor, so the staged reboot waits.
+The backtest holds a shutdown inhibitor, so the staged reboot waits.
 
 ```sh
 run0 systemd-run --unit=rueckschau-backtest --collect \

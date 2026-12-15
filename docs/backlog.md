@@ -71,15 +71,14 @@ stay. `import-npz` leaves the old files in place.
 ### 2. Collections (photosieve)
 
 Done 2026-12-15, in the same pull request. The schema is in
-`docs/operations.md`. The parameter `k` went away: the size of a
-collection replaces it.
+`docs/operations.md`.
 
 - The target `collection <name> <year>` replaces the year target. The
   year comes from the run, so `params.yaml` holds it only in `years`.
   The collections are entries of `params.yaml`: name, filter, size and
   spread. The files are `select/<year>-<name>.*`.
-- First two collections: `year` (the former selection) and `trips` (one
-  pick per trip of the year). The output files keep their columns.
+- First two collections: `year` (the whole year, spread `variant`) and
+  `trips` (each trip on its own, size 40 per trip, spread `days`).
 - No size 0 and no limit on the favorites. A part with more favorites
   than the size picks among its favorites only.
 - The target `contract` prints the version of the targets and the
