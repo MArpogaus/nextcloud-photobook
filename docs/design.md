@@ -222,10 +222,9 @@ size then holds per trip.
 Each collection ranks its whole year with the variant `variant` (4.2).
 Then it picks in each part of its filter. The spread `variant` picks the
 way the variant says. For the filter `year` this is the yearly
-selection. The
-spread `days` gives each day of a part an equal share of the size. It
-picks at most one photo per moment or motive. Places that a day cannot
-fill go to the best photos of other unused moments.
+selection. The spread `days` gives each day of a part an equal share of
+the size. It picks at most one photo per moment or motive. Places that a
+day cannot fill go to the best photos of other unused moments.
 
 A favorite is a photo that the user likes. Not every favorite goes into
 a book, and a book can hold other photos. The user collects the photos
