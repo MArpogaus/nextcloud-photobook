@@ -30,8 +30,8 @@ The tests of the Nextcloud app and the host scripts are in the
 | `test_data.py` | Manifest validation, split determinism, preview paths, year loading |
 | `test_features.py` | dHash, sharpness and exposure, embedders, sha256 check, unreadable previews, the features of one batch |
 | `test_index.py` | One row per photo, current rows, replaced rows, retried unreadable previews, whole batches on a stop, read-only readers, year loading, `import-npz` |
-| `test_collection.py` | The `collections` schema, the book equals the yearly plan, trips pick their own days with equal shares, kept favorites, filter errors |
-| `test_models.py` | Moments, rule recovery, PU mask, training years, K, selection, plan |
+| `test_collection.py` | The `collections` schema, the year keeps its favorites, the trips pick in each trip with equal day shares, more favorites than the size, a year without trips, one summary schema |
+| `test_models.py` | Moments, rule recovery, PU mask, training years, selection, the yearly picks |
 | `test_metrics.py` | Recall, baselines, test years, label-leak guard, backtest pass and fail, the measures of the motive variant |
 | `test_pyproject.py` | The build pins: `[build-system]` and the `build` group agree |
 | `test_simulations.py` | Regeneration, the bytes with trips, the planted favorites, planted trips that leave the other photos |
@@ -41,9 +41,9 @@ The tests of the Nextcloud app and the host scripts are in the
 | `test_transparency.py` | The photos table covers every photo; the shown file only grows |
 | `test_copies.py` | The strict-copy groups: link rule, keeper, order, blocks |
 | `test_trips.py` | Distances, home, trip detection on planted trips, events, the quota exponent and limits, the event selection, `params.yaml` overrides |
-| `test_pipeline.py` | S5: the driver through the entry point: index, the book and a trip, a rerun that indexes nothing, evaluate, `import-npz`, a deadline, config checks (target, collection, variant name, size, assisted years), photos without an index row |
+| `test_pipeline.py` | S5: the driver through the entry point: index, the year and the trips, a rerun that indexes nothing, evaluate, `import-npz`, a deadline, config checks (target, collection, variant name, size, assisted years), photos without an index row |
 | `test_golden.py` | The golden files of `test/golden/`: manifest rows of the selected photos, the outputs and the evaluate report of one small run and the manifest reader |
-| `test_run.py` | The checks of the driver, the split and index window, the deadline, SIGTERM in a real index process, the exit code of a filter error |
+| `test_run.py` | The checks of the driver, the split and index window, the deadline, SIGTERM in a real index process, the files of a collection, the target `contract` |
 
 ## Reference numbers
 

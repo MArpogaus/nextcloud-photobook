@@ -2,18 +2,19 @@
 """Collections: named selections that read the index in different ways.
 
 A collection is one entry of ``collections`` in ``params.yaml``: a name, a
-filter, a size, a spread rule and an output name. The filter ``year`` takes
-the photos of one year. The filter ``trip`` takes the photos of the trip
-that holds one day. The spread rule ``variant`` picks the way the variant
-of the run says. The rule ``days`` gives each day of the filter an equal
-share of the size, one photo per moment or motive. Favorites of the filter
-stay in the picks and count toward the size.
+filter, a size and a spread rule. The target ``collection <name> <year>``
+picks among the photos of one year. The filter ``year`` takes all photos
+of the year. The filter ``trips`` takes each trip of the year on its own,
+and the size then holds per trip. The spread rule ``variant`` picks the way
+the variant of the run says. The rule ``days`` gives each day an equal
+share of the size, one photo per moment or motive. Favorites stay in the
+picks and count toward the size. A filter with more favorites than the
+size picks among its favorites only.
 """
 
 # %% Imports
 import re
 from dataclasses import dataclass
-from datetime import date
 
 import numpy as np
 import pandas as pd
@@ -23,20 +24,21 @@ from photosieve.models import (
     K_MAX,
     Ranked,
     choose_slots,
-    plan,
+    motive_info,
     rank,
+    scene_info,
     select_events,
     trip_summary,
 )
 from photosieve.scenes import scene_of
 from photosieve.transparency import photos_table
-from photosieve.trips import TripRule, day_of, detect, trip_of
+from photosieve.trips import day_of, trip_of
 
 # %% Globals
-FIELDS = ("name", "filter", "size", "spread", "output")
+FIELDS = ("name", "filter", "size", "spread")
+FILTERS = ("year", "trips")
 SPREADS = ("variant", "days")
 NAME = re.compile(r"[a-z0-9_-]+")
-DAY = re.compile(r"[0-9]{4}-[0-9]{2}-[0-9]{2}")
 
 
 # %% Classes
@@ -48,108 +50,70 @@ class Collection:
     ----------
     name : str
         Name of the collection, the argument of the target ``collection``.
-    year : int
-        Year of the photos.
-    trip : str | None
-        A day ``YYYY-MM-DD`` of the trip to take, or ``None`` for the whole
-        year.
+    filter : str
+        ``year`` for all photos of the year, ``trips`` for each trip.
     size : int
-        Number of picks, kept favorites included. 0 takes the default K of
-        the training years; only the whole year allows it.
+        Number of picks, kept favorites included; per trip for ``trips``.
     spread : str
         ``variant`` or ``days``.
-    output : str
-        Name of the output files ``select/<output>.*``.
     """
 
     name: str
-    year: int
-    trip: str | None
+    filter: str
     size: int
     spread: str
-    output: str
-
-
-class FilterError(ValueError):
-    """The filter of a collection does not fit the photos of its year."""
 
 
 # %% Private helpers
-def _filter(value: object, name: str) -> tuple[int, str | None]:
-    if isinstance(value, dict) and len(value) == 1:
-        (key, arg), *_ = value.items()
-        if key == "year" and type(arg) is int and 1000 <= arg <= 9999:
-            return arg, None
-        if key == "trip" and DAY.fullmatch(str(arg)):
-            try:
-                return date.fromisoformat(str(arg)).year, str(arg)
-            except ValueError:
-                pass
-    raise ValueError(
-        f"filter of collection {name} must be year: YYYY or trip: YYYY-MM-DD"
-    )
-
-
 def _entry(entry: object) -> Collection:
     if not isinstance(entry, dict) or set(entry) != set(FIELDS):
         raise ValueError(f"a collection needs exactly the keys {', '.join(FIELDS)}")
     name = str(entry["name"])
     if not NAME.fullmatch(name):
         raise ValueError(f"bad collection name {name!r}")
-    year, trip = _filter(entry["filter"], name)
-    size, low = entry["size"], 0 if trip is None else 1
-    if type(size) is not int or not low <= size <= K_MAX:
-        raise ValueError(f"size of collection {name} must be in {low}..{K_MAX}")
+    if entry["filter"] not in FILTERS:
+        raise ValueError(f"filter of collection {name} must be year or trips")
+    size = entry["size"]
+    if type(size) is not int or not 1 <= size <= K_MAX:
+        raise ValueError(f"size of collection {name} must be in 1..{K_MAX}")
     if entry["spread"] not in SPREADS:
         raise ValueError(f"spread of collection {name} must be variant or days")
-    output = str(entry["output"])
-    if not NAME.fullmatch(output):
-        raise ValueError(f"bad output name {output!r} of collection {name}")
-    return Collection(name, year, trip, size, entry["spread"], output)
+    return Collection(name, entry["filter"], size, entry["spread"])
 
 
-def _rows(target: YearData, collection: Collection, config: dict) -> np.ndarray:
-    if collection.trip is None:
-        return np.ones(len(target.fileid), dtype=bool)
-    found = detect(target.meta, TripRule.from_config(config))
-    day = np.datetime64(collection.trip)
-    hit = [
-        i
-        for i, (start, end) in enumerate(zip(found["start"], found["end"], strict=True))
-        if np.datetime64(start) <= day <= np.datetime64(end)
-    ]
-    if not hit:
-        raise FilterError(f"no trip of {collection.year} holds {collection.trip}")
-    return trip_of(target.meta, found) == hit[0]
+def _parts(ranked: Ranked, collection: Collection) -> list[np.ndarray]:
+    if collection.filter == "year":
+        return [np.ones(len(ranked.target.fileid), dtype=bool)]
+    trip = trip_of(ranked.target.meta, ranked.trips)
+    return [trip == i for i in range(len(ranked.trips))]
 
 
 def _choose(
-    ranked: Ranked,
-    rows: np.ndarray,
-    collection: Collection,
-    k: int,
-    keep: np.ndarray,
-    config: dict,
+    ranked: Ranked, rows: np.ndarray, collection: Collection, config: dict
 ) -> tuple[np.ndarray, np.ndarray]:
-    meta = ranked.target.meta[rows].reset_index(drop=True)
+    target, k = ranked.target, collection.size
+    favorite = rows & target.favorite
+    over = int(favorite.sum()) > k
+    if over:
+        rows = favorite
+    keep = np.zeros(0, np.int64) if over else target.fileid[favorite]
+    meta = target.meta[rows].reset_index(drop=True)
     score, group = ranked.score[rows], ranked.group[rows]
     if collection.spread == "variant":
         _, event = np.unique(ranked.event[rows], return_inverse=True)
-        return choose_slots(
-            ranked.ranker, meta, score, group, event, k, config, keep, collection.year
+        ids, slots = choose_slots(
+            ranked.ranker, meta, score, group, event, k, config, keep, target.year
         )
-    _, day = np.unique(day_of(meta), return_inverse=True)
-    ids = select_events(
-        meta["fileid"].to_numpy(), score, group, day, k, 0.0, keep,
-        *scene_of(meta, config),
-    )  # fmt: skip
-    return ids, np.asarray(["kept"] * len(keep) + ["exploit"] * (len(ids) - len(keep)))
-
-
-def _per_day(meta: pd.DataFrame, ids: np.ndarray) -> dict[str, int]:
-    picked = day_of(meta)[np.isin(meta["fileid"].to_numpy(), ids)]
-    days, counts = np.unique(picked, return_counts=True)
-    return {str(d): int(n) for d, n in zip(days, counts, strict=True)}
+    else:
+        _, day = np.unique(day_of(meta), return_inverse=True)
+        ids = select_events(
+            meta["fileid"].to_numpy(), score, group, day, k, 0.0, keep,
+            *scene_of(meta, config),
+        )  # fmt: skip
+        slots = np.asarray(["kept"] * len(keep) + ["exploit"] * (len(ids) - len(keep)))
+    if over:
+        slots = np.full(len(ids), "kept")
+    return ids, slots.astype(str)
 
 
 # %% Public functions
@@ -172,45 +136,44 @@ def find(params: dict, name: str) -> Collection:
     ------
     ValueError
         If the block is no list of entries, an entry is malformed, two
-        entries share a name or an output name, or no entry has ``name``.
+        entries share a name, or no entry has ``name``.
     """
     block = params.get("collections")
     if not isinstance(block, list) or not block:
         raise ValueError("collections must be a list of entries")
     found = [_entry(entry) for entry in block]
-    for field in ("name", "output"):
-        values = [getattr(c, field) for c in found]
-        twice = sorted({v for v in values if values.count(v) > 1})
-        if twice:
-            raise ValueError(f"two collections have the {field} {twice[0]!r}")
+    names = [c.name for c in found]
+    twice = sorted({n for n in names if names.count(n) > 1})
+    if twice:
+        raise ValueError(f"two collections have the name {twice[0]!r}")
     for collection in found:
         if collection.name == name:
             return collection
-    known = ", ".join(c.name for c in found)
-    raise ValueError(f"no collection {name!r}; the collections are {known}")
+    raise ValueError(f"no collection {name!r}; the collections are {', '.join(names)}")
 
 
 def pick(
     years: dict[int, YearData],
+    year: int,
     collection: Collection,
     book_years: list[int],
     config: dict,
 ) -> tuple[np.ndarray, dict, pd.DataFrame]:
-    """Pick the photos of one collection.
+    """Pick the photos of one collection in one year.
 
-    The whole year with the spread ``variant`` is :func:`photosieve.models.plan`.
-    Every other collection ranks the whole year the same way, then picks
-    among the photos of its filter only.
+    The collection ranks the whole year, then picks in each part of its
+    filter: the year, or each trip.
 
     Parameters
     ----------
     years : dict[int, YearData]
-        Loaded years; must hold the year of the collection and its training
-        years.
+        Loaded years; must hold ``year`` and its training years.
+    year : int
+        Year of the photos.
     collection : Collection
         The collection.
     book_years : list[int]
-        Years with a finished book.
+        Years whose favorites train the model.
     config : dict
         Variant config with the trip overrides.
 
@@ -222,39 +185,35 @@ def pick(
 
     Raises
     ------
-    FilterError
-        If no trip holds the day of the filter or the filter holds more than
-        ``K_MAX`` favorites.
     ValueError
         If a check of :func:`photosieve.models.rank` fails.
     """
-    year = collection.year
-    if collection.trip is None and collection.spread == "variant":
-        return plan(years, year, book_years, config, collection.size)
-    target = years[year]
-    rows = _rows(target, collection, config)
-    keep = target.fileid[rows & target.favorite]
-    if len(keep) > K_MAX:
-        raise FilterError(
-            f"{len(keep)} favorites in collection {collection.name}, more than {K_MAX}"
-        )
     ranked = rank(years, year, book_years, config)
-    k = collection.size or ranked.k
-    ids, slots = _choose(ranked, rows, collection, k, keep, config)
-    whole = collection.trip is None
+    target, ranker = ranked.target, ranked.ranker
+    parts = _parts(ranked, collection)
+    chosen = [_choose(ranked, rows, collection, config) for rows in parts]
+    ids = np.concatenate([np.zeros(0, np.int64), *(c[0] for c in chosen)])
+    slots = np.concatenate([np.zeros(0, str), *(c[1] for c in chosen)])
+    rows = np.logical_or.reduce([np.zeros(len(target.fileid), bool), *parts])
+    whole = collection.filter == "year"
     summary = {
         "collection": collection.name,
+        "filter": collection.filter,
         "year": year,
-        "trip": collection.trip,
         "spread": collection.spread,
-        "k": k,
+        "k": collection.size,
         "selected": len(ids),
-        "kept_favorites": len(keep),
+        "favorites": int((rows & target.favorite).sum()),
+        "kept_favorites": int(np.isin(ids, target.fileid[target.favorite]).sum()),
         "ranked": int(rows.sum()),
-        "missing": target.missing.tolist() if whole else [],
-        "training_years": ranked.ranker.years,
-        "alpha": ranked.ranker.alpha,
-        "days": _per_day(target.meta, ids),
+        "missing": target.missing.tolist(),
+        "training_years": ranker.years,
+        "moment_rule": ranker.rule.__dict__,
+        "moments": len(np.unique(ranked.moment[rows])),
+        **motive_info(ranker, ranked.group[rows]),
+        **scene_info(config),
+        "alpha": ranker.alpha,
+        "exponent": ranker.exponent,
         **trip_summary(target.meta, ids, config),
     }
     meta = target.meta[rows].reset_index(drop=True)
@@ -268,7 +227,7 @@ def pick(
         ids,
         slots,
         target.missing if whole else np.zeros(0, np.int64),
-        ranked.ranker.tau is not None,
+        ranker.tau is not None,
         *scene_of(meta, config),
     )
     return ids, summary, table

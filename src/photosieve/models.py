@@ -23,7 +23,6 @@ from photosieve.features import QUALITY_COLUMNS, hamming
 from photosieve.motives import motives
 from photosieve.scenes import SceneCap, scene_of
 from photosieve.surprise import surprise
-from photosieve.transparency import photos_table
 from photosieve.trips import (
     TripRule,
     detect,
@@ -34,7 +33,6 @@ from photosieve.trips import (
 )
 
 # %% Globals
-K_MIN = 200
 K_MAX = 500
 ALPHAS = np.logspace(3, -3, 13)
 
@@ -127,7 +125,21 @@ def _pick(
     return picks
 
 
-def _motive_info(ranker: "Ranker", group: np.ndarray) -> dict:
+def motive_info(ranker: "Ranker", group: np.ndarray) -> dict:
+    """Describe the motives of a ranked year for its summary.
+
+    Parameters
+    ----------
+    ranker : Ranker
+        The fitted model.
+    group : np.ndarray
+        Moment or motive label per photo (see :func:`groups`).
+
+    Returns
+    -------
+    dict
+        ``motives``, ``tau`` and ``copy``; empty without a ``tau``.
+    """
     if ranker.tau is None:
         return {}
     return {
@@ -137,7 +149,19 @@ def _motive_info(ranker: "Ranker", group: np.ndarray) -> dict:
     }
 
 
-def _scene_info(config: dict) -> dict:
+def scene_info(config: dict) -> dict:
+    """Describe the scene cap of a variant for its summary.
+
+    Parameters
+    ----------
+    config : dict
+        Variant config.
+
+    Returns
+    -------
+    dict
+        ``scene_gap_s`` and ``per_scene``; empty without a cap.
+    """
     select = config["select"]
     if "per_scene" not in select:
         return {}
@@ -319,49 +343,6 @@ def check_training(names: list[int], labeled: list[int]) -> None:
         raise ValueError(f"need 2 book years, have {names}")
     if len(labeled) < 2:
         raise ValueError(f"need 2 years with favorites, have {labeled} of {names}")
-
-
-def check_target(year: int, k: int, favorites: int) -> None:
-    """Check K and the favorites of the year to rank.
-
-    Parameters
-    ----------
-    year : int
-        Year to rank.
-    k : int
-        Number of suggestions; 0 means the default.
-    favorites : int
-        Favorites of ``year`` that have a preview.
-
-    Raises
-    ------
-    ValueError
-        If K is outside 1 to 500 or ``favorites`` is above 500.
-    """
-    if k and not 1 <= k <= K_MAX:
-        raise ValueError(f"k must be in 1..{K_MAX}, got {k}")
-    if favorites > K_MAX:
-        raise ValueError(f"{favorites} favorites in {year}, more than {K_MAX}")
-
-
-def default_k(train: list[YearData]) -> int:
-    """Return twice the median book size, clipped to [200, 500].
-
-    The book size counts the favorites with and without a preview.
-
-    Parameters
-    ----------
-    train : list[YearData]
-        Training years.
-
-    Returns
-    -------
-    int
-        Number of suggestions.
-    """
-    sizes = [y.favorite.sum() + len(y.missing_favorites) for y in train]
-    median = float(np.median(sizes))
-    return int(np.clip(round(2 * median), K_MIN, K_MAX))
 
 
 @dataclass
@@ -850,8 +831,6 @@ class Ranked:
         The ranked year.
     ranker : Ranker
         The model, fitted on the training years.
-    k : int
-        The default K of the training years (see :func:`default_k`).
     moment : np.ndarray
         Moment label per row of ``target``.
     score : np.ndarray
@@ -866,7 +845,6 @@ class Ranked:
 
     target: YearData
     ranker: Ranker
-    k: int
     moment: np.ndarray
     score: np.ndarray
     trips: pd.DataFrame
@@ -909,84 +887,4 @@ def rank(
     found = detect(target.meta, TripRule.from_config(config))
     event = events(target.meta, found)
     group = groups(ranker, target.fileid, target.emb, moment, event)
-    return Ranked(target, ranker, default_k(train), moment, score, found, event, group)
-
-
-def plan(
-    years: dict[int, YearData],
-    year: int,
-    book_years: list[int],
-    config: dict,
-    k: int = 0,
-) -> tuple[np.ndarray, dict, pd.DataFrame]:
-    """Suggest photos of ``year``, trained on the latest book years before it.
-
-    Favorites already in ``year`` stay in the result and count toward K.
-
-    Parameters
-    ----------
-    years : dict[int, YearData]
-        Loaded years; must hold ``year`` and its training years.
-    year : int
-        Year to rank.
-    book_years : list[int]
-        Years with a finished book.
-    config : dict
-        Variant config (see :func:`fit`), plus ``train.n_years``,
-        ``select.per_moment``, the optional ``select.events``,
-        ``select.surprise`` and the optional ``trips`` block.
-    k : int, optional
-        Number of suggestions; 0 picks :func:`default_k`. By default 0.
-
-    Returns
-    -------
-    tuple[np.ndarray, dict, pd.DataFrame]
-        Fileids, a summary with the trips (see :func:`trip_summary`) and
-        the table of every photo (see
-        :func:`photosieve.transparency.photos_table`).
-
-    Raises
-    ------
-    ValueError
-        If :func:`check_training` or :func:`check_target` fails.
-    """
-    target = years[year]
-    keep = target.fileid[target.favorite]
-    check_target(year, k, len(keep))
-    ranked = rank(years, year, book_years, config)
-    ranker, moment, score = ranked.ranker, ranked.moment, ranked.score
-    group, event, found = ranked.group, ranked.event, ranked.trips
-    k = k or ranked.k
-    ids, slots = choose_slots(
-        ranker, target.meta, score, group, event, k, config, keep, year
-    )
-    summary = {
-        "year": year,
-        "k": k,
-        "selected": len(ids),
-        "kept_favorites": len(keep),
-        "ranked": len(target.fileid),
-        "missing": target.missing.tolist(),
-        "training_years": ranker.years,
-        "moment_rule": ranker.rule.__dict__,
-        "moments": int(moment.max() + 1) if len(moment) else 0,
-        **_motive_info(ranker, group),
-        **_scene_info(config),
-        "alpha": ranker.alpha,
-        "exponent": ranker.exponent,
-        **trip_summary(target.meta, ids, config),
-    }
-    table = photos_table(
-        target.meta,
-        score,
-        moment,
-        group,
-        event,
-        trip_of(target.meta, found),
-        ids,
-        slots,
-        target.missing,
-        ranker.tau is not None,
-        *scene_of(target.meta, config),
-    )
-    return ids, summary, table
+    return Ranked(target, ranker, moment, score, found, event, group)

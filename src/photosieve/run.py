@@ -3,8 +3,8 @@
 
 ``python -m photosieve.run <target>`` runs in the state directory. The
 target ``index`` embeds and scores the new or changed photos of the years
-in ``years``. ``collection <name>`` and ``evaluate`` only read the index.
-``import-npz`` moves the rows of the old cache files into the index.
+in ``years``. ``collection <name> <year>`` and ``evaluate`` only read the
+index. ``import-npz`` moves the rows of the old cache files into the index.
 """
 
 # %% Imports
@@ -27,7 +27,7 @@ import pandas as pd
 import yaml
 
 from photosieve import index
-from photosieve.collection import Collection, FilterError, find, pick
+from photosieve.collection import Collection, find, pick
 from photosieve.copies import copies
 from photosieve.data import read_manifest, split_year, year_rows
 from photosieve.features import make_embedder
@@ -38,7 +38,7 @@ from photosieve.metrics import (
     check_backtest,
     report,
 )
-from photosieve.models import check_target, check_training, training_years
+from photosieve.models import check_training, training_years
 from photosieve.transparency import write_shown
 from photosieve.trips import table, with_overrides
 
@@ -164,15 +164,6 @@ def _check_training(
     check_training(names, labeled)
 
 
-def _check_collection(
-    manifest: pd.DataFrame, params: dict, collection: Collection, config: dict
-) -> None:
-    _check_training(manifest, params, collection.year, config)
-    if collection.trip is None:
-        favorites = _favorites(manifest, params, collection.year)
-        check_target(collection.year, collection.size, favorites)
-
-
 def _check_evaluate(manifest: pd.DataFrame, params: dict, configs: dict) -> None:
     books = params["books"]["book_years"]
     tests = check_backtest(books, params["assisted"]["assisted_years"])
@@ -219,6 +210,12 @@ def _stopper(deadline: float | None) -> Iterator[Callable[[], bool]]:
         yield stop
     finally:
         signal.signal(signal.SIGTERM, previous)
+
+
+def _year(value: str) -> int:
+    if not re.fullmatch(r"[0-9]{4}", value):
+        raise argparse.ArgumentTypeError(f"not a 4-digit year: {value}")
+    return int(value)
 
 
 def _seconds(value: str) -> float:
@@ -320,18 +317,26 @@ def index_photos(
 
 
 def select_collection(
-    collection: Collection, state: Path, params: dict, config: dict, model: index.Model
+    collection: Collection,
+    year: int,
+    state: Path,
+    params: dict,
+    config: dict,
+    model: index.Model,
 ) -> int:
-    """Pick the photos of one collection and write ``select/<output>.*``.
+    """Pick the photos of one collection in one year and write its files.
 
-    The files are ``txt``, ``json``, ``photos.tsv`` and ``shown.tsv`` (see
-    :mod:`photosieve.transparency`). A collection of a whole year also writes
-    ``trips.txt`` and ``copies.tsv`` (see :mod:`photosieve.copies`).
+    The files are ``select/<year>-<name>.txt``, ``.json``, ``.photos.tsv``,
+    ``.shown.tsv`` (see :mod:`photosieve.transparency`) and ``.trips.txt``.
+    The filter ``year`` also writes ``.copies.tsv`` (see
+    :mod:`photosieve.copies`).
 
     Parameters
     ----------
     collection : Collection
         The collection.
+    year : int
+        Year of the photos.
     state : Path
         State directory with the split files and the index.
     params : dict
@@ -344,37 +349,25 @@ def select_collection(
     Returns
     -------
     int
-        0, or 2 when no trip holds the day of the filter or the filter holds
-        too many favorites.
+        0.
     """
-    year = collection.year
     names = _names(params, year, config)
     years = {y: index.load_year(state, y, model) for y in {year, *names}}
     books = params["books"]["book_years"]
-    try:
-        ids, summary, photos = pick(years, collection, books, config)
-    except FilterError as err:
-        return _fail(err)
+    ids, summary, photos = pick(years, year, collection, books, config)
     summary = {"variant": params["variant"], **summary}
-    extra = {}
-    if collection.trip is None:
+    trips = table(year, summary["trips"], summary["outside_trips"])
+    extra = {"trips.txt": lambda path: path.write_text(trips + "\n")}
+    if collection.filter == "year":
         target = years[year]
         same = copies(target.meta, target.emb, params["copies"]["cos"])
-        trips = table(year, summary["trips"], summary["outside_trips"])
-        extra = {
-            "trips.txt": lambda path: path.write_text(trips + "\n"),
-            "copies.tsv": lambda path: same.to_csv(path, sep="\t", index=False),
-        }
-    _write(state / "select", collection.output, ids, summary, photos, extra)
-    extent = (
-        f"{len(summary['days'])} days with picks"
-        if collection.trip
-        else f"{len(summary['missing'])} without preview, {len(summary['trips'])} trips"
-    )
+        extra["copies.tsv"] = lambda path: same.to_csv(path, sep="\t", index=False)
+    _write(state / "select", f"{year}-{collection.name}", ids, summary, photos, extra)
     print(
-        f"collection {collection.name}: {summary['selected']} of "
-        f"{summary['ranked']} photos, {summary['kept_favorites']} favorites kept, "
-        f"{extent}"
+        f"collection {collection.name} {year}: {summary['selected']} of "
+        f"{summary['ranked']} photos, {summary['kept_favorites']} of "
+        f"{summary['favorites']} favorites kept, {len(summary['missing'])} "
+        f"without preview, {len(summary['trips'])} trips"
     )
     return 0
 
@@ -431,7 +424,7 @@ def _configs(
         _check_evaluate(manifest, params, configs)
         return configs, None
     collection = find(params, args.name)
-    _check_collection(manifest, params, collection, configs[params["variant"]])
+    _check_training(manifest, params, args.year, configs[params["variant"]])
     return configs, collection
 
 
@@ -454,7 +447,7 @@ def run(args: argparse.Namespace, src: Path, state: Path) -> int:
     ----------
     args : argparse.Namespace
         ``target`` (``index``, ``import-npz``, ``collection`` or ``evaluate``),
-        ``deadline`` for ``index`` and ``name`` for ``collection``.
+        ``deadline`` for ``index``, ``name`` and ``year`` for ``collection``.
     src : Path
         Image directory with ``params/``.
     state : Path
@@ -493,7 +486,7 @@ def run(args: argparse.Namespace, src: Path, state: Path) -> int:
             params["books"]["book_years"], params["assisted"]["assisted_years"]
         )
         if collection is None
-        else [collection.year]
+        else [args.year]
     )
     used = _used(params, targets, configs)
     for year in used:
@@ -505,7 +498,7 @@ def run(args: argparse.Namespace, src: Path, state: Path) -> int:
         evaluate_variants(state, params, configs, used, model)
         return 0
     return select_collection(
-        collection, state, params, configs[params["variant"]], model
+        collection, args.year, state, params, configs[params["variant"]], model
     )
 
 
@@ -531,6 +524,7 @@ def main(argv: list[str] | None = None) -> int:
     targets.add_parser("import-npz", help="move the old cache files into the index")
     chosen = targets.add_parser("collection", help="pick the photos of a collection")
     chosen.add_argument("name", help="name of an entry of collections")
+    chosen.add_argument("year", type=_year, help="year of the photos")
     targets.add_parser("evaluate", help="run the backtest")
     args = parser.parse_args(argv)
     src = Path(os.environ.get("PHOTOSIEVE_SRC", "/opt/photosieve"))

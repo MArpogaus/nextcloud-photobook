@@ -23,14 +23,11 @@ from photosieve.copies import COLUMNS
 
 pytestmark = pytest.mark.slow
 
-BOOK = ("collection", "book")
+BOOK = ("collection", "year", "2024")
 
 
-def _book_entry(year, size=0):
-    return {
-        "name": "book", "filter": {"year": year}, "size": size,
-        "spread": "variant", "output": str(year),
-    }  # fmt: skip
+def _entry(size=200, name="year", filter_="year", spread="variant"):
+    return {"name": name, "filter": filter_, "size": size, "spread": spread}
 
 
 def _setup(root, library, **changes):
@@ -50,7 +47,7 @@ def _setup(root, library, **changes):
     params["years"] = truth["years"]
     params["books"]["book_years"] = truth["years"][:-1]
     params["trips"] = {"away_km": 77}
-    params["collections"] = [_book_entry(truth["years"][-1])]
+    params["collections"] = [_entry()]
     params.update(changes)
     (state / "params.yaml").write_text(yaml.safe_dump(params))
     env = {
@@ -74,7 +71,8 @@ def _setup(root, library, **changes):
 
 
 def _book(run):
-    """Index the library, then pick the book; return the output of both runs."""
+    """Index the library, then pick the year; return the output of both runs."""
+    assert BOOK[2] == str(run.truth["years"][-1])
     return run("index").stdout + run(*BOOK).stdout
 
 
@@ -120,7 +118,7 @@ def _with_preview(manifest, years):
 
 def _select(state, name):
     return [
-        (state / "select" / f"{name}{suffix}").read_bytes()
+        (state / "select" / f"{name}-year{suffix}").read_bytes()
         for suffix in (".txt", ".json", ".trips.txt", ".photos.tsv")
     ]
 
@@ -129,8 +127,8 @@ def test_select_writes_manifest_ids(run):
     """The book holds at most 500 ids, all from the manifest."""
     year = run.truth["years"][-1]
     out = _book(run)
-    assert "collection book: " in out
-    text = (run.state / "select" / f"{year}.txt").read_text()
+    assert f"collection year {year}: " in out
+    text = (run.state / "select" / f"{year}-year.txt").read_text()
     ids = text.split()
     assert text == "".join(f"{i}\n" for i in ids)
     manifest = (run.state / "export" / "manifest.tsv").read_text().splitlines()
@@ -138,9 +136,9 @@ def test_select_writes_manifest_ids(run):
     assert ids
     assert set(ids) <= known
     assert len(ids) <= 500
-    trips_text = (run.state / "select" / f"{year}.trips.txt").read_text()
+    trips_text = (run.state / "select" / f"{year}-year.trips.txt").read_text()
     assert trips_text.startswith(f"Trips of {year}: none found.")
-    summary = json.loads((run.state / "select" / f"{year}.json").read_text())
+    summary = json.loads((run.state / "select" / f"{year}-year.json").read_text())
     assert summary["trip_rule"]["away_km"] == 77
 
 
@@ -149,9 +147,9 @@ def test_select_writes_the_transparency_files(run):
     year = run.truth["years"][-1]
     _book(run)
     out = run.state / "select"
-    ids = (out / f"{year}.txt").read_text().split()
-    shown = pd.read_csv(out / f"{year}.shown.tsv", sep="\t")
-    photos = pd.read_csv(out / f"{year}.photos.tsv", sep="\t")
+    ids = (out / f"{year}-year.txt").read_text().split()
+    shown = pd.read_csv(out / f"{year}-year.shown.tsv", sep="\t")
+    photos = pd.read_csv(out / f"{year}-year.photos.tsv", sep="\t")
     assert shown["fileid"].astype(str).tolist() == ids
     target = index.load_year(run.state, year, run.model)
     assert sorted(photos["fileid"]) == sorted([*target.fileid, *target.missing])
@@ -162,11 +160,9 @@ def test_select_writes_the_transparency_files(run):
 def test_photos_file_holds_the_true_events(trip_library, tmp_path):
     """The event column of the photos file is the event of each photo."""
     last = trip_library[1]["years"][-1]
-    run = _setup(
-        tmp_path, trip_library, variant="event", collections=[_book_entry(last, 40)]
-    )
+    run = _setup(tmp_path, trip_library, variant="event", collections=[_entry(40)])
     _book(run)
-    photos = pd.read_csv(run.state / "select" / f"{last}.photos.tsv", sep="\t")
+    photos = pd.read_csv(run.state / "select" / f"{last}-year.photos.tsv", sep="\t")
     target = index.load_year(run.state, last, run.model)
     config = trips.with_overrides(variant("event"), {"trips": {"away_km": 77}})
     rule = trips.TripRule.from_config(config)
@@ -176,32 +172,30 @@ def test_photos_file_holds_the_true_events(trip_library, tmp_path):
     np.testing.assert_array_equal(got, want)
 
 
-def test_trip_collection_picks_its_days(trip_library, tmp_path):
-    """A trip collection writes picks of its own days only, without trip files."""
+def test_trips_collection_picks_in_its_trips(trip_library, tmp_path):
+    """The trips write picks inside the trips only, with the trips and no copies."""
     last = trip_library[1]["years"][-1]
-    run = _setup(tmp_path, trip_library)
-    _book(run)
-    summary = json.loads((run.state / "select" / f"{last}.json").read_text())
-    first = summary["trips"][0]
-    trip = {
-        "name": "trip", "filter": {"trip": first["start"]}, "size": 10,
-        "spread": "days", "output": "trip-a",
-    }  # fmt: skip
-    _edit_params(run.state, collections=[_book_entry(last), trip])
-    out = run("collection", "trip").stdout
-    assert re.search(r"collection trip: \d+ of \d+ photos, .* \d+ days with picks", out)
-    picked = json.loads((run.state / "select" / "trip-a.json").read_text())
-    assert picked["trip"] == first["start"]
-    assert sum(picked["days"].values()) == picked["selected"] > 0
-    assert all(first["start"] <= d <= first["end"] for d in picked["days"])
-    ids = (run.state / "select" / "trip-a.txt").read_text().split()
-    photos = pd.read_csv(run.state / "select" / "trip-a.photos.tsv", sep="\t")
-    assert len(photos) == picked["ranked"] == first["photos"]
+    trips_entry = _entry(10, "trips", "trips", "days")
+    run = _setup(tmp_path, trip_library, collections=[_entry(), trips_entry])
+    run("index")
+    out = run("collection", "trips", str(last)).stdout
+    assert re.search(rf"collection trips {last}: \d+ of \d+ photos, .* \d+ trips", out)
+    select = run.state / "select"
+    picked = json.loads((select / f"{last}-trips.json").read_text())
+    assert picked["filter"] == "trips"
+    assert sum(t["suggested"] for t in picked["trips"]) == picked["selected"] > 0
+    assert all(0 < t["suggested"] <= 10 for t in picked["trips"])
+    ids = (select / f"{last}-trips.txt").read_text().split()
+    photos = pd.read_csv(select / f"{last}-trips.photos.tsv", sep="\t")
+    assert len(photos) == picked["ranked"] == sum(t["photos"] for t in picked["trips"])
+    assert (photos["trip"] >= 0).all()
     assert {int(i) for i in ids} <= set(photos["fileid"])
-    shown = pd.read_csv(run.state / "select" / "trip-a.shown.tsv", sep="\t")
+    shown = pd.read_csv(select / f"{last}-trips.shown.tsv", sep="\t")
     assert shown["fileid"].astype(str).tolist() == ids
-    assert not (run.state / "select" / "trip-a.trips.txt").exists()
-    assert not (run.state / "select" / "trip-a.copies.tsv").exists()
+    assert (
+        (select / f"{last}-trips.trips.txt").read_text().startswith(f"Trips of {last}:")
+    )
+    assert not (select / f"{last}-trips.copies.tsv").exists()
 
 
 def test_rerun_reuses_every_row(run):
@@ -209,10 +203,10 @@ def test_rerun_reuses_every_row(run):
     year = run.truth["years"][-1]
     _book(run)
     first = _select(run.state, year)
-    shown = (run.state / "select" / f"{year}.shown.tsv").read_bytes()
+    shown = (run.state / "select" / f"{year}-year.shown.tsv").read_bytes()
     assert _to_do(_book(run)) == [0]
     assert _select(run.state, year) == first
-    assert (run.state / "select" / f"{year}.shown.tsv").read_bytes() == shown
+    assert (run.state / "select" / f"{year}-year.shown.tsv").read_bytes() == shown
 
 
 def test_reordered_rows_keep_features(run):
@@ -240,9 +234,9 @@ def test_evaluate(run):
 def test_size_reaches_select(library, tmp_path):
     """The size of the collection is the number of ids that it writes."""
     year = library[1]["years"][-1]
-    run = _setup(tmp_path, library, collections=[_book_entry(year, 20)])
+    run = _setup(tmp_path, library, collections=[_entry(20)])
     _book(run)
-    assert len((run.state / "select" / f"{year}.txt").read_text().split()) == 20
+    assert len((run.state / "select" / f"{year}-year.txt").read_text().split()) == 20
 
 
 def test_assisted_years_reach_the_backtest(library, tmp_path):
@@ -258,11 +252,17 @@ def test_assisted_years_reach_the_backtest(library, tmp_path):
 @pytest.mark.parametrize(
     ("target", "changes", "message"),
     [
-        (BOOK, {"collections": [_book_entry(1999)]}, "[1999] must be in years"),
+        (("collection", "year", "1999"), {}, "[1999] must be in years"),
+        (("collection", "year", "24"), {}, "not a 4-digit year: 24"),
         (("select@2024",), {}, "invalid choice: 'select@2024'"),
         (("2024",), {}, "invalid choice: '2024'"),
-        (("collection",), {}, "the following arguments are required: name"),
-        (("collection", "nope"), {}, "no collection 'nope'; the collections are book"),
+        (("collection",), {}, "the following arguments are required: name, year"),
+        (("collection", "year"), {}, "the following arguments are required: year"),
+        (
+            ("collection", "nope", "2024"),
+            {},
+            "no collection 'nope'; the collections are year",
+        ),
         (("index", "--deadline", "0"), {}, "not a positive number of seconds: 0"),
         (("index",), {"years": [2023, 2023]}, "years must be a list of unique 4-digit"),
         (("import-npz",), {"years": "2023"}, "years must be a list of unique 4-digit"),
@@ -276,11 +276,11 @@ def test_assisted_years_reach_the_backtest(library, tmp_path):
         (BOOK, {"variant": "A"}, "bad variant name 'A'"),
         (BOOK, {"variant": "a.b"}, "bad variant name 'a.b'"),
         (BOOK, {"variant": "."}, "bad variant name '.'"),
-        (BOOK, {"collections": [_book_entry(2020)]}, "need 2 book years, have [2019]"),
+        (("collection", "year", "2020"), {}, "need 2 book years, have [2019]"),
         (
             BOOK,
-            {"collections": [_book_entry(2024, 501)]},
-            "size of collection book must be in 0..500",
+            {"collections": [_entry(501)]},
+            "size of collection year must be in 1..500",
         ),
         (
             ("evaluate",),
@@ -367,7 +367,7 @@ def test_variant_name_with_dash_and_digits_runs(library, tmp_path):
     shutil.copy(run.src / "params" / "moment.yaml", run.src / "params" / "a-b_2.yaml")
     _book(run)
     year = run.truth["years"][-1]
-    assert (run.state / "select" / f"{year}.txt").read_text().split()
+    assert (run.state / "select" / f"{year}-year.txt").read_text().split()
 
 
 def test_years_without_favorites_stop_the_run(library, tmp_path):
@@ -395,7 +395,7 @@ def test_training_year_without_previews(library, tmp_path):
     _edit_manifest(run.state, edit)
     _book(run)
     year = run.truth["years"][-1]
-    assert (run.state / "select" / f"{year}.txt").read_text().split()
+    assert (run.state / "select" / f"{year}-year.txt").read_text().split()
 
 
 def test_favorites_without_previews_stop_the_run(library, tmp_path):
@@ -412,13 +412,12 @@ def test_favorites_without_previews_stop_the_run(library, tmp_path):
     assert not (run.state / "split").exists()
 
 
-@pytest.mark.parametrize("target", [("evaluate",), BOOK])
+@pytest.mark.parametrize("target", [("evaluate",), ("collection", "year", "2021")])
 def test_book_year_outside_years_stops_the_run(library, tmp_path, target):
     """A training year that is not in years exits 2 before any split."""
     years = library[1]["years"]
     run = _setup(
-        tmp_path, library, years=years[1:], books={"book_years": years[:-1]},
-        collections=[_book_entry(years[2])],
+        tmp_path, library, years=years[1:], books={"book_years": years[:-1]}
     )  # fmt: skip
     proc = run(*target, check=False)
     assert proc.returncode == 2
@@ -469,7 +468,7 @@ def test_window_run_then_full_run(library, tmp_path):
     )
     assert _to_do(out) == [len(others) + len(cut)]
     assert _indexed(run.state) == others | cut
-    ids = (run.state / "select" / f"{year}.txt").read_text().split()
+    ids = (run.state / "select" / f"{year}-year.txt").read_text().split()
     assert ids
     assert {int(i) for i in ids} <= set(inside["fileid"])
     windowed = _select(run.state, year)
@@ -491,7 +490,7 @@ def test_empty_window_runs_like_no_window(library, tmp_path):
     run = _setup(tmp_path, library, window=None)
     _book(run)
     year = run.truth["years"][-1]
-    assert (run.state / "select" / f"{year}.txt").read_text().split()
+    assert (run.state / "select" / f"{year}-year.txt").read_text().split()
 
 
 def test_all_years_build_the_embedder_once(library, tmp_path, monkeypatch):
@@ -641,14 +640,14 @@ def test_good_cos_passes_the_check(cos):
 
 
 def test_yearly_run_writes_the_file_and_evaluate_does_not(library, tmp_path):
-    """The book writes select/<year>.copies.tsv; evaluate writes none."""
+    """The year writes select/<year>-year.copies.tsv; evaluate writes none."""
     runner = _setup(tmp_path, library)
     runner("index")
     runner("evaluate")
     assert not list(runner.state.glob("select/*"))
     year = runner.truth["years"][-1]
     runner(*BOOK)
-    table = pd.read_csv(runner.state / "select" / f"{year}.copies.tsv", sep="\t")
+    table = pd.read_csv(runner.state / "select" / f"{year}-year.copies.tsv", sep="\t")
     assert list(table.columns) == list(COLUMNS)
 
 
@@ -666,6 +665,6 @@ def test_cos_param_reaches_the_file(library, tmp_path):
         manifest.write_text("".join("\t".join(r) + "\n" for r in rows))
         _book(runner)
         sizes[cos] = len(
-            pd.read_csv(runner.state / "select" / f"{year}.copies.tsv", sep="\t")
+            pd.read_csv(runner.state / "select" / f"{year}-year.copies.tsv", sep="\t")
         )
     assert sizes[1.0] < sizes[0.98]

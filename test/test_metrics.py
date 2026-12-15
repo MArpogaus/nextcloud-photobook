@@ -5,7 +5,7 @@ import dataclasses
 import numpy as np
 import pandas as pd
 import pytest
-from conftest import merging_motive, true_inputs, variant
+from conftest import merging_motive, plan, true_inputs, variant
 
 from photosieve import metrics, models
 from photosieve.models import choose
@@ -437,6 +437,6 @@ def test_trips_block_reaches_every_trip_search(
     if entry == "backtest":
         metrics.backtest(trip_years, books, [], far)
     else:
-        models.plan(trip_years, books[-1], books[:-1], far, 40)
+        plan(trip_years, books[-1], books[:-1], far, 40)
     assert rules
     assert set(rules) == {1e6}

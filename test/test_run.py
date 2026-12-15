@@ -16,7 +16,7 @@ import pytest
 import yaml
 from conftest import FEATURES, MODEL, variant
 
-from photosieve import data, features, index, models, run
+from photosieve import data, features, index, run
 from photosieve.collection import Collection
 
 WAIT = 60
@@ -54,10 +54,6 @@ def _previews(manifest, year):
     return int((rows["preview"] != "").sum())
 
 
-def _book(year):
-    return Collection("book", year, None, 0, "variant", str(year))
-
-
 class TestChecks:
     """The checks of the driver before any work."""
 
@@ -70,32 +66,20 @@ class TestChecks:
         params = {"years": years, "books": {"book_years": years[:-1]}, "window": {}}
         return manifest, params, variant("moment"), years[-1]
 
-    def test_favorites_of_the_year_are_limited(self, checked, monkeypatch):
-        """More favorites than K_MAX stop the run; exactly K_MAX does not."""
-        manifest, params, config, year = checked
-        n = run._favorites(manifest, params, year)
-        assert n > 1
-        monkeypatch.setattr(models, "K_MAX", n)
-        run._check_collection(manifest, params, _book(year), config)
-        monkeypatch.setattr(models, "K_MAX", n - 1)
-        with pytest.raises(ValueError, match=f"{n} favorites in {year}, more than"):
-            run._check_collection(manifest, params, _book(year), config)
-
-    def test_trip_leaves_the_favorites_to_the_pick(self, checked, monkeypatch):
-        """A trip does not count the favorites of the whole year."""
-        manifest, params, config, year = checked
-        monkeypatch.setattr(models, "K_MAX", 1)
-        trip = Collection("trip", year, f"{year}-06-01", 1, "days", "trip")
-        run._check_collection(manifest, params, trip, config)
-
     def test_favorites_count_inside_the_window(self, checked):
         """Favorites outside the window of a training year do not count."""
         manifest, params, config, year = checked
-        run._check_collection(manifest, params, _book(year), config)
+        run._check_training(manifest, params, year, config)
         empty = ["2000-01-01", "2000-01-01"]
         params["window"] = dict.fromkeys(params["books"]["book_years"], empty)
         with pytest.raises(ValueError, match="need 2 years with favorites"):
-            run._check_collection(manifest, params, _book(year), config)
+            run._check_training(manifest, params, year, config)
+
+    def test_year_outside_years_fails(self, checked):
+        """The year of a collection must be in years."""
+        manifest, params, config, _ = checked
+        with pytest.raises(ValueError, match=r"\[1999\] must be in years"):
+            run._check_training(manifest, params, 1999, config)
 
 
 class TestYears:
@@ -212,22 +196,35 @@ class TestUnindexed:
 
 
 class TestSelectCollection:
-    """The collection target maps a filter that fits no photo to exit 2."""
+    """The collection target writes select/<year>-<name>.*."""
 
-    def test_day_outside_trips_exits_2(self, state, library, capsys):
-        """A trip day that no trip holds exits 2 and writes nothing."""
+    @pytest.mark.parametrize(("filter_", "copies"), [("year", True), ("trips", False)])
+    def test_files_carry_the_year_and_the_name(
+        self, state, library, capsys, filter_, copies
+    ):
+        """Both filters write the same files; only the year writes the copies."""
         years = library[1]["years"]
         params = {
             "books": {"book_years": years[:-1]},
             "variant": "moment",
             "copies": {"cos": 0.98},
         }
-        day = f"{years[-1]}-06-01"
-        trip = Collection("trip", years[-1], day, 10, "days", "trip-x")
-        code = run.select_collection(trip, state, params, variant("moment"), MODEL)
-        assert code == 2
-        assert f"no trip of {years[-1]} holds {day}" in capsys.readouterr().err
-        assert not (state / "select" / "trip-x.txt").exists()
+        collection = Collection(filter_, filter_, 10, "days")
+        code = run.select_collection(
+            collection, years[-1], state, params, variant("moment"), MODEL
+        )
+        assert code == 0
+        out = state / "select"
+        name = f"{years[-1]}-{filter_}"
+        for suffix in ("txt", "json", "photos.tsv", "shown.tsv", "trips.txt"):
+            assert (out / f"{name}.{suffix}").is_file()
+        assert (out / f"{name}.copies.tsv").exists() == copies
+        line = capsys.readouterr().out.strip()
+        assert re.fullmatch(
+            rf"collection {filter_} {years[-1]}: \d+ of \d+ photos, "
+            r"\d+ of \d+ favorites kept, \d+ without preview, \d+ trips",
+            line,
+        )
 
 
 class TestIndexWindow:

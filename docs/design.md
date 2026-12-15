@@ -79,10 +79,11 @@ The engine reads these inputs and writes these outputs in `/state`:
   where `c1`..`c7` are the first 7 hex characters of `md5(fileid)`;
   `read_manifest` rejects any other path.
 - `params.yaml`, the host values.
-- Outputs: `index.sqlite` (3.2), the files `select/<output>.*` of each
-  collection (3.3), `evaluate/<variant>.txt` and `evaluate/<variant>.json`.
-  The yearly book writes `select/<year>.txt` (one fileid per line),
-  `.json`, `.trips.txt`, `.photos.tsv`, `.shown.tsv` and `.copies.tsv`.
+- Outputs: `index.sqlite` (3.2), the files `select/<year>-<name>.*` of
+  each collection (3.3), `evaluate/<variant>.txt` and
+  `evaluate/<variant>.json`. The collection `year` writes
+  `select/<year>-year.txt` (one fileid per line), `.json`, `.trips.txt`,
+  `.photos.tsv`, `.shown.tsv` and `.copies.tsv`.
 
 The contract between the engine and its adapter is the fixture in
 `test/golden/`. It holds the manifest rows of the selected photos, the
@@ -114,7 +115,7 @@ Python package `photosieve` with a small driver. Layout:
 
 The image entry point checks `params.yaml` and the manifest in `/state`
 and runs `python -m photosieve.run <target>` there. The targets are
-`index [--deadline <s>]`, `collection <name>`, `evaluate` and the
+`index [--deadline <s>]`, `collection <name> <year>`, `evaluate` and the
 one-off `import-npz`. The driver reads `params/` from the image
 directory and writes into `/state`. `/state/params.yaml` holds the host
 values (template: `params.yaml`): `years` (every year that the index
@@ -122,20 +123,19 @@ holds and a run may use), `books.book_years`, `assisted.assisted_years`,
 `variants`, `variant` and `collections` (3.3). `params/features.yaml` comes from the image: embedder,
 `features_version`, `model_sha256`, the weights path and the preview
 mount. A new image therefore brings new weights and their hash
-together. The collection to pick comes only from the unit instance.
+together. The year of a collection comes only from the unit instance.
 
 Each run first checks that `years` is a list of unique 4-digit years.
 A `collection` or `evaluate` run then checks the rest of the config. The
 driver exits with code 2 and one message before any heavy work in these
-cases. A year that the run uses is not in `years`. The run uses the year of
-the collection and its training years. For `evaluate`, it uses the test
+cases. A year that the run uses is not in `years`. A collection run uses
+its year and its training years. For `evaluate`, it uses the test
 years and their training years. Fewer than 2 training years exist. A
 collection trains on earlier book years. `evaluate` trains on the
 nearest other book years, without assisted years after the test year.
 Fewer than 2 of them have favorites with a preview in the manifest,
 inside the `window`. An entry of `collections` breaks the schema. The
-year of a whole-year collection has more than 500 favorites with a
-preview. The backtest has fewer than 2 test years. Then the driver runs
+backtest has fewer than 2 test years. Then the driver runs
 `split` for each year that the run uses:
 
 | Step | Reads | Writes |
@@ -149,7 +149,7 @@ counts these photos per year. A collection or `evaluate` run never
 embeds. For `evaluate`, the driver runs the backtest of each variant in
 `variants`. It writes `evaluate/<variant>.json` and
 `evaluate/<variant>.txt` (the printed table). For a collection, it picks
-the photos and writes `select/<output>.*` (3.3).
+the photos and writes `select/<year>-<name>.*` (3.3).
 
 `split` always runs, so the code of a new image applies at once. It
 writes identical files when nothing changed.
@@ -203,26 +203,33 @@ replaces it.
 ### 3.3 Collections
 
 A collection is one entry of `collections` in `params.yaml`: a name, a
-filter, a size, a spread rule and an output name. The schema is in
-`docs/operations.md`. The filter `year: YYYY` takes one year. The filter
-`trip: YYYY-MM-DD` takes the trip that holds that day, as trip detection
-finds it (4.4).
+filter, a size and a spread rule. The schema is in `docs/operations.md`.
+The target `collection <name> <year>` picks among the photos of one
+year. The filter `year` takes the whole year. The filter `trips` takes
+each trip of the year on its own, as trip detection finds it (4.4). The
+size then holds per trip.
 
 Each collection ranks its whole year with the variant `variant` (4.2).
-Then it picks among the photos of its filter only. The spread `variant`
-picks the way the variant says. For a whole year this is the yearly
-selection, with the same files, so the golden files stay valid. The
-spread `days` gives each day of the filter an equal share of the size.
-It picks at most one photo per moment or motive. Places that a day
-cannot fill go to the best photos of other unused moments. Favorites of
-the filter stay in the picks and count toward the size.
+Then it picks in each part of its filter. The spread `variant` picks the
+way the variant says. For the filter `year` this is the yearly
+selection, with the same picks as before collections existed. The
+spread `days` gives each day of a part an equal share of the size. It
+picks at most one photo per moment or motive. Places that a day cannot
+fill go to the best photos of other unused moments.
 
-A whole year writes `txt`, `json`, `trips.txt`, `photos.tsv`,
-`shown.tsv` and `copies.tsv`. A trip writes `txt`, `json`, `photos.tsv`
-and `shown.tsv`. Its `json` adds the picks per day. A trip day outside
-all trips and more than 500 favorites in the filter exit 2. Trip
-detection runs per year, so a trip over New Year splits at the year
-edge.
+A favorite is a photo that the user likes. Not every favorite goes into
+a book, and a book can hold other photos. The user collects the photos
+of a book in an album. Favorites of a part stay in the picks and count
+toward the size. A part with more favorites than the size picks among
+its favorites only, the same way. Thus no number of favorites stops a
+run.
+
+Each collection writes `txt`, `json`, `trips.txt`, `photos.tsv` and
+`shown.tsv`. The filter `year` also writes `copies.tsv`. The `json` of
+both filters has the same keys. For `trips`, `photos.tsv` holds the
+photos of the trips only, and `trips.txt` counts the picks per trip.
+Trip detection runs per year, so a trip over New Year splits at the
+year edge.
 
 ## 4. ML design
 
@@ -261,9 +268,7 @@ edge.
   smile, Recognize object tags. Ablation results go into
   `docs/ablation.md`.
 - `select` keeps favorites already in Y in the result, and K counts
-  them. K is the `size` of the collection (3.3). The size 0 gives the
-  default K: 2 × the median book size of the training years, clipped to
-  200 and 500.
+  them. K is the `size` of the collection (3.3), at most 500.
 - Variant `motive` (`params/motive.yaml`): it is `event` plus a
   `motives` block. A motive is a group of photos that look alike.
   Within one event, complete-linkage clustering on the cosine distance
@@ -313,7 +318,7 @@ edge.
   photo. Reason: one portrait shooting that tau splits into many motives
   gave 12 picks in 34 minutes. Measured on 2026, 215 of 500 picks sat in
   scenes with 3 or more picks. The `select` json reports both keys.
-- Transparency: `select/<year>.photos.tsv` holds every photo of the
+- Transparency: `select/<year>-year.photos.tsv` holds every photo of the
   year, also the photos without a preview. The columns are `fileid`,
   `event`, `trip` (-1 outside trips), `moment`, `motive` (empty without
   motives), `scene` (empty without the scene keys), `score`, `slot` and
@@ -321,11 +326,11 @@ edge.
   `surprise` or `empty`. The reason gives the numbers behind it: the
   score, the shots of the group and, for a surprise pick, the sharpness
   and the median. The reason of a photo that the scene cap kept out says
-  "scene N already has M picks". `select/<year>.shown.tsv` has the
+  "scene N already has M picks". `select/<year>-year.shown.tsv` has the
   columns `fileid`,
   `first_date` and `slot`. A run adds a row for each pick that the file
   does not list. It never changes or removes a row.
-- Strict copies (R8): `select/<year>.copies.tsv` lists the photos of one
+- Strict copies (R8): `select/<year>-year.copies.tsv` lists the photos of one
   year that show the same picture. The engine links two photos when three
   tests pass. The cosine of their embeddings is at least `copies.cos`
   (the template sets 0.98). Their aspect ratios, as stored, differ by at
@@ -355,8 +360,7 @@ edge.
   needs 2 test years. `evaluate` calls the selection without the labels
   of the test year.
 - Why: with 2 or 3 book years, a forward-only scheme never gets 2 test
-  years. The yearly selection (`plan`) still trains on book years before
-  the target.
+  years. A collection still trains on book years before its year.
 - K = |favorites of Y| and 2 × |favorites of Y|, favorites without a
   preview included. Metrics: recall@K and moment recall@K.
 - Baselines: random; uniform in time with at most 1 per moment; quality
@@ -367,7 +371,8 @@ edge.
   baseline with the mean, the margin and "pass" or "fail".
 - Every variant reports the recall with surprise 0. Variants with a
   `motives` block also report measures that do not depend on tau. K is
-  2 times the book size, the favorites without a preview included. The
+  2 times the favorites of the test year, those without a preview
+  included. The
   measures cover three sets: the picks, the picks of the same model with
   moments and no surprise, and the favorites of the test year. For each
   set, `near@t` is the share of its photos with another photo of the set
@@ -403,10 +408,11 @@ edge.
   holiday. A commute or weekend flat beyond `away_km` gives many short
   trips. A trip with GPS only every few days falls apart. The runbook
   maps each to a `params.yaml` setting; the rule stays simple.
-- Output: `select/<year>.json` lists the thresholds used and the trips
-  (dates, photos, suggestions, place, km from home) and `select/<year>.trips.txt` holds
-  the same as a table. The run script sends the table through the
-  bridge (`trips <year> <file>`), and the app shows it.
+- Output: the `json` of each collection lists the thresholds used and
+  the trips (dates, photos, picks, place, km from home). Its `trips.txt`
+  holds the same as a table. The run script sends the table of the
+  collection `trips` through the bridge (`trips <year> <file>`), and the
+  app shows it.
 - Variant `event` (candidate from 4.2): an event is a trip or one day
   outside trips. Event e may take at most ceil(K · n_e^b / Σ n^b) of the
   K slots, with n_e its ranked photos. It may also take no more than its

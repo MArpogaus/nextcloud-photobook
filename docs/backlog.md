@@ -7,6 +7,10 @@ holds the data of each photo. Collections read that index in different
 ways. Examples are the best shots of a year or of a trip. Others are a
 person or a place over the years, or a topic. The user's favorites teach the ranking.
 
+A favorite is a photo that the user likes, not a book photo. The user
+makes each book from an album of their own. Rückschau suggests albums
+of a year and of its trips as a start for these albums (2026-12-15).
+
 State 2026-12-14: on `dev` the engine writes the picks, the trips and
 the strict copies of a year. The app rueckschau sets the tag, the
 albums and the copies review. Both run end to end on the test VM. The
@@ -19,20 +23,20 @@ production host still runs the old `photobook` names.
 | L0 index | per photo: embedding, quality, time, position, place, faces, favorite | a nightly timer, only new or changed photos |
 | L1 structure | moments, motives, scenes, trips, copies, people, places | each run, from the index |
 | L2 taste | a model trained on the favorites | each run |
-| L3 collection | a filter, a ranking, a size and an output | each run, one per collection |
+| L3 collection | a filter, a ranking, a size and a spread | each year run, one per collection |
 
 A collection is a view of the same data. It never embeds again.
 
 | Collection | Filter | Ranking | Output |
 |---|---|---|---|
-| Yearly book | one year | taste, one per motive | tag and album |
-| Trip | one trip | taste, spread over the days | album |
+| Year | one year | taste, one per motive | tag and album |
+| Trips | each trip of the year | taste, spread over the days | one album per trip |
 | Person over time | one Recognize cluster | taste, a few per year | album (later) |
 | Place over time | one place | taste, a few per visit | album (later) |
 | Topic | a text query to the SigLIP 2 text tower | taste | album (later) |
 
-Only the yearly book has a ground truth, the printed books. Only it has
-a backtest. The user reviews the other collections in the app.
+Only the favorites give a ground truth. The backtest measures how well
+the model finds them in a year. The user reviews the albums in Memories.
 
 An album of a collection updates with each run until the user freezes
 it. A frozen album never changes.
@@ -66,22 +70,26 @@ stay. `import-npz` leaves the old files in place.
 
 ### 2. Collections (photosieve)
 
-Done 2026-12-14, in the same pull request. The schema is in
+Done 2026-12-15, in the same pull request. The schema is in
 `docs/operations.md`. The parameter `k` went away: the size of a
-collection replaces it. Until step 3, the units call the target
-`<year>`, which the engine no longer has.
+collection replaces it.
 
-- The target `collection <name>` replaces the year target. The
-  collections are entries of `params.yaml`: name, filter, size, spread
-  rule, output name.
-- First two collections: the yearly book (the current selection) and
-  the trip. The output files keep their columns.
+- The target `collection <name> <year>` replaces the year target. The
+  year comes from the run, so `params.yaml` holds it only in `years`.
+  The collections are entries of `params.yaml`: name, filter, size and
+  spread. The files are `select/<year>-<name>.*`.
+- First two collections: `year` (the former selection) and `trips` (one
+  pick per trip of the year). The output files keep their columns.
+- No size 0 and no limit on the favorites. A part with more favorites
+  than the size picks among its favorites only.
 
 ### 3. Units (rueckschau)
 
 A first part is in the pull request `cloud/collection-targets` of
-rueckschau: its run script starts `index`, then `collection book` or
-`evaluate`. The units and the targets of the app stay.
+rueckschau. Its run script starts `index` first. A
+year run then starts the collections `year` and `trips`, and step 1
+starts `evaluate`. The albums `Reise <start> bis <end>` come from the
+collection `trips`. The units and the targets of the app stay.
 
 - All units run in the systemd manager of the service user. No root
   units, no `/etc/rueckschau.env`, no `--machine=` hops.
@@ -158,6 +166,8 @@ is for development only.
 - **Trips over New Year.** Trip detection runs per year, so such a trip
   splits into two collections. Detect over the neighbouring year when a
   trip touches the year edge.
+- **Albums of days out.** A filter `events` for the days outside trips
+  with many photos, such as a party or a day out, with one album each.
 - **Prune the index.** Delete the rows of photos that left the manifest.
   They cost disk space only.
 - **Eyes check.** Face Landmarker blink scores on Recognize face boxes.

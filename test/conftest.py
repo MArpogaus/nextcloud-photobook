@@ -7,7 +7,16 @@ import numpy as np
 import pytest
 import yaml
 
-from photosieve import data, features, index, metrics, motives, run, simulations
+from photosieve import (
+    collection,
+    data,
+    features,
+    index,
+    metrics,
+    motives,
+    run,
+    simulations,
+)
 from photosieve.trips import TripRule, detect, events
 
 REPO = Path(__file__).resolve().parents[1]
@@ -27,6 +36,12 @@ def library(tmp_path_factory) -> tuple[Path, dict]:
     path = tmp_path_factory.mktemp("library")
     truth = simulations.warm_taste(path, seed=SEED)
     return path, truth
+
+
+def plan(years: dict, year: int, books: list[int], config: dict, k: int = 40):
+    """Pick the collection ``year`` of ``year`` with the size ``k``."""
+    entry = collection.Collection("year", "year", k, "variant")
+    return collection.pick(years, year, entry, books, config)
 
 
 def merging_motive() -> dict:
