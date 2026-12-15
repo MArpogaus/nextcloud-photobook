@@ -55,12 +55,24 @@ class TestFind:
             find(_params({**YEAR, **change}), YEAR.get("name"))
 
     @pytest.mark.parametrize(
-        "entry", [{**YEAR, "extra": 1}, {**YEAR, "output": "2024"}, {"name": "year"}]
-    )
-    def test_entry_needs_exactly_the_fields(self, entry):
-        """An entry with a missing or an unknown key fails, the old output too."""
-        with pytest.raises(ValueError, match="needs exactly the keys"):
+        ("entry", "has"),
+        [({**YEAR, "extra": 1}, "extra, filter, name, size, spread"),
+         ({**YEAR, "output": "2024"}, "filter, name, output, size, spread"),
+         ({"name": "year"}, "name")],
+    )  # fmt: skip
+    def test_entry_needs_exactly_the_fields(self, entry, has):
+        """An entry with a missing or an unknown key fails and names its keys."""
+        message = (
+            "collection 'year' needs exactly the keys name, filter, size, spread; "
+            f"it has {has}"
+        )
+        with pytest.raises(ValueError, match=f"^{message}$"):
             find(_params(entry), "year")
+
+    def test_entry_that_is_no_mapping_fails(self):
+        """An entry that is no mapping fails and has no keys."""
+        with pytest.raises(ValueError, match=r"collection None needs .*; it has none$"):
+            find(_params("year"), "year")
 
     @pytest.mark.parametrize("block", [None, [], {"year": YEAR}])
     def test_block_must_be_a_list(self, block):

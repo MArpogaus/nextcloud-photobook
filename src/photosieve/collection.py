@@ -66,8 +66,13 @@ class Collection:
 
 # %% Private helpers
 def _entry(entry: object) -> Collection:
-    if not isinstance(entry, dict) or set(entry) != set(FIELDS):
-        raise ValueError(f"a collection needs exactly the keys {', '.join(FIELDS)}")
+    keys = sorted(map(str, entry)) if isinstance(entry, dict) else []
+    if keys != sorted(FIELDS):
+        name = entry.get("name") if isinstance(entry, dict) else None
+        raise ValueError(
+            f"collection {name!r} needs exactly the keys {', '.join(FIELDS)}; "
+            f"it has {', '.join(keys) or 'none'}"
+        )
     name = str(entry["name"])
     if not NAME.fullmatch(name):
         raise ValueError(f"bad collection name {name!r}")
