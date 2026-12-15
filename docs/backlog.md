@@ -31,7 +31,7 @@ A collection is a view of the same data. It never embeds again.
 |---|---|---|---|
 | Year | one year | taste, one per motive | tag and album |
 | Trips | each trip of the year | taste, spread over the days | one album per trip |
-| Person over time | one Recognize cluster | taste, a few per year | album (later) |
+| Person over time | one named Recognize cluster | taste, a few per year | album (later) |
 | Place over time | one place | taste, a few per visit | album (later) |
 | Topic | a text query to the SigLIP 2 text tower | taste | album (later) |
 | Month | each month of the year | taste | album (later) |
@@ -40,8 +40,8 @@ A collection is a view of the same data. It never embeds again.
 Only the favorites give a ground truth. The backtest measures how well
 the model finds them in a year. The user reviews the albums in Memories.
 
-An album of a collection updates with each run until the user freezes
-it. A frozen album never changes.
+The albums reset to the picks in each run (rueckschau `docs/design.md`
+2.3). The review view of step 6 changes this.
 
 ## Plan (agreed 2026-12-14)
 
@@ -112,14 +112,16 @@ add to a report.
 
 The index also gives the best photos of a month, a day out, a scene
 and a person, and photos for the trash. Each kind reads the index and
-its structure (L1). None embeds again.
+its structure (L1); people also read the faces table of step 9. None
+embeds again.
 
 Terms: a scene of the user is a motive of the engine: the photos of
 one event that show the same thing. Only the variant `motive` makes
 motives. The `scene` of `scenes.py` and of `photos.tsv` is a run of
-photos in time, which this plan does not use. The photos of a burst lie
-in one moment. A day out is a day outside the trips with many photos;
-the user calls it a moment.
+photos in time, which this plan does not use. Below, a moment is the
+engine term: a burst or a series of near-duplicates. A day out is a day
+outside the trips with many photos. The plan takes a day out as a
+moment of the user; the design of step 8 confirms this with the user.
 
 ### 6. Measures, then the review view
 
@@ -132,83 +134,98 @@ line. They run for each variant, on the test years of the backtest
   moments, and the motives of the variant `motive`. Training drops the
   siblings of a favorite (`training_mask`), so this order is not
   trained. Default gate: the top score beats a random shot and the
-  sharpest shot.
+  sharpest shot by the margin of the backtest verdict.
 
-Then a design note for the review view. Each collection makes albums,
-so months, days out and people would fill the album list of the user.
-Neither albums that reset nor albums that only grow fit the use (user,
-2026-12-15). The year page of the app already shows every photo of a
-year in motive groups, best score first. The note sets:
+The host runs `variant: moment`, so `motive` joins `variants` for the
+measure of motives. The backtest gate still chooses the variant.
+
+Then a design note for the review view, in rueckschau
+`docs/design.md`. Each collection makes albums, so months, days out and
+people would fill the album list of the user. Neither albums that
+reset nor albums that only grow fit the use (user, 2026-12-15). With
+the variant `motive`, the year page of the app shows every photo of a
+year in motive groups, best score first. The view shows the best shot
+of each scene. The note sets:
 
 1. Where the user reviews: in Memories (albums, tags) or on a page of
    the app. A page for each user changes "The app pages are admin
-   only" (Kept on purpose). A user then sees only the results of a run
-   over the files of that user.
+   only" (Kept on purpose). The import then takes the user, and the
+   app stores the results per user.
 2. What a suggestion becomes: an album, a tag, or an entry of the app
    until the user accepts it.
 3. What accept and reject do, and what the next run does with a
    rejected photo.
 4. How the decisions reach the engine: in the export of step 4, or as
    a second input file.
+5. Which variant the host runs.
 
-The decisions stay apart from the favorites. A reject of an album
-suggestion means "not in this album", not "a bad photo". `shown.tsv`
-already records each suggestion and its first date. Research comes
-first: Memories, the Photos app and the Nextcloud app framework.
+The decisions stay apart from the favorites. Only a click of trash or
+keep on a trash suggestion is a quality label. A reject of an album
+suggestion means "not in this album". `shown.tsv` already records each
+suggestion and its first date. Research comes first: Memories, the
+Photos app and the Nextcloud app framework.
 
 ### 7. Trash suggestions (photosieve, rueckschau)
 
 The copies review (rueckschau `docs/design.md` 2.5) takes the new
-kinds. Its page gets unchecked boxes and a button "Keep" next to "Move
-to trash" and "Skip". The journal records each click of trash or keep,
-with the path of the file.
+kinds `burst` and `failed`. Their photos start unchecked. A button
+"Keep" joins "Move to trash" and "Skip group". The page shows each
+candidate with its keeper and its reason, with the measured values.
+The app cannot check a reason, so the user decides. The journal records
+each trash and keep with the path of the file.
 
-Nextcloud empties the trash after the retention time (rueckschau
-`docs/install.md`). A copy leaves its keeper, but a burst or a failed
-photo has no copy. So the new kinds:
+Trashing a copy loses no picture. Trashing a burst or a failed photo
+does, once Nextcloud empties the trash. So the new kinds:
 
-- show only when the host keeps trashed files for at least 30 days
-  (`trashbin_retention_obligation`). The page names that time.
+- show only when `trashbin_retention_obligation` is `disabled`, or two
+  numbers whose first is at least 30 (for example `30, 365`). `auto`,
+  no value and `30, auto` can empty the trash at any age (`Expiration`
+  of the trash app).
 - list only photos of book years, because their favorites are
   complete.
 - list only photos that Recognize has processed, so that a face count
-  of 0 is true. The step first checks how the export tells them.
+  of 0 is true.
 
-The new file `select/<year>-year.trash.tsv` lists each candidate once,
-with its kind, its keeper and its reason. A photo that fits two kinds
-takes the first of `copy`, `burst` and `failed`. The keeper is the top
-shot or the better photo, and never a candidate itself.
+A hidden kind shows its reason on the page. The step first checks how
+the export tells processed photos, and how the app finds every album
+and share of a file. If a check fails, `burst` and `failed` stay off.
+
+The collection `year` writes `select/<year>-year.trash.tsv` next to
+`copies.tsv`. It lists `burst` and `failed` only, each candidate once,
+with its kind, its keeper and its reason. A photo of `copies.tsv` is
+never a candidate, and `burst` goes before `failed`. A keeper is never
+a candidate in any row. A photo without a keeper is not listed.
 
 At each click the app checks each photo again, after the move of the
 photo before it. The checks of 2.5 stay; the pixel check holds for
-`copy` only. New checks: the keeper is still a file of the user. The
-photo is in no album of any user. It has no share, also none through a
-parent folder or a link. The step first checks how the app finds every
-album and share of a file.
-
-The kinds, safest first:
+`copy` only. New checks, for all kinds: the keeper is still a file of
+the user. The photo is in no album of any user. It has no share, also
+none through a parent folder or a link.
 
 1. `copy`: strict copies. Done.
-2. `burst`: the other photos of a moment under a stricter rule than
-   the moment rule: a shorter gap, a smaller dHash distance and a
-   higher cosine. Never a motive: the favorites of a year hold several
-   shots per motive (`docs/design.md` 4.2). Never a photo with another
-   face count than the top shot. Only when the top shot of step 6
-   passes its gate. Else the pairwise favorite-over-sibling ranker
-   (Later, "Candidate variants") comes first.
+2. `burst`: the other photos of a moment under a stricter rule. The
+   gap is shorter, the dHash distance smaller and the cosine higher.
+   The keeper is the top shot. Never a motive: the favorites of a year
+   hold several shots per motive (`docs/design.md` 4.2). Never a photo
+   with another face count than the top shot. The design repeats the
+   measure of step 6 on these groups, and `burst` ships only when it
+   passes. Else the pairwise favorite-over-sibling ranker (Later,
+   "Candidate variants") comes first.
 3. `failed`: blur (low `sharpness`), or an almost black or white frame
-   (`dark`, `bright`). The keeper is a better photo of the same
-   moment. Never a photo with a face. The sharpness runs at 512 px, so
-   it sees gross blur only. `dark` and `bright` also match night,
-   fireworks and snow.
+   (`dark`, `bright`). The keeper is a photo of the same moment with a
+   higher score and no failed mark. Never a photo with a face. The
+   sharpness runs at 512 px, so it sees gross blur only. `dark` and
+   `bright` also match night, fireworks and snow.
 
 The thresholds of each kind are keys of `params.yaml`. The design of
 the step sets their start values from the data.
 
-Measure: each new kind starts as a trial of its first 100 suggestions.
-The app counts the clicks of trash and keep; a skip counts as neither.
-The kind stays on only when the share of trash clicks reaches a gate:
-an admin setting, by default 90 %.
+Measure: the app counts photos. A moved photo is a trash label. An
+unchecked photo at "Move to trash" and each photo of the group at
+"Keep" is a keep label; "Skip group" gives none. A kind stays on only
+while the share of trash among its last 100 labels reaches a gate: an
+admin setting, by default 90 %. Until 100 labels exist, the kind is a
+trial.
 
 ### 8. Months and days out (photosieve)
 
@@ -216,42 +233,49 @@ an admin setting, by default 90 %.
   `trips` takes each trip. The size holds per month.
 - A filter `days_out` takes each day out on its own. It uses the events
   of `trips.py`. The least number of photos of a day out is a new key
-  of the collection entry. `FIELDS` of `collection.py`,
-  `docs/operations.md` and the template change with it.
+  of the `trips` block of `params.yaml`.
 - The review view of step 6 decides if month albums add value next to
   the album of the year.
 
 ### 9. People (rueckschau, photosieve)
 
 - A second export, next to the manifest of step 4, writes a faces
-  table. It has one row per face of a named cluster: the fileid and the
-  Recognize cluster id. It reads neither the face vector nor the name.
-  It runs read-only, like the manifest export.
+  table. It has one row per face of a cluster that has a title and
+  belongs to the user: the fileid and the Recognize cluster id. It
+  writes neither the face vector nor the name. It runs read-only, like
+  the manifest export.
+- The faces table is a required input of the filter `people`. A
+  required input raises the contract number; this step adds that rule
+  to `docs/design.md` 3.1.
 - First check two facts: Recognize keeps the cluster ids when it
   clusters again, and it leaves the title of an unnamed cluster empty.
-  If the ids change, the step stops. The research did not read the
+  If a check fails, the step stops. The research did not read the
   clustering code (rueckschau `docs/research/recognize_fork.md`).
 - A filter `people` takes each cluster of the faces table on its own
   within a year, like `trips`. "Person over time" is the set of these
   picks over the years; the review view of step 6 shows it. The
   ranking is the taste score.
-- Measure: the favorites that show the person, pooled over the years.
-  A person has few favorites in a year, so the measure is weak.
 
 ### For all steps
 
-- Contract (`docs/design.md` 3.1): a new target, output file or
-  required input raises the number. A new export column or file gets
-  its column list in `test/golden/`. A new measure changes
+- Contract (`docs/design.md` 3.1): a new target or output file raises
+  the number. A new export column, input file or output file gets its
+  column list in `test/golden/`. The engine checks a new input file
+  when it reads it. A new measure changes
   `test/golden/report-moment.txt`. A new filter alone changes neither.
 - A new file reaches the app only through the import of step 4, with
   a header check and a size cap. Rueckschau changes in the same
   release.
 - Guards: each check gets a test that fails without it. The engine
   checks run on synthetic data, the click checks on the dev stack like
-  the copies review. Each gate has a default that the user can change.
-- Order: steps 3 to 5 above, then 6, 7 with `burst`, 8 and 9. The kind
-  `failed` follows `burst`.
+  the copies review. The generator of `simulations.py` writes the new
+  inputs, with its own random stream and unchanged output by default.
+  Each measure gets a test on the synthetic year. The report prints
+  each measure with its gate. Each gate has a default that the user
+  can change.
+- Order: step 6 first. Steps 3 to 5 above follow; they come before
+  steps 7 to 9, because a new file needs the import of step 4. Then 7
+  with `burst`, then `failed`, then 8 and 9.
 
 ## Later
 
