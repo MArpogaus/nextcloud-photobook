@@ -14,7 +14,7 @@ from types import SimpleNamespace
 
 import pytest
 import yaml
-from conftest import FEATURES, MODEL, variant
+from conftest import FEATURES, MODEL, REPO, variant
 
 from photosieve import data, features, index, run
 from photosieve.collection import Collection
@@ -225,6 +225,21 @@ class TestSelectCollection:
             r"\d+ of \d+ favorites kept, \d+ without preview, \d+ trips",
             line,
         )
+
+
+class TestContract:
+    """The target contract prints the version of the targets and the files."""
+
+    def test_contract_prints_the_version(self, tmp_path, monkeypatch, capsys):
+        """It needs no params, no manifest and no index."""
+        monkeypatch.chdir(tmp_path)
+        assert run.main(["contract"]) == 0
+        assert capsys.readouterr().out == f"{run.CONTRACT}\n"
+
+    def test_golden_contract_is_the_engine_contract(self):
+        """golden/contract.txt holds the contract that rueckschau checks."""
+        golden = REPO / "test" / "golden" / "contract.txt"
+        assert golden.read_text() == f"{run.CONTRACT}\n"
 
 
 class TestIndexWindow:

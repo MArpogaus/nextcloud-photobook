@@ -438,6 +438,14 @@ def test_planted_modules_in_the_state_do_not_run(library, tmp_path):
     assert not marker.exists()
 
 
+def test_contract_needs_no_state(library, tmp_path):
+    """The entry point prints the contract without params, manifest or state."""
+    run = _setup(tmp_path, library)
+    shutil.rmtree(run.state)
+    proc = run("contract")
+    assert proc.stdout == f"{driver.CONTRACT}\n"
+
+
 def test_missing_target_is_a_usage_error(library, tmp_path):
     """No target exits 2 with the usage of the driver."""
     run = _setup(tmp_path, library)

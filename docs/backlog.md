@@ -82,11 +82,13 @@ collection replaces it.
   pick per trip of the year). The output files keep their columns.
 - No size 0 and no limit on the favorites. A part with more favorites
   than the size picks among its favorites only.
+- The target `contract` prints the version of the targets and the
+  files. The run script of rueckschau checks it before the export.
 
 ### 3. Units (rueckschau)
 
 A first part is in the pull request `cloud/collection-targets` of
-rueckschau. Its run script starts `index` first. A
+rueckschau. Its run script checks the contract, then starts `index`. A
 year run then starts the collections `year` and `trips`, and step 1
 starts `evaluate`. The albums `Reise <start> bis <end>` come from the
 collection `trips`. The units and the targets of the app stay.
