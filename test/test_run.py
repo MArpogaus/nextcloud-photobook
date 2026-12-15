@@ -230,7 +230,7 @@ class TestSelectCollection:
 class TestContract:
     """The target contract prints the contract number."""
 
-    def test_contract_prints_the_version(self, tmp_path, monkeypatch, capsys):
+    def test_contract_prints_the_number(self, tmp_path, monkeypatch, capsys):
         """It needs no params, no manifest and no index."""
         monkeypatch.chdir(tmp_path)
         assert run.main(["contract"]) == 0
