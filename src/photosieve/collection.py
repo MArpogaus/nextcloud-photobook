@@ -146,7 +146,8 @@ def find(params: dict, name: str) -> Collection:
     block = params.get("collections")
     if not isinstance(block, list) or not block:
         raise ValueError(
-            "collections must be a list of entries; template: params.yaml of the image"
+            "collections must be a list of entries; add the block collections "
+            "of the template /opt/photosieve/params.yaml"
         )
     found = [_entry(entry) for entry in block]
     names = [c.name for c in found]

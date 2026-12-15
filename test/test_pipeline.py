@@ -269,7 +269,10 @@ def test_assisted_years_reach_the_backtest(library, tmp_path):
         (
             BOOK,
             {"collections": None},
-            "collections must be a list of entries; template: params.yaml of the image",
+            (
+                "collections must be a list of entries; add the block collections "
+                "of the template /opt/photosieve/params.yaml"
+            ),
         ),
         (BOOK, {"variant": "../x"}, "bad variant name '../x'"),
         (("evaluate",), {"variants": ["moment", "../x"]}, "bad variant name '../x'"),
