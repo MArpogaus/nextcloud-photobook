@@ -123,17 +123,17 @@ Python package `photosieve` with a small driver. Layout:
 
 The image entry point checks `params.yaml` and the manifest in `/state`
 and runs `python -m photosieve.run <target>` there. Only the target
-`contract` runs without both. The targets are
-`index [--deadline <s>]`, `collection <name> <year>`, `evaluate`, the
-one-off `import-npz` and `contract`. `contract` prints the version of
-the targets and the output files, so that the adapter can check it
-before a run. The driver reads `params/` from the image
-directory and writes into `/state`. `/state/params.yaml` holds the host
-values (template: `params.yaml`): `years` (every year that the index
-holds and a run may use), `books.book_years`, `assisted.assisted_years`,
-`variants`, `variant` and `collections` (3.3). `params/features.yaml` comes from the image: embedder,
-`features_version`, `model_sha256`, the weights path and the preview
-mount. A new image therefore brings new weights and their hash
+`contract` runs without both. The targets are `index [--deadline <s>]`,
+`collection <name> <year>`, `evaluate`, the one-off `import-npz` and
+`contract`. `contract` prints the version of the targets and the output
+files, so that the adapter can check it before a run. The driver reads
+`params/` from the image directory and writes into `/state`.
+`/state/params.yaml` holds the host values (template: `params.yaml`):
+`years` (every year that the index holds and a run may use),
+`books.book_years`, `assisted.assisted_years`, `variants`, `variant` and
+`collections` (3.3). `params/features.yaml` comes from the image:
+embedder, `features_version`, `model_sha256`, the weights path and the
+preview mount. A new image therefore brings new weights and their hash
 together. The year of a collection comes only from the unit instance.
 
 Each run first checks that `years` is a list of unique 4-digit years.
@@ -419,10 +419,10 @@ year edge.
   trips. A trip with GPS only every few days falls apart. The runbook
   maps each to a `params.yaml` setting; the rule stays simple.
 - Output: the `json` of each collection lists the thresholds used and
-  the trips (`start`, `end`, `days`, `photos`, `suggested`, `place`, `km`). Its `trips.txt`
-  holds the same as a table. The run script sends the table of the
-  collection `trips` through the bridge (`trips <year> <file>`), and the
-  app shows it.
+  the trips (`start`, `end`, `days`, `photos`, `suggested`, `place`,
+  `km`). Its `trips.txt` holds the same as a table. The run script sends
+  the table of the collection `trips` through the bridge
+  (`trips <year> <file>`), and the app shows it.
 - Variant `event` (candidate from 4.2): an event is a trip or one day
   outside trips. Event e may take at most ceil(K · n_e^b / Σ n^b) of the
   K slots, with n_e its ranked photos. It may also take no more than its

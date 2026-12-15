@@ -144,10 +144,9 @@ The index commits after each batch of 32 photos. `--deadline <s>` stops
 the run after the batch that passes the deadline. The deadline counts
 from the first batch, so each run indexes at least one batch. TERM
 finishes the current batch, commits and exits 0. The next run goes on
-there. The run
-prints the photos, the indexed photos and the photos to index. Then it
-prints a line every 30 s with the photos done, the rate and the minutes
-left.
+there. The run prints the photos, the indexed photos and the photos to
+index. Then it prints a line every 30 s with the photos done, the rate
+and the minutes left.
 
 The one-off target `import-npz` moves the old cache files
 `embed/<year>.npz` and `quality/<year>.feather` into the index. It takes
@@ -232,8 +231,8 @@ that the tool helped to pick. An assisted year is no test year.
 
 The run exports the manifest and ranks the year. It sets the restricted
 tag `rueckschau-<year>` and the album `Rückschau <year>`. It also finds
-the trips of the year: runs of days away from home, by default more
-than 50 km. The collection `trips` picks the photos of each trip for the
+the trips of the year: runs of days away from home, by default more than
+50 km. The collection `trips` picks the photos of each trip for the
 album `Reise <start> bis <end>`. `select/<year>-trips.trips.txt` counts
 these picks per trip, and the app shows the table.
 `select/<year>-year.photos.tsv` lists every photo of the year with its
@@ -242,17 +241,17 @@ suggestion with the date of its first run. A run only adds rows to it.
 `select/<year>-year.copies.tsv` lists the strict copies of the year: one
 group of two or more photos per keeper, with the columns `group`,
 `fileid`, `keeper`, `cos`, `w` and `h`. A yearly run writes it; the
-backtest does not. `copies.cos` in `params.yaml` sets the cosine
-limit. The template sets `0.98`. The file lists only members whose `cos` to the keeper reaches the
-limit. A member has fewer pixels than the keeper. A favorite can be
-a member of a group. The app must not delete a favorite.
-`select/<year>-year.json` in the state directory lists the trips and
-the photos without a preview. Backfill them with
-`occ preview:generate-all`, then run the year again. Review the
-suggestions in Memories, in the tag `rueckschau-<year>` and in the
-albums. Mark the photos that you like as favorites. Each run resets the
-albums of the app, so put the photos of a book in an album of your own.
-A second run changes the tag only after new photos, a new size or a new
-variant. When you do not need the tag, remove it. Find its id with
+backtest does not. `copies.cos` in `params.yaml` sets the cosine limit.
+The template sets `0.98`. The file lists only members whose `cos` to the
+keeper reaches the limit. A member has fewer pixels than the keeper. A
+favorite can be a member of a group. The app must not delete a favorite.
+`select/<year>-year.json` in the state directory lists the trips and the
+photos without a preview. Backfill them with `occ preview:generate-all`,
+then run the year again. Review the suggestions in Memories, in the tag
+`rueckschau-<year>` and in the albums. Mark the photos that you like as
+favorites. Each run resets the albums of the app, so put the photos of a
+book in an album of your own. A second run changes the tag only after
+new photos, a new size or a new variant. When you do not need the tag,
+remove it. Find its id with
 `ncu podman exec -u www-data nextcloud-app php occ tag:list`. Then run
 `ncu podman exec -u www-data nextcloud-app php occ tag:delete <id>`.

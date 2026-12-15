@@ -20,7 +20,8 @@ The tests of the Nextcloud app and the host scripts are in the
 4. Frozen-data contracts: the generator regenerates bit-identically from
    its seed; reordered manifest rows give the same split bytes.
 5. Stability guards: no label leak from the test year, no positives stop
-   the engine, unreadable previews fail the index run, a kept photo appears once.
+   the engine, unreadable previews fail the index run, a kept photo
+   appears once.
 
 ## Files
 
