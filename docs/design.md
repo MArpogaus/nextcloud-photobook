@@ -8,19 +8,20 @@ command-level details, not this file. Background research with sources:
 
 ## 1. Problem
 
-Once a year the user makes a photo book from 6,000 to 12,000 photos of
-that year. The user wants 200 to 500 suggestions, reviews them in
-Memories and marks the final choice as Nextcloud favorites. The photos
-of all earlier books are favorites already. They are the training
-labels.
+Once a year the user wants 200 to 500 suggestions from the 6,000 to
+12,000 photos of that year. The suggestions are a start for albums of
+the year and of its trips. The user collects the photos of a printed
+book in an album. The user marks the photos that they like as Nextcloud
+favorites. The favorites of earlier years are the training labels.
+See `docs/operations.md` for `book_years` and `assisted_years`.
 
 ### Requirements
 
 | ID | Requirement |
 |---|---|
-| R1 | For year Y and Nextcloud user U, rank the photos of Y and suggest K (200 to 500). The time range is the calendar year of `datetaken`. |
+| R1 | For year Y and Nextcloud user U, rank the photos of Y and suggest the size of each collection (200 to 500 for the year). The time range is the calendar year of `datetaken`. |
 | R2 | Learn the user's taste from the favorites of earlier book years. |
-| R3 | Never change favorites. Favorites stay the user's final choice. |
+| R3 | Never change favorites. A favorite is a photo that the user likes. |
 | R4 | Run on the existing host: Nextcloud 35 pod, rootless Podman, Ansible, Fedora CoreOS with SELinux, CPU only, memory ceilings. |
 | R5 | Memories stays the UI. The user reviews the suggestions there. |
 | R6 | Low maintenance; the user's conventions (Python, Ansible, signed images). |
@@ -214,7 +215,7 @@ size then holds per trip.
 Each collection ranks its whole year with the variant `variant` (4.2).
 Then it picks in each part of its filter. The spread `variant` picks the
 way the variant says. For the filter `year` this is the yearly
-selection, with the same picks as before collections existed. The
+selection. The
 spread `days` gives each day of a part an equal share of the size. It
 picks at most one photo per moment or motive. Places that a day cannot
 fill go to the best photos of other unused moments.
@@ -241,8 +242,8 @@ year edge.
   trains on the N latest book years before Y (N is `train.n_years` in
   the variant, default 4). Y is never a training year. `evaluate` uses
   the rule of section 4.3.
-- `assisted_years`: years in which the user picked the favorites from
-  this tool's suggestions. They are no test years. A yearly run trains
+- `assisted_years`: book years whose favorites came partly from these
+  suggestions. They are no test years. A yearly run trains
   on them. In the backtest, they train only the test years after them
   (section 4.3).
 - Positive = favorite. Negative = other photos of a book year, except
@@ -279,7 +280,7 @@ year edge.
   other photos join. The selection takes one photo per motive, where
   `event` takes one per moment. `motives.tau` sets tau (0.9, a number
   in (0, 1], checked at the start of a run). Reason: the goal is one
-  shot per motive. The favorites of a book hold several shots per
+  shot per motive. The favorites of a year hold several shots per
   motive. A tau fitted on them gives no merging. Measured on 2026,
   among 500 picks: near pairs with cos >= 0.95 fell from 181 (moments)
   to 10 (tau 0.9). The events with a pick rose from 59 to 81. A
@@ -411,7 +412,7 @@ year edge.
   trips. A trip with GPS only every few days falls apart. The runbook
   maps each to a `params.yaml` setting; the rule stays simple.
 - Output: the `json` of each collection lists the thresholds used and
-  the trips (dates, photos, picks, place, km from home). Its `trips.txt`
+  the trips (`start`, `end`, `days`, `photos`, `suggested`, `place`, `km`). Its `trips.txt`
   holds the same as a table. The run script sends the table of the
   collection `trips` through the bridge (`trips <year> <file>`), and the
   app shows it.
@@ -516,7 +517,7 @@ slower (estimate):
 
 | ID | Question | Who, where |
 |---|---|---|
-| S1 | Favorites per year against book sizes (gives `book_years`); photos outside the home storage; 1024 preview coverage incl. pre-NC-33 previews; no EXIF date; production `dbuser` | user, host, read-only SQL from the agent |
+| S1 | Favorites per year (gives `book_years`); photos outside the home storage; 1024 preview coverage incl. pre-NC-33 previews; no EXIF date; production `dbuser` | user, host, read-only SQL from the agent |
 | S2 | `--cgroups=split` limits, SELinux `:Z` with the nested `export:ro` mount, preview permissions, nested `systemd-run`, a stop of the root unit stops the inner unit, journal commands, activity entries; the request path unit on the data directory with SELinux, the bridge as `www-data`, the app install | agent on the test VM (user starts it) |
 | S3 | CI build and sign by digest; host pulls; image size | agent (CI), agent on the VM |
 | S4 | Time and peak RSS per photo and of `evaluate` under load | user, host |
