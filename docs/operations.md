@@ -105,6 +105,42 @@ picks than the size. Each collection writes `select/<year>-<name>.txt`,
 also writes `.copies.tsv`. A trip ends at the end of its year: a trip
 over New Year gives two trips, one per year.
 
+## Feed
+
+The target `feed` makes the results of the scopes of one user. It reads
+`scopes.yaml` in the state directory and writes `feed/results.json` and
+`feed/photos.tsv`. The template `/opt/photosieve/scopes.yaml` holds 4
+scopes. Copy it to the state directory and change it there.
+`scopes.yaml` holds exactly the key `scopes`: a list of 1 to 50
+entries. Each entry has exactly these keys:
+
+| Key | Meaning |
+|---|---|
+| `name` | Name of the scope, the first part of each result id. Only `a-z`, `0-9`, `_` and `-`. No two entries share a name. |
+| `by` | `year` makes one result per year, `trip` one per trip, `month` one per month and `place` one per place of each year. |
+| `min_photos` | Least number of photos of a year, trip, month or place that makes a result: 1 to 100000. |
+| `size` | Number of picks per result, favorites included: 1 to 500. |
+| `spread` | `top` takes the best motives. `days` gives each day an equal share. |
+
+Each result has 3 views. `picks` holds the favorites, then one photo
+per motive, up to the size. `best` holds the top photo of each motive.
+`delete` holds the other photos of each burst, worst first, without
+favorites. A favorite is the top photo of its motive or burst.
+
+The score of a year is the taste score of `variant` when the last
+backtest of `variant` passed. The model trains on the nearest other
+book years, as in the backtest. A year without 2 such years, or a state
+without a passed backtest, gets the quality score. It ranks by
+sharpness, exposure and faces. The field `score` of each result names
+the score.
+
+A result id is the name of the scope, a colon and a key. The key is the
+year, the start date of the trip or the month (`2025-06`). For a place
+it is the year and a hash of the place name. The id stays when the photos change. `feed/photos.tsv`
+holds one row per photo of a view: `result`, `view`, `rank`, `fileid`
+and `score`. `params/feed.yaml` of the image sets the burst rule and the
+motives of the feed.
+
 ## Places
 
 Trips get a place name only when Memories knows the places of the
@@ -137,7 +173,7 @@ position. Set what you know in the `trips` block of `params.yaml`:
 
 The target `index` fills `index.sqlite` in the state directory. It
 embeds and scores the new or changed photos of all years in `years`.
-`collection` and `evaluate` read the index only. When the index lacks a
+`collection`, `evaluate` and `feed` read the index only. When the index lacks a
 photo that they need, they exit 2 and count the photos per year.
 
 The index commits after each batch of 32 photos. `--deadline <s>` stops

@@ -5,7 +5,8 @@
 target ``index`` embeds and scores the new or changed photos of the years
 in ``years``. ``collection <name> <year>`` and ``evaluate`` only read the
 index. ``import-npz`` moves the rows of the old cache files into the index.
-``contract`` prints the contract number.
+``contract`` prints the contract number. ``feed`` makes the results of
+the scopes in ``scopes.yaml`` for the user of the manifest.
 """
 
 # %% Imports
@@ -32,6 +33,7 @@ from photosieve.collection import NAME, Collection, find, pick
 from photosieve.copies import copies
 from photosieve.data import read_manifest, split_year, year_rows
 from photosieve.features import make_embedder
+from photosieve.feed import quality_score, read_scopes, structure, year_results
 from photosieve.metrics import (
     backtest,
     backtest_training,
@@ -39,12 +41,12 @@ from photosieve.metrics import (
     check_backtest,
     report,
 )
-from photosieve.models import check_training, training_years
+from photosieve.models import Ranker, check_training, fit, training_years
 from photosieve.transparency import write_shown
 from photosieve.trips import table, with_overrides
 
 # %% Globals
-CONTRACT = 1
+CONTRACT = 2
 
 
 # %% Private helpers
@@ -373,6 +375,109 @@ def select_collection(
     return 0
 
 
+def _passed(state: Path, variant: str) -> bool:
+    path = state / "evaluate" / f"{variant}.json"
+    try:
+        return json.loads(path.read_text())["decision"]["pass"] is True
+    except (OSError, ValueError, KeyError, TypeError):
+        return False
+
+
+def _ranker(
+    state: Path, names: list[int], ready: list[int], config: dict, model: index.Model
+) -> Ranker | None:
+    if any(n not in ready for n in names):
+        return None
+    train = [index.load_year(state, n, model) for n in names]
+    try:
+        return fit(train, config)
+    except ValueError:
+        return None
+
+
+def _replace(path: Path, text: str) -> None:
+    tmp = path.with_name(path.name + ".tmp")
+    tmp.write_text(text)
+    tmp.replace(path)
+
+
+def make_feed(
+    state: Path, params: dict, config: dict, feed: dict, years: list[int],
+    model: index.Model,
+) -> int:  # fmt: skip
+    """Make the results of the scopes and write the files of ``feed/``.
+
+    A year gets the taste score when the last backtest of ``variant``
+    passed and its nearest other book years train a model. Else it gets the
+    quality score (see :func:`photosieve.feed.quality_score`). Years with
+    the same training years share one model.
+
+    Parameters
+    ----------
+    state : Path
+        State directory with ``scopes.yaml``, the split files and the index.
+    params : dict
+        Content of ``params.yaml``: ``books``, ``assisted`` and ``variant``.
+    config : dict
+        Variant config with the trip overrides.
+    feed : dict
+        Content of ``params/feed.yaml``.
+    years : list[int]
+        Years with photos, split and indexed.
+    model : index.Model
+        The current version of the features.
+
+    Returns
+    -------
+    int
+        0, or 2 when ``scopes.yaml`` is missing or breaks the schema.
+    """
+    try:
+        scopes = read_scopes(yaml.safe_load((state / "scopes.yaml").read_text()))
+    except FileNotFoundError:
+        return _fail(ValueError("scopes.yaml is missing in the state directory"))
+    except (yaml.YAMLError, ValueError) as err:
+        return _fail(ValueError(f"scopes.yaml: {err}"))
+    taste = _passed(state, params["variant"])
+    books = params["books"]["book_years"]
+    assisted = params["assisted"]["assisted_years"]
+    n_years = int(config["train"]["n_years"])
+    rankers: dict[tuple[int, ...], Ranker | None] = {}
+    results: list[dict] = []
+    tables: list[pd.DataFrame] = []
+    for year in years:
+        target = index.load_year(state, year, model)
+        names = backtest_training(year, books, assisted, n_years) if taste else []
+        key = tuple(names)
+        if names and key not in rankers:
+            rankers[key] = _ranker(state, names, years, config, model)
+        ranker = rankers.get(key)
+        if ranker is None:
+            score, kind = quality_score(target.meta), "quality"
+        else:
+            score, kind = ranker.score(target.meta, target.emb)[1], "taste"
+        found, rows = year_results(structure(target, score, kind, config, feed), scopes)
+        results += found
+        tables.append(rows)
+    out = state / "feed"
+    out.mkdir(parents=True, exist_ok=True)
+    summary = {
+        "variant": params["variant"],
+        "taste": taste,
+        "scopes": [scope.name for scope in scopes],
+        "results": results,
+    }
+    photos = pd.concat(tables, ignore_index=True) if tables else pd.DataFrame()
+    _replace(out / "photos.tsv", photos.to_csv(sep="\t", index=False))
+    _replace(out / "results.json", json.dumps(summary, indent=1))
+    kinds = sorted({r["score"] for r in results})
+    print(
+        f"feed: {len(results)} results in {len(years)} years, "
+        f"score {', '.join(kinds) or 'none'}"
+    )
+    return 0
+
+
 def evaluate_variants(
     state: Path, params: dict, configs: dict, used: list[int], model: index.Model
 ) -> None:
@@ -441,13 +546,39 @@ def _unindexed(state: Path, used: list[int], model: index.Model) -> str:
     )
 
 
+def _feed(
+    manifest: pd.DataFrame, params: dict, src: Path, state: Path, model: index.Model
+) -> int:
+    try:
+        _check_names([params.get("variant")])
+        config = with_overrides(
+            yaml.safe_load((src / "params" / f"{params['variant']}.yaml").read_text()),
+            params,
+        )
+    except ValueError as err:
+        return _fail(err)
+    feed = yaml.safe_load((src / "params" / "feed.yaml").read_text())
+    years = [
+        y
+        for y in params["years"]
+        if len(year_rows(manifest, y, _window(params["window"], y)))
+    ]
+    for year in years:
+        split(manifest, year, state, _window(params["window"], year))
+    message = _unindexed(state, years, model)
+    if message:
+        return _fail(ValueError(message))
+    return make_feed(state, params, config, feed, years, model)
+
+
 def run(args: argparse.Namespace, src: Path, state: Path) -> int:
     """Run one target.
 
     Parameters
     ----------
     args : argparse.Namespace
-        ``target`` (``index``, ``import-npz``, ``collection`` or ``evaluate``),
+        ``target`` (``index``, ``import-npz``, ``collection``, ``evaluate`` or
+        ``feed``),
         ``deadline`` for ``index``, ``name`` and ``year`` for ``collection``.
     src : Path
         Image directory with ``params/``.
@@ -478,6 +609,8 @@ def run(args: argparse.Namespace, src: Path, state: Path) -> int:
             moved = index.import_npz(con, state, manifest, model)
         print(f"import-npz: {moved} rows")
         return 0
+    if args.target == "feed":
+        return _feed(manifest, params, src, state, model)
     try:
         configs, collection = _configs(args, params, src, manifest)
     except ValueError as err:
@@ -527,6 +660,7 @@ def main(argv: list[str] | None = None) -> int:
     chosen.add_argument("name", help="name of an entry of collections")
     chosen.add_argument("year", type=_year, help="year of the photos")
     targets.add_parser("evaluate", help="run the backtest")
+    targets.add_parser("feed", help="make the results of the scopes")
     targets.add_parser("contract", help="print the contract number")
     args = parser.parse_args(argv)
     if args.target == "contract":
