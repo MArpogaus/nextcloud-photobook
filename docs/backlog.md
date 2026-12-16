@@ -69,7 +69,8 @@ Scopes and views:
    new block, for example people, needs code.
 7. Each scope has the same views: the picks (size and spread), the best
    of each motive or burst, and the delete candidates.
-8. A new user starts with a default set of scopes. The app checks a
+8. A new user starts with a default set of scopes. The user edits the
+   scopes in a form on the personal settings page. The app checks a
    config when it reads it, and an error names the entry and the key.
 9. The first scopes are year, trips, months, place and topic. People
    come later.
@@ -98,8 +99,6 @@ Actions:
 
 Open:
 
-- The form of the config: a file, or a form on the page of the app.
-- The time that a nightly run of all users may take.
 - A hook in Memories for an own view of results. Memories keeps the
   list of its views in its code (`ClustersBackend/Manager.php`, 11.1.4),
   so this needs a change upstream.
@@ -242,8 +241,11 @@ Step 4 comes first, because its export takes a user.
   candidates to the trash. The app keeps the hides and the saved
   results per user.
 - A saved result becomes a normal album, and the run never changes it.
-- A settings page of the user holds `scopes.yaml` in a text box. The
-  app checks it on save. A new user starts with the default scopes.
+- A form on the personal settings page of each user holds the scopes.
+  Each row is one scope: the name, the grouping, the minimum of photos,
+  the size and the spread. Buttons add and remove a row. The app checks the rows with the rules of the engine and writes
+  `scopes.yaml`. A shared test case covers both checks. A new user
+  starts with the default scopes.
 - The scope `year` replaces the year page and the albums of the year
   run. The copies review stays.
 
