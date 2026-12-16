@@ -1,15 +1,16 @@
 # %% Description
 """The index: the features of each photo in one SQLite file.
 
-``index.sqlite`` in the state directory holds one row per photo, keyed by
-fileid: etag, preview path, model hash, features version, embedding and
-quality features. A row is current when its etag, preview path, model hash
-and features version match the photo. A current row without an embedding
-marks a preview that the index could not read. The target ``index`` tries
-such a photo again in each run.
+``index.sqlite`` in the state directory, or in ``PHOTOSIEVE_INDEX_DIR``,
+holds one row per photo, keyed by fileid: etag, preview path, model hash,
+features version, embedding and quality features. A row is current when
+its etag, preview path, model hash and features version match the photo. A
+current row without an embedding marks a preview that the index could not
+read. The target ``index`` tries such a photo again in each run.
 """
 
 # %% Imports
+import os
 import sqlite3
 import sys
 import zipfile
@@ -144,6 +145,9 @@ def _read_feather(path: Path, model: Model) -> pd.DataFrame:
 def connect(state: Path, write: bool = False) -> sqlite3.Connection:
     """Open the index of a state directory.
 
+    The environment variable ``PHOTOSIEVE_INDEX_DIR`` names another
+    directory for the index, so that the states of several users share one.
+
     Parameters
     ----------
     state : Path
@@ -158,7 +162,7 @@ def connect(state: Path, write: bool = False) -> sqlite3.Connection:
     sqlite3.Connection
         The connection; close it after use.
     """
-    path = state / FILE
+    path = Path(os.environ.get("PHOTOSIEVE_INDEX_DIR") or state) / FILE
     if write:
         con = sqlite3.connect(path)
         con.execute("PRAGMA journal_mode=WAL")

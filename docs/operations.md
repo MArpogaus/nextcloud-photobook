@@ -109,10 +109,16 @@ over New Year gives two trips, one per year.
 
 The target `feed` makes the results of the scopes of one user. It reads
 `scopes.yaml` in the state directory and writes `feed/results.json` and
-`feed/photos.tsv`. The template `/opt/photosieve/scopes.yaml` holds 4
-scopes. Copy it to the state directory and change it there.
-`scopes.yaml` holds exactly the key `scopes`: a list of 1 to 50
-entries. Each entry has exactly these keys:
+`feed/photos.tsv`. Each key of `scopes.yaml` is optional:
+
+| Key | Meaning |
+|---|---|
+| `scopes` | A list of 1 to 50 scopes. Without it, the user gets the 4 scopes of the template `/opt/photosieve/scopes.yaml`. |
+| `book_years` | The book years of the user. They replace those of `params.yaml` in `collection`, `evaluate` and `feed`. |
+| `assisted_years` | The assisted years of the user, in the same way. |
+
+A list of years holds at most 100 unique years of 4 digits. Each scope
+has exactly these keys:
 
 | Key | Meaning |
 |---|---|
@@ -136,10 +142,18 @@ the score.
 
 A result id is the name of the scope, a colon and a key. The key is the
 year, the start date of the trip or the month (`2025-06`). For a place
-it is the year and a hash of the place name. The id stays when the photos change. `feed/photos.tsv`
-holds one row per photo of a view: `result`, `view`, `rank`, `fileid`
-and `score`. `params/feed.yaml` of the image sets the burst rule and the
-motives of the feed.
+it is the year and a hash of the place name. The id stays when the
+photos change. `feed/results.json` also holds the scopes of the run.
+`feed/photos.tsv` holds one row per photo of a view: `result`, `view`,
+`rank`, `fileid` and `score`. `params/feed.yaml` of the image sets the
+burst rule and the motives of the feed.
+
+The feed covers each year of the manifest. A year with a photo without
+an index row makes no results yet: the run prints the year and goes on.
+For several users, give each user an own state directory. All states
+can share one index: mount one directory for it, point
+`PHOTOSIEVE_INDEX_DIR` to it, and run `index --all-years` for each
+user.
 
 ## Places
 
@@ -171,10 +185,12 @@ position. Set what you know in the `trips` block of `params.yaml`:
 
 ## Index
 
-The target `index` fills `index.sqlite` in the state directory. It
-embeds and scores the new or changed photos of all years in `years`.
-`collection`, `evaluate` and `feed` read the index only. When the index lacks a
-photo that they need, they exit 2 and count the photos per year.
+The target `index` fills `index.sqlite` in the state directory, or in
+`PHOTOSIEVE_INDEX_DIR` when the variable has a value. It embeds and scores the new or
+changed photos of all years in `years`, or of each year of the manifest
+with `--all-years`. `collection`, `evaluate` and `feed` read the index
+only. When the index lacks a photo that `collection` or `evaluate`
+needs, they exit 2 and count the photos per year.
 
 The index commits after each batch of 32 photos. `--deadline <s>` stops
 the run after the batch that passes the deadline. The deadline counts

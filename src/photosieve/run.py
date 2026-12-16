@@ -21,6 +21,7 @@ import sys
 import time
 from collections.abc import Callable, Iterator
 from contextlib import closing
+from dataclasses import asdict
 from datetime import UTC, datetime
 from pathlib import Path
 
@@ -33,7 +34,14 @@ from photosieve.collection import NAME, Collection, find, pick
 from photosieve.copies import copies
 from photosieve.data import read_manifest, split_year, year_rows
 from photosieve.features import make_embedder
-from photosieve.feed import quality_score, read_scopes, structure, year_results
+from photosieve.feed import (
+    Scope,
+    User,
+    quality_score,
+    read_user,
+    structure,
+    year_results,
+)
 from photosieve.metrics import (
     backtest,
     backtest_training,
@@ -148,6 +156,27 @@ def _check_copies(params: dict) -> None:
         lambda v: 0 < v <= 1,
         "a number in (0, 1]",
     )
+
+
+def _user(state: Path, src: Path) -> User:
+    path = state / "scopes.yaml"
+    template = yaml.safe_load((src / "scopes.yaml").read_text())
+    try:
+        content = yaml.safe_load(path.read_text()) if path.is_file() else None
+        return read_user(content, template)
+    except (yaml.YAMLError, ValueError) as err:
+        raise ValueError(f"scopes.yaml: {err}") from err
+
+
+def _with_user(params: dict, user: User) -> dict:
+    out = dict(params)
+    if user.book_years is not None:
+        out["books"] = {**params["books"], "book_years": user.book_years}
+    if user.assisted_years is not None:
+        out["assisted"] = {**params["assisted"], "assisted_years": user.assisted_years}
+    added = (user.book_years or []) + (user.assisted_years or [])
+    out["years"] = sorted({*params["years"], *added})
+    return out
 
 
 def _check_names(names: list) -> None:
@@ -275,7 +304,8 @@ def index_photos(
         ``params/features.yaml``: ``embedder``, ``weights``, ``previews``,
         ``model_sha256`` and ``features_version``.
     state : Path
-        State directory; the index is ``index.sqlite`` there.
+        State directory; the index is ``index.sqlite`` there, or in
+        ``PHOTOSIEVE_INDEX_DIR`` when it is set.
     deadline : float | None, optional
         Seconds after the start of the first batch at which the run stops
         after the current batch. By default the run has no deadline.
@@ -403,7 +433,7 @@ def _replace(path: Path, text: str) -> None:
 
 def make_feed(
     state: Path, params: dict, config: dict, feed: dict, years: list[int],
-    model: index.Model,
+    model: index.Model, scopes: list[Scope],
 ) -> int:  # fmt: skip
     """Make the results of the scopes and write the files of ``feed/``.
 
@@ -415,7 +445,7 @@ def make_feed(
     Parameters
     ----------
     state : Path
-        State directory with ``scopes.yaml``, the split files and the index.
+        State directory with the split files and the index.
     params : dict
         Content of ``params.yaml``: ``books``, ``assisted`` and ``variant``.
     config : dict
@@ -426,18 +456,14 @@ def make_feed(
         Years with photos, split and indexed.
     model : index.Model
         The current version of the features.
+    scopes : list[Scope]
+        The scopes of the user.
 
     Returns
     -------
     int
-        0, or 2 when ``scopes.yaml`` is missing or breaks the schema.
+        0.
     """
-    try:
-        scopes = read_scopes(yaml.safe_load((state / "scopes.yaml").read_text()))
-    except FileNotFoundError:
-        return _fail(ValueError("scopes.yaml is missing in the state directory"))
-    except (yaml.YAMLError, ValueError) as err:
-        return _fail(ValueError(f"scopes.yaml: {err}"))
     taste = _passed(state, params["variant"])
     books = params["books"]["book_years"]
     assisted = params["assisted"]["assisted_years"]
@@ -464,7 +490,7 @@ def make_feed(
     summary = {
         "variant": params["variant"],
         "taste": taste,
-        "scopes": [scope.name for scope in scopes],
+        "scopes": [asdict(scope) for scope in scopes],
         "results": results,
     }
     photos = pd.concat(tables, ignore_index=True) if tables else pd.DataFrame()
@@ -546,8 +572,17 @@ def _unindexed(state: Path, used: list[int], model: index.Model) -> str:
     )
 
 
+def _all_years(manifest: pd.DataFrame) -> list[int]:
+    return sorted(int(y) for y in manifest["year"].unique())
+
+
 def _feed(
-    manifest: pd.DataFrame, params: dict, src: Path, state: Path, model: index.Model
+    manifest: pd.DataFrame,
+    params: dict,
+    src: Path,
+    state: Path,
+    model: index.Model,
+    scopes: list[Scope],
 ) -> int:
     try:
         _check_names([params.get("variant")])
@@ -558,17 +593,18 @@ def _feed(
     except ValueError as err:
         return _fail(err)
     feed = yaml.safe_load((src / "params" / "feed.yaml").read_text())
-    years = [
-        y
-        for y in params["years"]
-        if len(year_rows(manifest, y, _window(params["window"], y)))
-    ]
-    for year in years:
-        split(manifest, year, state, _window(params["window"], year))
-    message = _unindexed(state, years, model)
-    if message:
-        return _fail(ValueError(message))
-    return make_feed(state, params, config, feed, years, model)
+    years = []
+    for year in _all_years(manifest):
+        window = _window(params["window"], year)
+        if not len(year_rows(manifest, year, window)):
+            continue
+        split(manifest, year, state, window)
+        left = index.unindexed(state, year, model)
+        if left:
+            print(f"feed: {year} waits for the index; {left} photos have no row")
+        else:
+            years.append(year)
+    return make_feed(state, params, config, feed, years, model, scopes)
 
 
 def run(args: argparse.Namespace, src: Path, state: Path) -> int:
@@ -603,14 +639,21 @@ def run(args: argparse.Namespace, src: Path, state: Path) -> int:
     except ValueError as err:
         return _fail(err)
     if args.target == "index":
+        if args.all_years:
+            params = {**params, "years": _all_years(manifest)}
         return index_photos(manifest, params, features, state, args.deadline)
     if args.target == "import-npz":
         with closing(index.connect(state, write=True)) as con:
             moved = index.import_npz(con, state, manifest, model)
         print(f"import-npz: {moved} rows")
         return 0
+    try:
+        user = _user(state, src)
+    except ValueError as err:
+        return _fail(err)
+    params = _with_user(params, user)
     if args.target == "feed":
-        return _feed(manifest, params, src, state, model)
+        return _feed(manifest, params, src, state, model, user.scopes)
     try:
         configs, collection = _configs(args, params, src, manifest)
     except ValueError as err:
@@ -654,6 +697,9 @@ def main(argv: list[str] | None = None) -> int:
     indexing = targets.add_parser("index", help="index new or changed photos")
     indexing.add_argument(
         "--deadline", type=_seconds, help="stop after the batch that passes it"
+    )
+    indexing.add_argument(
+        "--all-years", action="store_true", help="index each year of the manifest"
     )
     targets.add_parser("import-npz", help="move the old cache files into the index")
     chosen = targets.add_parser("collection", help="pick the photos of a collection")

@@ -78,8 +78,10 @@ The engine reads these inputs and writes these outputs in `/state`:
   it with `preview`. The path is `c1/c2/c3/c4/c5/c6/c7/<fileid>/<file>`,
   where `c1`..`c7` are the first 7 hex characters of `md5(fileid)`;
   `read_manifest` rejects any other path.
-- `params.yaml`, the host values, and `scopes.yaml`, the scopes of the
-  user (3.4).
+- `params.yaml`, the host values, and `scopes.yaml`, the scopes and the
+  book years of the user (3.4).
+- `PHOTOSIEVE_INDEX_DIR`, optional: another directory for
+  `index.sqlite`, so that the states of several users share one index.
 - Outputs: `index.sqlite` (3.2), the files `select/<year>-<name>.*` of
   each collection (3.3), `evaluate/<variant>.txt` and
   `evaluate/<variant>.json`. The collection `year` writes
@@ -125,7 +127,8 @@ Python package `photosieve` with a small driver. Layout:
 
 The image entry point checks `params.yaml` and the manifest in `/state`
 and runs `python -m photosieve.run <target>` there. Only the target
-`contract` runs without both. The targets are `index [--deadline <s>]`,
+`contract` runs without both. The targets are
+`index [--deadline <s>] [--all-years]`,
 `collection <name> <year>`, `evaluate`, `feed`, the one-off `import-npz`
 and `contract`. `contract` prints the contract number (3.1), so that the
 adapter can check it before a run. The driver reads `params/` from the
@@ -169,7 +172,10 @@ writes identical files when nothing changed.
 
 The target `index` keeps one row per photo in `index.sqlite`, keyed by
 fileid. A row is current when its etag, preview path, `model_sha256`
-and `features_version` match. The target computes only the photos with
+and `features_version` match. A row holds no data of a user, so the
+states of several users can share one index (`PHOTOSIEVE_INDEX_DIR`).
+`--all-years` indexes each year of the manifest instead of `years`.
+The target computes only the photos with
 a preview and no current row with features. A changed etag or preview
 path replaces the row. A photo whose date moves to another year keeps
 its row. A `window` limits the photos of its year, also in the index.
@@ -247,9 +253,16 @@ year edge.
 
 The target `feed` makes the results of the scopes of one user
 (`docs/backlog.md`, principles and requirements). A scope groups the
-photos of each year by year, trip, month or place. Each part with at
-least `min_photos` photos is one result. The schema is in
+photos of each year of the manifest by year, trip, month or place. Each
+part with at least `min_photos` photos is one result. The schema is in
 `docs/operations.md`.
+
+`scopes.yaml` is the file of one user, and each key is optional. Without
+`scopes`, the user gets the template of the image. `book_years` and
+`assisted_years` replace those of `params.yaml` and join `years`. This
+applies to `collection`, `evaluate` and `feed`. So each user can have
+an own state directory with an own backtest, and all states share one
+index.
 
 The unit is the motive (4.2). The feed always makes motives, with `tau`
 and `copy` of `params/feed.yaml`, also when `variant` has no `motives`
@@ -278,7 +291,8 @@ A result id holds the scope name and the key of its part. The key of a
 place is a hash of its name, so an id holds only safe characters. The
 files replace the old ones whole. The run makes each year in turn and
 loads only the year and its training years, like a collection run. A
-photo without an index row stops the run with exit 2, like `collection`.
+year with a photo without an index row makes no results. The run prints
+the year and goes on, so a long first index can take several nights.
 
 ## 4. ML design
 

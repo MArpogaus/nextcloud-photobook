@@ -3,6 +3,8 @@
 import json
 import re
 import shutil
+import sqlite3
+from contextlib import closing
 
 import numpy as np
 import pandas as pd
@@ -10,11 +12,12 @@ import pytest
 import yaml
 from conftest import MODEL, REPO, variant
 
-from photosieve import data, feed, run
-from photosieve.feed import Scope, read_scopes
+from photosieve import data, feed, index, run
+from photosieve.feed import Scope, User, read_scopes, read_user
 
 YEAR = {"name": "year", "by": "year", "min_photos": 1, "size": 30, "spread": "top"}
 FEED = yaml.safe_load((REPO / "params" / "feed.yaml").read_text())
+TEMPLATE = yaml.safe_load((REPO / "scopes.yaml").read_text())
 
 
 def _content(*entries):
@@ -28,10 +31,9 @@ def _structure(target, config=None):
 
 @pytest.fixture
 def home(state, library, tmp_path):
-    """A copy of the session state with params.yaml and the default scopes."""
+    """A copy of the session state, with params for all years of the library."""
     root = tmp_path / "state"
     shutil.copytree(state, root)
-    shutil.copy(REPO / "scopes.yaml", root / "scopes.yaml")
     years = library[1]["years"]
     params = {
         "years": list(years),
@@ -43,9 +45,13 @@ def home(state, library, tmp_path):
     return root, params, years
 
 
+def _scopes():
+    return read_scopes(TEMPLATE)
+
+
 def _make(root, params, years):
     config = variant("moment")
-    return run.make_feed(root, params, config, FEED, list(years), MODEL)
+    return run.make_feed(root, params, config, FEED, list(years), MODEL, _scopes())
 
 
 class TestReadScopes:
@@ -109,6 +115,85 @@ class TestReadScopes:
         """The file holds one list of 1 to 50 entries with unique names."""
         with pytest.raises(ValueError, match=message):
             read_scopes(content)
+
+
+class TestReadUser:
+    """The file of a user may leave out each key."""
+
+    def test_empty_file_gives_the_template(self):
+        """An empty file gives the template scopes and no years."""
+        assert read_user(None, TEMPLATE) == User(read_scopes(TEMPLATE), None, None)
+
+    def test_own_scopes_and_years(self):
+        """Own scopes replace the template; the years come sorted."""
+        content = {"scopes": [YEAR], "book_years": [2024, 2022], "assisted_years": []}
+        assert read_user(content, TEMPLATE) == User(
+            [Scope("year", "year", 1, 30, "top")], [2022, 2024], []
+        )
+
+    @pytest.mark.parametrize(
+        ("content", "message"),
+        [
+            ([YEAR], "scopes.yaml must be a mapping with no other keys than scopes"),
+            ({"scopez": [YEAR]}, "must be a mapping with no other keys than"),
+            ({"scopes": []}, "scopes must be a list of 1 to 50 entries"),
+            ({"book_years": 2024}, "book_years must be a list of at most 100"),
+            ({"book_years": [2024, 2024]}, "book_years must be a list"),
+            ({"book_years": [24]}, "book_years must be a list"),
+            ({"book_years": [True]}, "book_years must be a list"),
+            ({"assisted_years": ["2024"]}, "assisted_years must be a list"),
+            ({"assisted_years": list(range(1900, 2001))}, "assisted_years must be"),
+        ],
+    )
+    def test_bad_file_fails(self, content, message):
+        """Unknown keys, bad scopes and bad years fail."""
+        with pytest.raises(ValueError, match=message):
+            read_user(content, TEMPLATE)
+
+
+class TestUserParams:
+    """The run reads the file of the user before the targets that use it."""
+
+    def test_missing_file_gives_the_template(self, tmp_path):
+        """Without scopes.yaml the user has the template scopes."""
+        user = run._user(tmp_path, REPO)
+        assert user == User(read_scopes(TEMPLATE), None, None)
+
+    @pytest.mark.parametrize(
+        ("text", "message"),
+        [
+            ("scopes: [", "scopes.yaml: while parsing"),
+            ("scopes: []", "scopes.yaml: scopes must be a list"),
+        ],
+    )
+    def test_broken_file_fails(self, tmp_path, text, message):
+        """A broken file names scopes.yaml in the error."""
+        (tmp_path / "scopes.yaml").write_text(text)
+        with pytest.raises(ValueError, match=message):
+            run._user(tmp_path, REPO)
+
+    def test_years_of_the_user_replace_the_params(self):
+        """Book and assisted years of the user replace those of params.yaml."""
+        params = {
+            "years": [2025],
+            "books": {"book_years": [2020]},
+            "assisted": {"assisted_years": [2020]},
+        }
+        user = User([], [2021, 2022], [2022])
+        assert run._with_user(params, user) == {
+            "years": [2021, 2022, 2025],
+            "books": {"book_years": [2021, 2022]},
+            "assisted": {"assisted_years": [2022]},
+        }
+
+    def test_no_years_keep_the_params(self):
+        """A user without years keeps those of params.yaml."""
+        params = {
+            "years": [2025],
+            "books": {"book_years": [2020]},
+            "assisted": {"assisted_years": []},
+        }
+        assert run._with_user(params, User([], None, None)) == params
 
 
 class TestQualityScore:
@@ -239,7 +324,7 @@ class TestMakeFeed:
         assert _make(root, params, years) == 0
         summary = json.loads((root / "feed" / "results.json").read_text())
         assert summary["taste"] is False
-        assert summary["scopes"] == ["year", "trips", "months", "places"]
+        assert summary["scopes"] == TEMPLATE["scopes"]
         results = summary["results"]
         assert {r["score"] for r in results} == {"quality"}
         ids = [r["id"] for r in results]
@@ -288,39 +373,48 @@ class TestMakeFeed:
         _make(root, params, years)
         assert (root / "feed" / "results.json").read_text() == first
 
-    def test_missing_scopes_fail(self, home, capsys):
-        """Without scopes.yaml the target stops with exit 2."""
-        root, params, years = home
-        (root / "scopes.yaml").unlink()
-        assert _make(root, params, years) == 2
-        assert "scopes.yaml is missing" in capsys.readouterr().err
-
-    @pytest.mark.parametrize(
-        ("text", "message"),
-        [
-            ("scopes: [", "scopes.yaml: "),
-            ("scopes: []", "scopes.yaml: scopes must be a list"),
-        ],
-    )
-    def test_bad_scopes_fail(self, home, capsys, text, message):
-        """A broken scopes.yaml stops the target with exit 2."""
-        root, params, years = home
-        (root / "scopes.yaml").write_text(text)
-        assert _make(root, params, years) == 2
-        assert message in capsys.readouterr().err
-        assert not (root / "feed").exists()
-
     def test_driver_splits_and_checks_the_index(self, home, library):
         """The driver step splits the years with photos, then makes the feed."""
-        root, params, _ = home
+        root, params, years = home
         manifest = data.read_manifest(library[0] / "manifest.tsv")
-        assert run._feed(manifest, params, REPO, root, MODEL) == 0
-        assert (root / "feed" / "results.json").is_file()
+        params = {**params, "years": [years[-1]]}
+        assert run._feed(manifest, params, REPO, root, MODEL, _scopes()) == 0
+        summary = json.loads((root / "feed" / "results.json").read_text())
+        assert {r["year"] for r in summary["results"]} == set(years)
+
+    def test_year_without_index_rows_waits(self, home, library, capsys):
+        """A year with photos that have no index row makes no results yet."""
+        root, params, years = home
+        manifest = data.read_manifest(library[0] / "manifest.tsv")
+        rows = manifest[(manifest["year"] == years[0]) & (manifest["preview"] != "")]
+        first = rows["fileid"].tolist()
+        with closing(sqlite3.connect(root / index.FILE)) as con:
+            con.execute(f"DELETE FROM photo WHERE fileid = {int(first[0])}")
+            con.commit()
+        assert run._feed(manifest, params, REPO, root, MODEL, _scopes()) == 0
+        assert f"feed: {years[0]} waits for the index; 1 photos have no row" in (
+            capsys.readouterr().out
+        )
+        summary = json.loads((root / "feed" / "results.json").read_text())
+        assert {r["year"] for r in summary["results"]} == set(years[1:])
+
+    def test_index_in_another_directory(self, home, library, tmp_path, monkeypatch):
+        """PHOTOSIEVE_INDEX_DIR moves the index out of the state directory."""
+        root, params, years = home
+        shared = tmp_path / "shared"
+        shared.mkdir()
+        (root / index.FILE).rename(shared / index.FILE)
+        monkeypatch.setenv("PHOTOSIEVE_INDEX_DIR", str(shared))
+        manifest = data.read_manifest(library[0] / "manifest.tsv")
+        assert run._feed(manifest, params, REPO, root, MODEL, _scopes()) == 0
+        assert not (root / index.FILE).exists()
+        summary = json.loads((root / "feed" / "results.json").read_text())
+        assert {r["year"] for r in summary["results"]} == set(years)
 
     def test_driver_rejects_a_bad_variant(self, home, library, capsys):
         """A variant name outside the name rule stops the target."""
         root, params, _ = home
         manifest = data.read_manifest(library[0] / "manifest.tsv")
         params = {**params, "variant": "../x"}
-        assert run._feed(manifest, params, REPO, root, MODEL) == 2
+        assert run._feed(manifest, params, REPO, root, MODEL, _scopes()) == 2
         assert "bad variant name" in capsys.readouterr().err

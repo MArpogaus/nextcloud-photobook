@@ -1,7 +1,11 @@
 # %% Description
 """Feed: the results of the scopes of one user, each with three views.
 
-A scope is one entry of ``scopes`` in ``scopes.yaml``: a name, a grouping
+``scopes.yaml`` in the state directory holds the config of one user. Each
+key is optional: ``scopes`` falls back to the template of the image, and
+``book_years`` and ``assisted_years`` replace those of ``params.yaml``.
+
+A scope is one entry of ``scopes``: a name, a grouping
 ``by``, a least number of photos ``min_photos`` and the ``size`` and
 ``spread`` of its picks. The grouping ``year`` makes one result per year,
 ``trip`` one per trip, ``month`` one per month and ``place`` one per place
@@ -34,6 +38,8 @@ from photosieve.trips import TripRule, day_of, detect, events, trip_of
 
 # %% Globals
 FIELDS = ("name", "by", "min_photos", "size", "spread")
+USER_KEYS = ("scopes", "book_years", "assisted_years")
+MAX_YEARS = 100
 BYS = ("year", "trip", "month", "place")
 SPREADS = ("top", "days")
 VIEWS = ("picks", "best", "delete")
@@ -67,6 +73,25 @@ class Scope:
     min_photos: int
     size: int
     spread: str
+
+
+@dataclass(frozen=True)
+class User:
+    """The content of ``scopes.yaml``, with the template for missing scopes.
+
+    Attributes
+    ----------
+    scopes : list[Scope]
+        The scopes of the user, else those of the template.
+    book_years : list[int] | None
+        Years with a book, or ``None`` for those of ``params.yaml``.
+    assisted_years : list[int] | None
+        Book years picked with help, or ``None`` for those of ``params.yaml``.
+    """
+
+    scopes: list[Scope]
+    book_years: list[int] | None
+    assisted_years: list[int] | None
 
 
 @dataclass(frozen=True)
@@ -124,6 +149,19 @@ def _entry(entry: object) -> Scope:
     if entry["spread"] not in SPREADS:
         raise ValueError(f"spread of scope {name} must be top or days")
     return Scope(name, entry["by"], entry["min_photos"], entry["size"], entry["spread"])
+
+
+def _years(value: object, key: str) -> list[int]:
+    if (
+        not isinstance(value, list)
+        or len(value) > MAX_YEARS
+        or any(type(y) is not int or not 1000 <= y <= 9999 for y in value)
+        or len(set(value)) != len(value)
+    ):
+        raise ValueError(
+            f"{key} must be a list of at most {MAX_YEARS} unique 4-digit years"
+        )
+    return sorted(value)
 
 
 def _digest(text: str) -> str:
@@ -197,6 +235,40 @@ def read_scopes(content: object) -> list[Scope]:
     if twice:
         raise ValueError(f"two scopes have the name {twice[0]!r}")
     return found
+
+
+def read_user(content: object, template: object) -> User:
+    """Check the content of ``scopes.yaml`` of a user.
+
+    Parameters
+    ----------
+    content : object
+        The parsed YAML; ``None`` (an empty file) holds no key.
+    template : object
+        The parsed template of the image, used when ``scopes`` is missing.
+
+    Returns
+    -------
+    User
+        The scopes and the years of the user.
+
+    Raises
+    ------
+    ValueError
+        If the content is no mapping, holds another key, or a value breaks
+        the rules of :func:`read_scopes` or of a list of years.
+    """
+    content = {} if content is None else content
+    if not isinstance(content, dict) or not set(content) <= set(USER_KEYS):
+        raise ValueError(
+            "scopes.yaml must be a mapping with no other keys than "
+            + ", ".join(USER_KEYS)
+        )
+    scopes = read_scopes(
+        {"scopes": content["scopes"]} if "scopes" in content else template
+    )
+    years = {k: _years(content[k], k) if k in content else None for k in USER_KEYS[1:]}
+    return User(scopes, years["book_years"], years["assisted_years"])
 
 
 def quality_score(meta: pd.DataFrame) -> np.ndarray:
