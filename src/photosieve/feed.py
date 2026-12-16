@@ -137,8 +137,8 @@ def _entry(entry: object) -> Scope:
             f"scope {name!r} needs exactly the keys {', '.join(FIELDS)}; "
             f"it has {', '.join(keys) or 'none'}"
         )
-    name = str(entry["name"])
-    if not NAME.fullmatch(name):
+    name = entry["name"]
+    if not isinstance(name, str) or not NAME.fullmatch(name):
         raise ValueError(f"bad scope name {name!r}")
     if entry["by"] not in BYS:
         raise ValueError(f"by of scope {name} must be year, trip, month or place")

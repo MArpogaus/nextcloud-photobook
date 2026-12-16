@@ -151,6 +151,26 @@ class TestReadUser:
             read_user(content, TEMPLATE)
 
 
+GOLDEN = json.loads((REPO / "test" / "golden" / "scopes.json").read_text())
+
+
+class TestSharedRules:
+    """The cases of test/golden/scopes.json; rueckschau checks the same cases."""
+
+    def test_the_template_is_a_case(self):
+        """The first case holds the template, so the app knows the defaults."""
+        assert GOLDEN[0]["content"] == TEMPLATE
+
+    @pytest.mark.parametrize("case", GOLDEN, ids=lambda case: case["case"])
+    def test_case(self, case):
+        """A case marked ok passes; each other case fails."""
+        if case["ok"]:
+            read_user(case["content"], TEMPLATE)
+        else:
+            with pytest.raises(ValueError, match=r"."):
+                read_user(case["content"], TEMPLATE)
+
+
 class TestUserParams:
     """The run reads the file of the user before the targets that use it."""
 

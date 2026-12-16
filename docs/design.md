@@ -106,6 +106,12 @@ commit. The adapter keeps a copy and stops before the export when the
 numbers differ. It also caps the picks of the year at the largest
 `size`.
 
+`test/golden/scopes.json` holds the cases of the rules of
+`scopes.yaml`. Each case has a content and the verdict `ok`. Its first
+case is the template. The adapter keeps a copy and checks its settings
+form against the same cases. A change of a rule changes the cases in
+the same commit.
+
 ### 3.2 Engine
 
 The adapter starts the container with `--network=none --cap-drop=all
