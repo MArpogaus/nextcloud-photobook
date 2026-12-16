@@ -195,6 +195,27 @@ class TestUnindexed:
         assert run.index_photos(manifest, {"years": [year]}, without, state) == 0
 
 
+class TestIndexOrder:
+    """The index run takes the newest year first, so its feed comes first."""
+
+    def test_newest_year_first_then_fileid(self, stage, monkeypatch):
+        """The files reach the index by year, newest first, then by fileid."""
+        state, manifest, _, feats = stage
+        seen = []
+
+        def update(con, files, *args):
+            seen.append(files["fileid"].tolist())
+            return 0
+
+        monkeypatch.setattr(index, "update", update)
+        years = sorted(manifest["year"].unique().tolist())
+        run.index_photos(manifest, {"years": years}, feats, state)
+        year = manifest.set_index("fileid")["year"]
+        order = [(-int(year[f]), f) for f in seen[0]]
+        assert order == sorted(order)
+        assert len({int(year[f]) for f in seen[0]}) == len(years)
+
+
 class TestSelectCollection:
     """The collection target writes select/<year>-<name>.*."""
 

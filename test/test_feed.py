@@ -5,6 +5,7 @@ import re
 import shutil
 import sqlite3
 from contextlib import closing
+from dataclasses import replace
 
 import numpy as np
 import pandas as pd
@@ -49,9 +50,25 @@ def _scopes():
     return read_scopes(TEMPLATE)
 
 
-def _make(root, params, years):
+def _make(root, params, years, scopes=None):
     config = variant("moment")
-    return run.make_feed(root, params, config, FEED, list(years), MODEL, _scopes())
+    scopes = _scopes() if scopes is None else scopes
+    return run.make_feed(root, params, config, FEED, list(years), MODEL, scopes)
+
+
+def _pass(root):
+    (root / "evaluate").mkdir(exist_ok=True)
+    verdict = {"decision": {"pass": True}}
+    (root / "evaluate" / "moment.json").write_text(json.dumps(verdict))
+
+
+def _drop(target, keep):
+    return replace(
+        target,
+        meta=target.meta[keep].reset_index(drop=True),
+        emb=target.emb[keep],
+        favorite=target.favorite[keep],
+    )
 
 
 class TestReadScopes:
@@ -66,6 +83,11 @@ class TestReadScopes:
         """An entry parses into its fields."""
         assert read_scopes(_content(YEAR)) == [Scope("year", "year", 1, 30, "top")]
 
+    def test_long_name_and_large_minimum_parse(self):
+        """A name of 32 characters and any minimum of photos pass."""
+        entry = {**YEAR, "name": "a" * 32, "min_photos": 10**9}
+        assert read_scopes(_content(entry))[0].min_photos == 10**9
+
     @pytest.mark.parametrize(
         ("change", "message"),
         [
@@ -75,10 +97,13 @@ class TestReadScopes:
             ({"size": 501}, r"size of scope year must be in 1\.\.500"),
             ({"size": True}, r"size of scope year must be in 1\.\.500"),
             ({"size": 2.0}, r"size of scope year must be in 1\.\.500"),
-            ({"min_photos": 0}, r"min_photos of scope year must be in 1\.\.100000"),
+            ({"min_photos": 0}, "min_photos of scope year must be 1 or more"),
+            ({"min_photos": True}, "min_photos of scope year must be 1 or more"),
             ({"spread": "variant"}, "spread of scope year must be top or days"),
             ({"name": "Year"}, "bad scope name 'Year'"),
             ({"name": "a:b"}, "bad scope name 'a:b'"),
+            ({"name": 2024}, "bad scope name 2024"),
+            ({"name": "a" * 33}, "name of scope a+ must have at most 32 characters"),
         ],
     )
     def test_bad_entry_fails(self, change, message):
@@ -120,9 +145,13 @@ class TestReadScopes:
 class TestReadUser:
     """The file of a user may leave out each key."""
 
-    def test_empty_file_gives_the_template(self):
-        """An empty file gives the template scopes and no years."""
+    def test_no_file_gives_the_template(self):
+        """Without a file the user has the template scopes and no years."""
         assert read_user(None, TEMPLATE) == User(read_scopes(TEMPLATE), None, None)
+
+    def test_missing_years_are_empty(self):
+        """A file without the years gives empty lists of years."""
+        assert read_user({}, TEMPLATE) == User(read_scopes(TEMPLATE), [], [])
 
     def test_own_scopes_and_years(self):
         """Own scopes replace the template; the years come sorted."""
@@ -179,6 +208,12 @@ class TestUserParams:
         user = run._user(tmp_path, REPO)
         assert user == User(read_scopes(TEMPLATE), None, None)
 
+    def test_empty_file_has_no_years(self, tmp_path):
+        """An empty scopes.yaml gives the template scopes and no years."""
+        (tmp_path / "scopes.yaml").write_text("")
+        user = run._user(tmp_path, REPO)
+        assert user == User(read_scopes(TEMPLATE), [], [])
+
     @pytest.mark.parametrize(
         ("text", "message"),
         [
@@ -193,17 +228,21 @@ class TestUserParams:
             run._user(tmp_path, REPO)
 
     def test_years_of_the_user_replace_the_params(self):
-        """Book and assisted years of the user replace those of params.yaml."""
+        """The years of the user replace those of params.yaml as one unit."""
         params = {
             "years": [2025],
             "books": {"book_years": [2020]},
             "assisted": {"assisted_years": [2020]},
+            "variant": "moment",
+            "variants": ["topk", "moment"],
         }
-        user = User([], [2021, 2022], [2022])
+        user = User([], [2021, 2022], [])
         assert run._with_user(params, user) == {
             "years": [2021, 2022, 2025],
             "books": {"book_years": [2021, 2022]},
-            "assisted": {"assisted_years": [2022]},
+            "assisted": {"assisted_years": []},
+            "variant": "moment",
+            "variants": ["moment"],
         }
 
     def test_no_years_keep_the_params(self):
@@ -324,6 +363,20 @@ class TestParts:
             assert extra == {"place": str(row.place)}
             assert (s.trip[mask] >= 0).all()
 
+    @pytest.mark.parametrize("by", ["year", "month", "place"])
+    def test_keys_stay_when_photos_go(self, trip_years, by):
+        """Removing photos of a part keeps the key of the part."""
+        target = trip_years[max(trip_years)]
+        scope = Scope("s", by, 1, 10, "top")
+        found = feed.parts(_structure(target, variant("event")), scope)
+        key, mask, _ = max(found, key=lambda part: int(part[1].sum()))
+        rows = np.flatnonzero(mask)
+        keep = np.ones(len(mask), dtype=bool)
+        keep[rows[1::2]] = False
+        fewer = _drop(target, keep)
+        after = feed.parts(_structure(fewer, variant("event")), scope)
+        assert key in {k for k, _, _ in after}
+
     def test_places_have_a_hashed_key(self, trip_years):
         """A place part has the year and a hash of the name as key."""
         target = trip_years[max(trip_years)]
@@ -343,8 +396,7 @@ class TestMakeFeed:
         root, params, years = home
         assert _make(root, params, years) == 0
         summary = json.loads((root / "feed" / "results.json").read_text())
-        assert summary["taste"] is False
-        assert summary["scopes"] == TEMPLATE["scopes"]
+        assert list(summary) == ["results"]
         results = summary["results"]
         assert {r["score"] for r in results} == {"quality"}
         ids = [r["id"] for r in results]
@@ -365,15 +417,83 @@ class TestMakeFeed:
             capsys.readouterr().out.strip(),
         )
 
-    def test_taste_after_a_passed_backtest(self, home):
-        """A passed backtest gives the taste score to years with a model."""
+    def test_taste_after_a_passed_backtest(self, home, monkeypatch):
+        """A passed backtest fits one model on the newest book years."""
         root, params, years = home
-        (root / "evaluate").mkdir(exist_ok=True)
-        verdict = {"decision": {"pass": True}}
-        (root / "evaluate" / "moment.json").write_text(json.dumps(verdict))
+        _pass(root)
+        fits = []
+        fit = run.fit
+        monkeypatch.setattr(
+            run, "fit", lambda train, config: fits.append(train) or fit(train, config)
+        )
         assert _make(root, params, years) == 0
         results = json.loads((root / "feed" / "results.json").read_text())["results"]
         assert {r["score"] for r in results} == {"taste"}
+        n_years = variant("moment")["train"]["n_years"]
+        books = params["books"]["book_years"]
+        assert [[t.year for t in train] for train in fits] == [books[-n_years:]]
+
+    def test_failed_fit_keeps_quality(self, home, monkeypatch):
+        """A fit that fails leaves the quality score."""
+        root, params, years = home
+        _pass(root)
+
+        def fail(train, config):
+            raise ValueError("no favorites")
+
+        monkeypatch.setattr(run, "fit", fail)
+        assert _make(root, params, years) == 0
+        results = json.loads((root / "feed" / "results.json").read_text())["results"]
+        assert {r["score"] for r in results} == {"quality"}
+
+    def test_book_year_without_index_rows_is_no_training_year(
+        self, home, library, monkeypatch
+    ):
+        """A book year that waits for the index is left out of the training."""
+        root, params, _ = home
+        _pass(root)
+        fits = []
+        fit = run.fit
+        monkeypatch.setattr(
+            run, "fit", lambda train, config: fits.append(train) or fit(train, config)
+        )
+        manifest = data.read_manifest(library[0] / "manifest.tsv")
+        books = params["books"]["book_years"]
+        rows = manifest[(manifest["year"] == books[-1]) & (manifest["preview"] != "")]
+        with closing(sqlite3.connect(root / index.FILE)) as con:
+            con.execute(
+                "DELETE FROM photo WHERE fileid = ?", (int(rows["fileid"].iloc[0]),)
+            )
+            con.commit()
+        assert run._feed(manifest, params, REPO, root, MODEL, _scopes()) == 0
+        results = json.loads((root / "feed" / "results.json").read_text())["results"]
+        assert books[-1] not in {r["year"] for r in results}
+        assert {r["score"] for r in results} == {"taste"}
+        n_years = variant("moment")["train"]["n_years"]
+        assert [[t.year for t in train] for train in fits] == [books[:-1][-n_years:]]
+
+    def test_years_without_results_keep_the_types(self, home):
+        """A year without a part leaves the file ids of photos.tsv whole."""
+        root, params, years = home
+        sizes = {y: len(index.load_year(root, y, MODEL).fileid) for y in years}
+        big = Scope("big", "year", max(sizes.values()), 5, "top")
+        assert _make(root, params, years, [big]) == 0
+        text = (root / "feed" / "photos.tsv").read_text()
+        assert text.startswith("result\tview\trank\tfileid\tscore\n")
+        photos = pd.read_csv(root / "feed" / "photos.tsv", sep="\t")
+        assert photos["fileid"].dtype == np.int64
+        assert not re.search(r"\t\d+\.0\t", text)
+
+    def test_no_result_writes_the_header(self, home):
+        """A feed without results still has the columns of photos.tsv."""
+        root, params, years = home
+        none = Scope("none", "year", 10**9, 5, "top")
+        assert _make(root, params, years, [none]) == 0
+        text = (root / "feed" / "photos.tsv").read_text()
+        assert text == "\t".join(feed.PHOTO_COLUMNS) + "\n"
+        assert json.loads((root / "feed" / "results.json").read_text()) == {
+            "results": []
+        }
 
     def test_failed_backtest_keeps_quality(self, home):
         """A failed backtest leaves the quality score."""
@@ -384,6 +504,21 @@ class TestMakeFeed:
         assert _make(root, params, years) == 0
         summary = json.loads((root / "feed" / "results.json").read_text())
         assert {r["score"] for r in summary["results"]} == {"quality"}
+
+    def test_files_follow_the_golden_lists(self, home):
+        """photos.tsv and results.json hold the columns and keys of golden/."""
+        root, params, years = home
+        assert _make(root, params, years) == 0
+        golden = REPO / "test" / "golden"
+        columns = (golden / "feed_columns.txt").read_text().split()
+        keys = set((golden / "feed_keys.txt").read_text().split())
+        header = (root / "feed" / "photos.tsv").read_text().split("\n")[0]
+        assert header.split("\t") == list(feed.PHOTO_COLUMNS) == columns
+        results = json.loads((root / "feed" / "results.json").read_text())["results"]
+        assert results
+        for result in results:
+            assert keys - {"place"} <= set(result) <= keys
+            assert list(result["views"]) == list(feed.VIEWS)
 
     def test_ids_stay_across_runs(self, home):
         """Two runs on the same data give the same result ids."""

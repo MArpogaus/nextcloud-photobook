@@ -2,11 +2,12 @@
 """Feed: the results of the scopes of one user, each with three views.
 
 ``scopes.yaml`` in the state directory holds the config of one user. Each
-key is optional: ``scopes`` falls back to the template of the image, and
-``book_years`` and ``assisted_years`` replace those of ``params.yaml``.
+key is optional: ``scopes`` falls back to the template of the image. The
+file replaces ``book_years`` and ``assisted_years`` of ``params.yaml`` as
+one unit, and a missing list is empty.
 
 A scope is one entry of ``scopes``: a name, a grouping
-``by``, a least number of photos ``min_photos`` and the ``size`` and
+``by``, a minimum of photos ``min_photos`` and the ``size`` and
 ``spread`` of its picks. The grouping ``year`` makes one result per year,
 ``trip`` one per trip, ``month`` one per month and ``place`` one per place
 of each year. A part with fewer photos than ``min_photos`` makes no result.
@@ -19,18 +20,18 @@ other photos of each burst, worst first, without favorites. A burst is the
 part of a moment inside one motive. A favorite is the top photo of its
 motive or burst; else the highest score is.
 
-The score of a year is the taste score when the driver has a model for the
-year, else the quality score.
+All years of a user get the same kind of score: the taste score when the
+driver has a model, else the quality score.
 """
 
 # %% Imports
 import hashlib
-import re
 from dataclasses import dataclass
 
 import numpy as np
 import pandas as pd
 
+from photosieve.collection import check_entry, check_unique
 from photosieve.data import YearData
 from photosieve.models import K_MAX, MomentRule, moments, select, select_events
 from photosieve.motives import motives
@@ -44,9 +45,9 @@ BYS = ("year", "trip", "month", "place")
 SPREADS = ("top", "days")
 VIEWS = ("picks", "best", "delete")
 MAX_SCOPES = 50
-MAX_MIN_PHOTOS = 100_000
-NAME = re.compile(r"[a-z0-9_-]+")
+MAX_NAME = 32
 PHOTO_COLUMNS = ("result", "view", "rank", "fileid", "score")
+PHOTO_TYPES = ("str", "str", "int64", "int64", "float64")
 
 
 # %% Classes
@@ -61,7 +62,7 @@ class Scope:
     by : str
         ``year``, ``trip``, ``month`` or ``place``.
     min_photos : int
-        Least number of photos of a part that makes a result.
+        Minimum of photos of a part that makes a result.
     size : int
         Number of picks per result, favorites included.
     spread : str
@@ -84,9 +85,9 @@ class User:
     scopes : list[Scope]
         The scopes of the user, else those of the template.
     book_years : list[int] | None
-        Years with a book, or ``None`` for those of ``params.yaml``.
+        Years with complete favorites, or ``None`` without ``scopes.yaml``.
     assisted_years : list[int] | None
-        Book years picked with help, or ``None`` for those of ``params.yaml``.
+        Book years picked with help, or ``None`` without ``scopes.yaml``.
     """
 
     scopes: list[Scope]
@@ -130,25 +131,22 @@ class Structure:
 
 # %% Private helpers
 def _entry(entry: object) -> Scope:
-    keys = sorted(map(str, entry)) if isinstance(entry, dict) else []
-    if keys != sorted(FIELDS):
-        name = entry.get("name") if isinstance(entry, dict) else None
+    name = check_entry(entry, FIELDS, "scope")
+    if len(name) > MAX_NAME:
         raise ValueError(
-            f"scope {name!r} needs exactly the keys {', '.join(FIELDS)}; "
-            f"it has {', '.join(keys) or 'none'}"
+            f"name of scope {name} must have at most {MAX_NAME} characters"
         )
-    name = entry["name"]
-    if not isinstance(name, str) or not NAME.fullmatch(name):
-        raise ValueError(f"bad scope name {name!r}")
     if entry["by"] not in BYS:
         raise ValueError(f"by of scope {name} must be year, trip, month or place")
-    for key, top in (("min_photos", MAX_MIN_PHOTOS), ("size", K_MAX)):
-        value = entry[key]
-        if type(value) is not int or not 1 <= value <= top:
-            raise ValueError(f"{key} of scope {name} must be in 1..{top}")
+    least = entry["min_photos"]
+    if type(least) is not int or least < 1:
+        raise ValueError(f"min_photos of scope {name} must be 1 or more")
+    size = entry["size"]
+    if type(size) is not int or not 1 <= size <= K_MAX:
+        raise ValueError(f"size of scope {name} must be in 1..{K_MAX}")
     if entry["spread"] not in SPREADS:
         raise ValueError(f"spread of scope {name} must be top or days")
-    return Scope(name, entry["by"], entry["min_photos"], entry["size"], entry["spread"])
+    return Scope(name, entry["by"], least, size, entry["spread"])
 
 
 def _years(value: object, key: str) -> list[int]:
@@ -230,10 +228,7 @@ def read_scopes(content: object) -> list[Scope]:
     if not isinstance(block, list) or not 1 <= len(block) <= MAX_SCOPES:
         raise ValueError(f"scopes must be a list of 1 to {MAX_SCOPES} entries")
     found = [_entry(entry) for entry in block]
-    names = [scope.name for scope in found]
-    twice = sorted({n for n in names if names.count(n) > 1})
-    if twice:
-        raise ValueError(f"two scopes have the name {twice[0]!r}")
+    check_unique([scope.name for scope in found], "scope")
     return found
 
 
@@ -243,7 +238,7 @@ def read_user(content: object, template: object) -> User:
     Parameters
     ----------
     content : object
-        The parsed YAML; ``None`` (an empty file) holds no key.
+        The parsed YAML, or ``None`` when the state has no ``scopes.yaml``.
     template : object
         The parsed template of the image, used when ``scopes`` is missing.
 
@@ -258,7 +253,8 @@ def read_user(content: object, template: object) -> User:
         If the content is no mapping, holds another key, or a value breaks
         the rules of :func:`read_scopes` or of a list of years.
     """
-    content = {} if content is None else content
+    if content is None:
+        return User(read_scopes(template), None, None)
     if not isinstance(content, dict) or not set(content) <= set(USER_KEYS):
         raise ValueError(
             "scopes.yaml must be a mapping with no other keys than "
@@ -267,8 +263,28 @@ def read_user(content: object, template: object) -> User:
     scopes = read_scopes(
         {"scopes": content["scopes"]} if "scopes" in content else template
     )
-    years = {k: _years(content[k], k) if k in content else None for k in USER_KEYS[1:]}
-    return User(scopes, years["book_years"], years["assisted_years"])
+    books, assisted = (_years(content.get(k, []), k) for k in USER_KEYS[1:])
+    return User(scopes, books, assisted)
+
+
+def photo_table(tables: list[pd.DataFrame]) -> pd.DataFrame:
+    """Join the photo rows of results into one table with fixed types.
+
+    Parameters
+    ----------
+    tables : list[pd.DataFrame]
+        Tables with the columns ``PHOTO_COLUMNS``; empty ones are left out.
+
+    Returns
+    -------
+    pd.DataFrame
+        The rows of all tables, or no row, with the types ``PHOTO_TYPES``.
+    """
+    full = [table for table in tables if len(table)]
+    if not full:
+        pairs = zip(PHOTO_COLUMNS, PHOTO_TYPES, strict=True)
+        return pd.DataFrame({c: pd.Series(dtype=t) for c, t in pairs})
+    return pd.concat(full, ignore_index=True)[list(PHOTO_COLUMNS)]
 
 
 def quality_score(meta: pd.DataFrame) -> np.ndarray:
@@ -461,6 +477,4 @@ def year_results(s: Structure, scopes: list[Scope]) -> tuple[list[dict], pd.Data
                         }
                     )
                 )
-    empty = pd.DataFrame({c: [] for c in PHOTO_COLUMNS})
-    rows = pd.concat(tables, ignore_index=True) if tables else empty
-    return results, rows[list(PHOTO_COLUMNS)]
+    return results, photo_table(tables)

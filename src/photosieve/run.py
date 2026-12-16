@@ -1,10 +1,11 @@
 # %% Description
-"""Driver: the index, the collections and the backtest.
+"""Driver: the index, the collections, the backtest and the feed.
 
 ``python -m photosieve.run <target>`` runs in the state directory. The
 target ``index`` embeds and scores the new or changed photos of the years
-in ``years``. ``collection <name> <year>`` and ``evaluate`` only read the
-index. ``import-npz`` moves the rows of the old cache files into the index.
+in ``years``, or of each year of the manifest with ``--all-years``.
+``collection <name> <year>`` and ``evaluate`` only read the index.
+``import-npz`` moves the rows of the old cache files into the index.
 ``contract`` prints the contract number. ``feed`` makes the results of
 the scopes in ``scopes.yaml`` for the user of the manifest.
 """
@@ -21,7 +22,6 @@ import sys
 import time
 from collections.abc import Callable, Iterator
 from contextlib import closing
-from dataclasses import asdict
 from datetime import UTC, datetime
 from pathlib import Path
 
@@ -37,6 +37,7 @@ from photosieve.features import make_embedder
 from photosieve.feed import (
     Scope,
     User,
+    photo_table,
     quality_score,
     read_user,
     structure,
@@ -161,22 +162,25 @@ def _check_copies(params: dict) -> None:
 def _user(state: Path, src: Path) -> User:
     path = state / "scopes.yaml"
     template = yaml.safe_load((src / "scopes.yaml").read_text())
+    if not path.is_file():
+        return read_user(None, template)
     try:
-        content = yaml.safe_load(path.read_text()) if path.is_file() else None
-        return read_user(content, template)
+        content = yaml.safe_load(path.read_text())
+        return read_user({} if content is None else content, template)
     except (yaml.YAMLError, ValueError) as err:
         raise ValueError(f"scopes.yaml: {err}") from err
 
 
 def _with_user(params: dict, user: User) -> dict:
-    out = dict(params)
-    if user.book_years is not None:
-        out["books"] = {**params["books"], "book_years": user.book_years}
-    if user.assisted_years is not None:
-        out["assisted"] = {**params["assisted"], "assisted_years": user.assisted_years}
-    added = (user.book_years or []) + (user.assisted_years or [])
-    out["years"] = sorted({*params["years"], *added})
-    return out
+    if user.book_years is None or user.assisted_years is None:
+        return params
+    return {
+        **params,
+        "books": {**params["books"], "book_years": user.book_years},
+        "assisted": {**params["assisted"], "assisted_years": user.assisted_years},
+        "years": sorted({*params["years"], *user.book_years, *user.assisted_years}),
+        "variants": [params["variant"]],
+    }
 
 
 def _check_names(names: list) -> None:
@@ -331,7 +335,8 @@ def index_photos(
         [manifest.iloc[:0]]
         + [year_rows(manifest, y, _window(windows, y)) for y in params["years"]]
     )
-    files = rows[index.KEYS].sort_values("fileid").reset_index(drop=True)
+    order = rows.sort_values(["year", "fileid"], ascending=[False, True])
+    files = order[index.KEYS].reset_index(drop=True)
     start = time.monotonic()
     with _stopper(deadline) as stop, closing(index.connect(state, write=True)) as con:
         left = index.update(
@@ -414,9 +419,9 @@ def _passed(state: Path, variant: str) -> bool:
 
 
 def _ranker(
-    state: Path, names: list[int], ready: list[int], config: dict, model: index.Model
+    state: Path, names: list[int], config: dict, model: index.Model
 ) -> Ranker | None:
-    if any(n not in ready for n in names):
+    if not names:
         return None
     train = [index.load_year(state, n, model) for n in names]
     try:
@@ -425,35 +430,29 @@ def _ranker(
         return None
 
 
-def _replace(path: Path, text: str) -> None:
-    tmp = path.with_name(path.name + ".tmp")
-    tmp.write_text(text)
-    tmp.replace(path)
-
-
 def make_feed(
     state: Path, params: dict, config: dict, feed: dict, years: list[int],
     model: index.Model, scopes: list[Scope],
 ) -> int:  # fmt: skip
     """Make the results of the scopes and write the files of ``feed/``.
 
-    A year gets the taste score when the last backtest of ``variant``
-    passed and its nearest other book years train a model. Else it gets the
-    quality score (see :func:`photosieve.feed.quality_score`). Years with
-    the same training years share one model.
+    When the last backtest of ``variant`` passed, one model trains on the
+    ``n_years`` newest book years in ``years`` and gives each year the taste
+    score. Else, or when the fit fails, each year gets the quality score
+    (see :func:`photosieve.feed.quality_score`).
 
     Parameters
     ----------
     state : Path
         State directory with the split files and the index.
     params : dict
-        Content of ``params.yaml``: ``books``, ``assisted`` and ``variant``.
+        Content of ``params.yaml``: ``books`` and ``variant``.
     config : dict
         Variant config with the trip overrides.
     feed : dict
         Content of ``params/feed.yaml``.
     years : list[int]
-        Years with photos, split and indexed.
+        Years with photos, split and indexed, the oldest first.
     model : index.Model
         The current version of the features.
     scopes : list[Scope]
@@ -464,20 +463,14 @@ def make_feed(
     int
         0.
     """
-    taste = _passed(state, params["variant"])
-    books = params["books"]["book_years"]
-    assisted = params["assisted"]["assisted_years"]
+    books = [y for y in years if y in params["books"]["book_years"]]
     n_years = int(config["train"]["n_years"])
-    rankers: dict[tuple[int, ...], Ranker | None] = {}
+    names = books[-n_years:] if _passed(state, params["variant"]) else []
+    ranker = _ranker(state, names, config, model)
     results: list[dict] = []
     tables: list[pd.DataFrame] = []
     for year in years:
         target = index.load_year(state, year, model)
-        names = backtest_training(year, books, assisted, n_years) if taste else []
-        key = tuple(names)
-        if names and key not in rankers:
-            rankers[key] = _ranker(state, names, years, config, model)
-        ranker = rankers.get(key)
         if ranker is None:
             score, kind = quality_score(target.meta), "quality"
         else:
@@ -487,15 +480,9 @@ def make_feed(
         tables.append(rows)
     out = state / "feed"
     out.mkdir(parents=True, exist_ok=True)
-    summary = {
-        "variant": params["variant"],
-        "taste": taste,
-        "scopes": [asdict(scope) for scope in scopes],
-        "results": results,
-    }
-    photos = pd.concat(tables, ignore_index=True) if tables else pd.DataFrame()
-    _replace(out / "photos.tsv", photos.to_csv(sep="\t", index=False))
-    _replace(out / "results.json", json.dumps(summary, indent=1))
+    photos = photo_table(tables).to_csv(sep="\t", index=False)
+    (out / "photos.tsv").write_text(photos)
+    (out / "results.json").write_text(json.dumps({"results": results}, indent=1))
     kinds = sorted({r["score"] for r in results})
     print(
         f"feed: {len(results)} results in {len(years)} years, "
@@ -615,7 +602,8 @@ def run(args: argparse.Namespace, src: Path, state: Path) -> int:
     args : argparse.Namespace
         ``target`` (``index``, ``import-npz``, ``collection``, ``evaluate`` or
         ``feed``),
-        ``deadline`` for ``index``, ``name`` and ``year`` for ``collection``.
+        ``deadline`` and ``all_years`` for ``index``, ``name`` and ``year``
+        for ``collection``.
     src : Path
         Image directory with ``params/``.
     state : Path

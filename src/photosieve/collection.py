@@ -66,16 +66,7 @@ class Collection:
 
 # %% Private helpers
 def _entry(entry: object) -> Collection:
-    keys = sorted(map(str, entry)) if isinstance(entry, dict) else []
-    if keys != sorted(FIELDS):
-        name = entry.get("name") if isinstance(entry, dict) else None
-        raise ValueError(
-            f"collection {name!r} needs exactly the keys {', '.join(FIELDS)}; "
-            f"it has {', '.join(keys) or 'none'}"
-        )
-    name = str(entry["name"])
-    if not NAME.fullmatch(name):
-        raise ValueError(f"bad collection name {name!r}")
+    name = check_entry(entry, FIELDS, "collection")
     if entry["filter"] not in FILTERS:
         raise ValueError(f"filter of collection {name} must be year or trips")
     size = entry["size"]
@@ -122,6 +113,62 @@ def _choose(
 
 
 # %% Public functions
+def check_entry(entry: object, fields: tuple[str, ...], kind: str) -> str:
+    """Check the keys and the name of one entry of a list.
+
+    Parameters
+    ----------
+    entry : object
+        The parsed entry.
+    fields : tuple[str, ...]
+        The keys that the entry must have, no more.
+    kind : str
+        The word for the entry in the errors, such as ``collection``.
+
+    Returns
+    -------
+    str
+        The name of the entry.
+
+    Raises
+    ------
+    ValueError
+        If the entry is no mapping with exactly ``fields``, or its name is no
+        text that matches ``NAME``.
+    """
+    keys = sorted(map(str, entry)) if isinstance(entry, dict) else []
+    if keys != sorted(fields):
+        name = entry.get("name") if isinstance(entry, dict) else None
+        raise ValueError(
+            f"{kind} {name!r} needs exactly the keys {', '.join(fields)}; "
+            f"it has {', '.join(keys) or 'none'}"
+        )
+    name = entry["name"]
+    if not isinstance(name, str) or not NAME.fullmatch(name):
+        raise ValueError(f"bad {kind} name {name!r}")
+    return name
+
+
+def check_unique(names: list[str], kind: str) -> None:
+    """Check that no two entries of a list share a name.
+
+    Parameters
+    ----------
+    names : list[str]
+        The names in the order of the list.
+    kind : str
+        The word for the entries in the error, such as ``collection``.
+
+    Raises
+    ------
+    ValueError
+        If a name is there twice.
+    """
+    twice = sorted({n for n in names if names.count(n) > 1})
+    if twice:
+        raise ValueError(f"two {kind}s have the name {twice[0]!r}")
+
+
 def find(params: dict, name: str) -> Collection:
     """Check the ``collections`` block of ``params.yaml`` and return one entry.
 
@@ -151,9 +198,7 @@ def find(params: dict, name: str) -> Collection:
         )
     found = [_entry(entry) for entry in block]
     names = [c.name for c in found]
-    twice = sorted({n for n in names if names.count(n) > 1})
-    if twice:
-        raise ValueError(f"two collections have the name {twice[0]!r}")
+    check_unique(names, "collection")
     for collection in found:
         if collection.name == name:
             return collection
