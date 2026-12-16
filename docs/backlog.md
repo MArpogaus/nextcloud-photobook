@@ -16,6 +16,31 @@ the strict copies of a year. The app rueckschau sets the tag, the
 albums and the copies review. Both run end to end on the test VM. The
 production host still runs the old `photobook` names.
 
+## Principles
+
+1. Data: the engine photosieve reads each photo once and keeps its
+   features in the index. These are the embedding, the quality values,
+   the time, the place, the faces and the favorite.
+2. Unit: the smallest unit is the motive, a group of photos of one
+   event that look alike. A burst is a group of near-identical shots
+   inside one motive.
+3. Scope: a scope groups motives. Examples are a year, a trip (place
+   and time), a person over the years, and a month with enough photos.
+   More scopes can follow.
+4. View: each scope has the same views, from the same score.
+   - Picks: the best photos of the scope, by taste and quality, up to a
+     size.
+   - Best: the top photo of each motive or burst.
+   - Delete candidates: the other photos of a motive or burst.
+5. Score: the favorites train one score. Each view reads it, and no
+   view trains a model of its own.
+6. Reuse: a new scope or view is a new grouping or a new selection of this
+   data, not a new algorithm. New data comes only for a missing fact,
+   for example the person of a face.
+7. Suggest only: a view only suggests. The user decides: a favorite, an
+   album or the trash. Nothing goes to the trash without a click of the
+   user.
+
 ## Concept
 
 | Level | Holds | Built |
@@ -23,11 +48,12 @@ production host still runs the old `photobook` names.
 | L0 index | per photo: embedding, quality, time, position, place, faces, favorite | a nightly timer, only new or changed photos |
 | L1 structure | moments, motives, scenes, trips, copies, people, places | each run, from the index; people also from a faces table |
 | L2 taste | a model trained on the favorites | each run |
-| L3 collection | a filter, a ranking, a size and a spread | each year run, one per collection |
+| L3 collection | a scope, a ranking, a size and a spread | each year run, one per collection |
 
-A collection is a view of the same data. It never embeds again.
+A collection is a view of the same data. It never embeds again. In
+`params.yaml`, the key `filter` of a collection names its scope.
 
-| Collection | Filter | Ranking | Output |
+| Collection | Scope | Ranking | Output |
 |---|---|---|---|
 | Year | one year | taste, one per motive | tag and album |
 | Trips | each trip of the year | taste, spread over the days | one album per trip |
