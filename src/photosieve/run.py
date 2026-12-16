@@ -175,7 +175,8 @@ def _with_user(params: dict, user: User) -> dict:
     if user.book_years is None or user.assisted_years is None:
         return params
     return {
-        **params,
+        **{k: v for k, v in params.items() if k != "trips"},
+        "window": {},
         "books": {**params["books"], "book_years": user.book_years},
         "assisted": {**params["assisted"], "assisted_years": user.assisted_years},
         "years": sorted({*params["years"], *user.book_years, *user.assisted_years}),
@@ -467,14 +468,15 @@ def make_feed(
     n_years = int(config["train"]["n_years"])
     names = books[-n_years:] if _passed(state, params["variant"]) else []
     ranker = _ranker(state, names, config, model)
+    kind = "quality" if ranker is None else "taste"
     results: list[dict] = []
     tables: list[pd.DataFrame] = []
     for year in years:
         target = index.load_year(state, year, model)
         if ranker is None:
-            score, kind = quality_score(target.meta), "quality"
+            score = quality_score(target.meta)
         else:
-            score, kind = ranker.score(target.meta, target.emb)[1], "taste"
+            score = ranker.score(target.meta, target.emb)[1]
         found, rows = year_results(structure(target, score, kind, config, feed), scopes)
         results += found
         tables.append(rows)
@@ -483,11 +485,7 @@ def make_feed(
     photos = photo_table(tables).to_csv(sep="\t", index=False)
     (out / "photos.tsv").write_text(photos)
     (out / "results.json").write_text(json.dumps({"results": results}, indent=1))
-    kinds = sorted({r["score"] for r in results})
-    print(
-        f"feed: {len(results)} results in {len(years)} years, "
-        f"score {', '.join(kinds) or 'none'}"
-    )
+    print(f"feed: {len(results)} results in {len(years)} years, score {kind}")
     return 0
 
 
@@ -588,7 +586,8 @@ def _feed(
         split(manifest, year, state, window)
         left = index.unindexed(state, year, model)
         if left:
-            print(f"feed: {year} waits for the index; {left} photos have no row")
+            photos = "1 photo has" if left == 1 else f"{left} photos have"
+            print(f"feed: {year} waits for the index; {photos} no row")
         else:
             years.append(year)
     return make_feed(state, params, config, feed, years, model, scopes)
@@ -628,7 +627,7 @@ def run(args: argparse.Namespace, src: Path, state: Path) -> int:
         return _fail(err)
     if args.target == "index":
         if args.all_years:
-            params = {**params, "years": _all_years(manifest)}
+            params = {**params, "years": _all_years(manifest), "window": {}}
         return index_photos(manifest, params, features, state, args.deadline)
     if args.target == "import-npz":
         with closing(index.connect(state, write=True)) as con:

@@ -138,15 +138,15 @@ def _entry(entry: object) -> Scope:
         )
     if entry["by"] not in BYS:
         raise ValueError(f"by of scope {name} must be year, trip, month or place")
-    least = entry["min_photos"]
-    if type(least) is not int or least < 1:
+    minimum = entry["min_photos"]
+    if type(minimum) is not int or minimum < 1:
         raise ValueError(f"min_photos of scope {name} must be 1 or more")
     size = entry["size"]
     if type(size) is not int or not 1 <= size <= K_MAX:
         raise ValueError(f"size of scope {name} must be in 1..{K_MAX}")
     if entry["spread"] not in SPREADS:
         raise ValueError(f"spread of scope {name} must be top or days")
-    return Scope(name, entry["by"], least, size, entry["spread"])
+    return Scope(name, entry["by"], minimum, size, entry["spread"])
 
 
 def _years(value: object, key: str) -> list[int]:

@@ -235,6 +235,8 @@ class TestUserParams:
             "assisted": {"assisted_years": [2020]},
             "variant": "moment",
             "variants": ["topk", "moment"],
+            "window": {2025: ["2025-06-01", "2025-06-30"]},
+            "trips": {"home": [48.0, 9.0]},
         }
         user = User([], [2021, 2022], [])
         assert run._with_user(params, user) == {
@@ -243,6 +245,7 @@ class TestUserParams:
             "assisted": {"assisted_years": []},
             "variant": "moment",
             "variants": ["moment"],
+            "window": {},
         }
 
     def test_no_years_keep_the_params(self):
@@ -341,7 +344,7 @@ class TestStructure:
 class TestParts:
     """A scope splits a year by its grouping."""
 
-    def test_months_and_the_least_number(self, years):
+    def test_months_and_the_minimum_of_photos(self, years):
         """Months are YYYY-MM; a part under min_photos makes no result."""
         target = years[max(years)]
         s = _structure(target)
@@ -375,6 +378,18 @@ class TestParts:
         keep[rows[1::2]] = False
         fewer = _drop(target, keep)
         after = feed.parts(_structure(fewer, variant("event")), scope)
+        assert key in {k for k, _, _ in after}
+
+    def test_trip_key_stays_while_its_first_day_stays(self, trip_years):
+        """Removing photos after the first day of a trip keeps its key."""
+        target = trip_years[max(trip_years)]
+        scope = Scope("s", "trip", 1, 10, "top")
+        s = _structure(target, variant("event"))
+        key, mask, _ = max(feed.parts(s, scope), key=lambda part: int(part[1].sum()))
+        later = np.flatnonzero(mask & (s.day != key))
+        keep = np.ones(len(mask), dtype=bool)
+        keep[later[1::2]] = False
+        after = feed.parts(_structure(_drop(target, keep), variant("event")), scope)
         assert key in {k for k, _, _ in after}
 
     def test_places_have_a_hashed_key(self, trip_years):
@@ -547,7 +562,7 @@ class TestMakeFeed:
             con.execute(f"DELETE FROM photo WHERE fileid = {int(first[0])}")
             con.commit()
         assert run._feed(manifest, params, REPO, root, MODEL, _scopes()) == 0
-        assert f"feed: {years[0]} waits for the index; 1 photos have no row" in (
+        assert f"feed: {years[0]} waits for the index; 1 photo has no row" in (
             capsys.readouterr().out
         )
         summary = json.loads((root / "feed" / "results.json").read_text())
