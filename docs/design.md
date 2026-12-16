@@ -107,29 +107,37 @@ numbers differ. It also caps the picks of the year at the largest
 `size`.
 
 `test/golden/scopes.json` holds the cases of the rules of
-`scopes.yaml`. Each case has a content and the verdict `ok`. Its first
-case is the template. The adapter keeps a copy and checks its settings
-form against the same cases. A change of a rule changes the cases in
-the same commit.
+`scopes.yaml`. Each case has a name `case`, a content and the verdict
+`ok`. Its first case is the template. The adapter keeps a copy and
+checks its settings form against the same cases. A change of a rule
+changes the cases in the same commit.
+
+`test/golden/feed_columns.txt` names the columns of `feed/photos.tsv`
+in order. `test/golden/feed_keys.txt` names the keys of a result in
+`feed/results.json`; only `place` is optional. The adapter keeps copies
+of both files and checks its readers against them.
 
 ### 3.2 Engine
 
 The adapter starts the container with `--network=none --cap-drop=all
 --security-opt=no-new-privileges --read-only --tmpfs /tmp:size=256m
---pids-limit=512`, `HOME=/tmp` and `OMP_NUM_THREADS`. `/state` is
-writable. The adapter mounts `/state/export` again read-only, so the engine
-cannot change the manifest.
+--pids-limit=512`, `HOME=/tmp`, `OMP_NUM_THREADS` and
+`PHOTOSIEVE_INDEX_DIR=/index`. `/state` and `/index` are writable. The
+adapter mounts `/state/export` again read-only, so the engine cannot
+change the manifest.
 
 Python package `photosieve` with a small driver. Layout:
 
 - `src/photosieve/`: `data.py` (manifest, split, preview loading),
   `features.py` (embedding, quality), `index.py` (the index),
   `models.py` (moments, training, scoring, selection), `collection.py`
-  (the collections), `metrics.py` (recall, baselines, report table).
-  It also holds `run.py` (the driver) and `simulations.py` (synthetic
-  data with known truth).
-- `params.yaml` (template of the host values), `params/features.yaml`
-  (image values), `params/<variant>.yaml`.
+  (the collections), `feed.py` (the scopes and their results),
+  `metrics.py` (recall, baselines, report table). It also holds `run.py`
+  (the driver) and `simulations.py` (synthetic data with known truth).
+- `params.yaml` (template of the host values), `scopes.yaml` (template
+  of the scopes), `params/features.yaml` (image values),
+  `params/feed.yaml` (burst rule and motives of the feed) and
+  `params/<variant>.yaml`.
 
 The image entry point checks `params.yaml` and the manifest in `/state`
 and runs `python -m photosieve.run <target>` there. Only the target
@@ -140,14 +148,17 @@ and `contract`. `contract` prints the contract number (3.1), so that the
 adapter can check it before a run. The driver reads `params/` from the
 image directory and writes into `/state`.
 `/state/params.yaml` holds the host values (template: `params.yaml`):
-`years` (every year that the index holds and a run may use),
-`books.book_years`, `assisted.assisted_years`, `variants`, `variant` and
-`collections` (3.3). `params/features.yaml` comes from the image:
+`years`, `books.book_years`, `assisted.assisted_years`, `variants`,
+`variant` and `collections` (3.3). `index` embeds the photos of `years`,
+and a collection or `evaluate` run may use these years. `feed` and
+`index --all-years` take each year of the manifest.
+`params/features.yaml` comes from the image:
 embedder, `features_version`, `model_sha256`, the weights path and the
 preview mount. A new image therefore brings new weights and their hash
 together. The year of a collection comes only from the unit instance.
 
 Each run first checks that `years` is a list of unique 4-digit years.
+A `collection`, `evaluate` or `feed` run then checks `scopes.yaml` (3.4).
 A `collection` or `evaluate` run then checks the rest of the config. The
 driver exits with code 2 and one message before any heavy work in these
 cases. A year that the run uses is not in `years`. A collection run uses
@@ -181,7 +192,8 @@ fileid. A row is current when its etag, preview path, `model_sha256`
 and `features_version` match. A row holds no data of a user, so the
 states of several users can share one index (`PHOTOSIEVE_INDEX_DIR`).
 `--all-years` indexes each year of the manifest instead of `years`.
-The target computes only the photos with
+The newest year goes first, then the fileids, so the feed of a new user
+shows the recent years first. The target computes only the photos with
 a preview and no current row with features. A changed etag or preview
 path replaces the row. A photo whose date moves to another year keeps
 its row. A `window` limits the photos of its year, also in the index.
@@ -264,11 +276,13 @@ part with at least `min_photos` photos is one result. The schema is in
 `docs/operations.md`.
 
 `scopes.yaml` is the file of one user, and each key is optional. Without
-`scopes`, the user gets the template of the image. `book_years` and
-`assisted_years` replace those of `params.yaml` and join `years`. This
-applies to `collection`, `evaluate` and `feed`. So each user can have
-an own state directory with an own backtest, and all states share one
-index.
+`scopes`, the user gets the template of the image. The file replaces
+`book_years` and `assisted_years` of `params.yaml` as one unit, and a
+missing list is empty. The years join `years`, and `evaluate` runs only
+`variant`. This applies to `collection`, `evaluate` and `feed`. A state
+without the file keeps the values of `params.yaml`. So each user can
+have an own state directory with an own backtest, and all states share
+one index. A scope name has at most 32 characters.
 
 The unit is the motive (4.2). The feed always makes motives, with `tau`
 and `copy` of `params/feed.yaml`, also when `variant` has no `motives`
@@ -276,27 +290,31 @@ block. A burst is the part of a moment inside one motive.
 `params/feed.yaml` sets the moment rule of the burst, because a quality
 run has no favorites to fit it on.
 
-Each result has 3 views of the same scores. `picks` keeps the favorites
-of the part and fills the size with one photo per motive (`select`), or
-with an equal share per day (`select_events` with exponent 0). `best`
+Each result has 3 views of the same scores. `picks` keeps the
+favorites of the part. It fills the size with one photo per motive
+(`select`) or with an equal share per day (`select_events` with
+exponent 0). `best`
 is the top photo of each motive. `delete` is every other photo of a
 burst that is no favorite. A favorite comes first in the order of its
 motive or burst, then the score, then the fileid. So a top photo is the
 same in `best` and in its burst, and `best` and `delete` never share a
 photo.
 
-The score of a year is the taste score when the last backtest of
-`variant` passed (`evaluate/<variant>.json`, `decision.pass`). The model
-trains on the nearest other book years (`backtest_training`), so a book
-year never trains on itself. Years with the same training years share
-one model. Else the year gets the quality score. It is the mean of 3
+All years of a run get the same kind of score. When the last backtest
+of `variant` passed (`evaluate/<variant>.json`, `decision.pass`), one
+model trains on the `n_years` newest book years with index rows. It
+gives each year the taste score. A book year therefore also scores its
+own photos, but its favorites stay in the picks anyway. Else, or when
+the fit fails, each year gets the quality score. It is the mean of 3
 terms: the sharpness rank, 1 minus the larger share of black or white
-pixels, and 1 for a face.
+pixels, and 1 for a face. One fit per night keeps the run of a user
+short.
 
 A result id holds the scope name and the key of its part. The key of a
 place is a hash of its name, so an id holds only safe characters. The
-files replace the old ones whole. The run makes each year in turn and
-loads only the year and its training years, like a collection run. A
+key does not depend on the photos of the part, so the id stays when
+photos come or go. The files replace the old ones whole. The run makes
+each year in turn and loads only that year and the training years. A
 year with a photo without an index row makes no results. The run prints
 the year and goes on, so a long first index can take several nights.
 
@@ -543,7 +561,7 @@ slower (estimate):
 | Fewer than 2 test years | no backtest; reported |
 | No positives | engine stops |
 | Engine fails, reboot | no tag change; the next `index` run goes on after the last committed batch |
-| Photo without index row | `collection` and `evaluate` exit 2 with the count; run `index` |
+| Photo without index row | `collection` and `evaluate` exit 2 with the count; run `index`. `feed` leaves the year out and names it |
 
 ## 8. Security
 

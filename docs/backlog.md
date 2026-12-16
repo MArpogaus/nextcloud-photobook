@@ -201,11 +201,14 @@ Nextcloud app store.
 
 ### 6. Feed in the engine (photosieve)
 
+Done 2026-12-16, in the pull request `cloud/feed-engine`. `docs/design.md`
+3.4 holds the design.
+
 - A new target `feed` runs for one user in the state directory of that
   user. It reads the manifest and `scopes.yaml`, and writes
   `feed/results.json` and `feed/photos.tsv`.
 - A scope has a name, a grouping (`year`, `trip`, `month` or `place`),
-  a least number of photos and its views. A scope makes one result per
+  a minimum of photos and its views. A scope makes one result per
   year, trip, month or place.
 - There are 3 views. `picks` has a size and a spread, like a
   collection. `best` is the top photo of each motive. `delete` is the

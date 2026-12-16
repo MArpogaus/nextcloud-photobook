@@ -1,7 +1,8 @@
 # Operations
 
-Host commands for the index, step 1 (the backtest) and step 2 (the
-yearly run). The design and its reasons are in `docs/design.md`.
+Host commands for the index, step 1 (the backtest), step 2 (the
+yearly run) and the feed. The design and its reasons are in
+`docs/design.md`.
 
 ## Before you start
 
@@ -32,7 +33,7 @@ ncu podman run --rm --network=none --cap-drop=all --read-only \
 
 | Key | Meaning |
 |---|---|
-| `years` | Every year that the index holds and a run may use: the book years and the years to select. A list of unique 4-digit years, else every target exits 2. The first `index` run embeds every photo of these years, 40 to 80 min per year on the host. A later run embeds only new or changed photos. |
+| `years` | The years that `index` embeds and that a collection or the backtest may use: the book years and the years to select. A list of unique 4-digit years, else every target exits 2. `feed` and `index --all-years` take each year of the manifest. The first `index` run embeds every photo of these years, 40 to 80 min per year on the host. A later run embeds only new or changed photos. |
 | `books.book_years` | Years with complete favorites. A favorite is a photo that you like. These favorites are the labels. |
 | `assisted.assisted_years` | Book years whose favorites came partly from these suggestions. They are no test years. A yearly run trains on them. In the backtest, they train only test years after them. |
 | `variants` | Variants that the backtest compares. A name has only the characters `a-z`, `0-9`, `_` and `-`. |
@@ -114,17 +115,20 @@ The target `feed` makes the results of the scopes of one user. It reads
 | Key | Meaning |
 |---|---|
 | `scopes` | A list of 1 to 50 scopes. Without it, the user gets the 4 scopes of the template `/opt/photosieve/scopes.yaml`. |
-| `book_years` | The book years of the user. They replace those of `params.yaml` in `collection`, `evaluate` and `feed`. |
-| `assisted_years` | The assisted years of the user, in the same way. |
+| `book_years` | The book years of the user. With `assisted_years`, they replace the lists of `params.yaml` in `collection`, `evaluate` and `feed`. A missing list is empty. |
+| `assisted_years` | The assisted years of the user. |
 
-A list of years holds at most 100 unique years of 4 digits. Each scope
+The file replaces both lists of years as one unit; without the file the
+lists of `params.yaml` hold. `evaluate` in a state with the file runs
+only `variant`. A list of years holds at most 100 unique years of 4
+digits. Each scope
 has exactly these keys:
 
 | Key | Meaning |
 |---|---|
-| `name` | Name of the scope, the first part of each result id. Only `a-z`, `0-9`, `_` and `-`. No two entries share a name. |
+| `name` | Name of the scope, the first part of each result id. 1 to 32 of the characters `a-z`, `0-9`, `_` and `-`. No two entries share a name. |
 | `by` | `year` makes one result per year, `trip` one per trip, `month` one per month and `place` one per place of each year. |
-| `min_photos` | Least number of photos of a year, trip, month or place that makes a result: 1 to 100000. |
+| `min_photos` | Minimum of photos of a year, trip, month or place that makes a result: 1 or more. |
 | `size` | Number of picks per result, favorites included: 1 to 500. |
 | `spread` | `top` takes the best motives. `days` gives each day an equal share. |
 
@@ -133,20 +137,35 @@ per motive, up to the size. `best` holds the top photo of each motive.
 `delete` holds the other photos of each burst, worst first, without
 favorites. A favorite is the top photo of its motive or burst.
 
-The score of a year is the taste score of `variant` when the last
-backtest of `variant` passed. The model trains on the nearest other
-book years, as in the backtest. A year without 2 such years, or a state
-without a passed backtest, gets the quality score. It ranks by
-sharpness, exposure and faces. The field `score` of each result names
-the score.
+When the last backtest of `variant` passed, one model trains on the
+`n_years` newest book years with index rows, and each year gets its
+taste score. Else, or when the fit fails, each year gets the quality
+score. It ranks by sharpness, exposure and faces. The field `score` of
+each result names the score.
 
 A result id is the name of the scope, a colon and a key. The key is the
 year, the start date of the trip or the month (`2025-06`). For a place
 it is the year and a hash of the place name. The id stays when the
-photos change. `feed/results.json` also holds the scopes of the run.
+photos change. `feed/results.json` holds the key `results`, a list
+with one entry per result:
+
+| Key | Meaning |
+|---|---|
+| `id` | Result id. |
+| `scope`, `by` | Name and grouping of the scope. |
+| `year`, `key` | Year and key of the part. |
+| `start`, `end` | First and last day of the part, `YYYY-MM-DD`. |
+| `photos`, `favorites` | Number of photos and of favorites of the part. |
+| `score` | `taste` or `quality`. |
+| `cover` | Fileid of the first pick, or `null`. |
+| `views` | Number of photos per view: `picks`, `best` and `delete`. |
+| `place` | Place name, for trips and places only. |
+
 `feed/photos.tsv` holds one row per photo of a view: `result`, `view`,
-`rank`, `fileid` and `score`. `params/feed.yaml` of the image sets the
-burst rule and the motives of the feed.
+`rank`, `fileid` and `score`. It has the header also without a row.
+`test/golden/feed_columns.txt` and `test/golden/feed_keys.txt` hold the
+columns and the keys. `params/feed.yaml` of the image sets the burst
+rule and the motives of the feed.
 
 The feed covers each year of the manifest. A year with a photo without
 an index row makes no results yet: the run prints the year and goes on.
@@ -211,7 +230,7 @@ A run of rueckschau starts `index` first. A year run then starts
 `evaluate`. When the state holds the folders `embed/` and `quality/`,
 run `import-npz` once by hand as the Nextcloud user before the next run.
 Set the variables of "Before you start" first. The block uses the flags
-of `rueckschau-run.sh`:
+of `rueckschau-run.sh`, with the shared index in `$STATE/index`:
 
 ```sh
 ID=$(ncu podman exec -u www-data nextcloud-app php occ config:system:get instanceid)
@@ -220,6 +239,7 @@ engine() {
   ncu podman run --rm --cgroups=split --network=none --cap-drop=all \
     --security-opt=no-new-privileges --read-only --tmpfs /tmp:size=256m \
     --pids-limit=512 -e OMP_NUM_THREADS=3 -e HOME=/tmp \
+    -e PHOTOSIEVE_INDEX_DIR=/index -v "$STATE/index:/index:Z" \
     -v "$NCHOME/data/data/appdata_$ID/preview:/previews:ro" \
     -v "$STATE:/state:Z" -v "$STATE/export:/state/export:ro" "$IMAGE" "$@"
 }
