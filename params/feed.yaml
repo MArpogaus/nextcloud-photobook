@@ -1,0 +1,7 @@
+burst:
+  gap_s: 30
+  max_hamming: 8
+  min_cos: 0.95
+motives:
+  tau: 0.9
+  copy: 0.95

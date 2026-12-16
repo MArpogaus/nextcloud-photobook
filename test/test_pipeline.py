@@ -36,6 +36,7 @@ def _setup(root, library, **changes):
     src = root / "src"
     src.mkdir()
     shutil.copy(REPO / "entrypoint.sh", src / "entrypoint.sh")
+    shutil.copy(REPO / "scopes.yaml", src / "scopes.yaml")
     shutil.copytree(REPO / "params", src / "params")
     conf = yaml.safe_load((src / "params" / "features.yaml").read_text())
     conf["features"].update(embedder="thumb", previews=str(lib / "previews"))
@@ -524,6 +525,37 @@ def test_all_years_build_the_embedder_once(library, tmp_path, monkeypatch):
     manifest = data.read_manifest(run.state / "export" / "manifest.tsv")
     assert _indexed(run.state) == _with_preview(manifest, run.truth["years"])
     assert len(built) == 1
+
+
+def test_feed_of_a_user_with_a_shared_index(library, tmp_path, monkeypatch):
+    """Index all years into a shared directory, then make the feed of a user."""
+    shared = tmp_path / "index"
+    shared.mkdir()
+    monkeypatch.setenv("PHOTOSIEVE_INDEX_DIR", str(shared))
+    run = _setup(tmp_path, library, years=library[1]["years"][-1:])
+    out = run("index", "--all-years").stdout
+    assert "index: done" in out
+    manifest = data.read_manifest(run.state / "export" / "manifest.tsv")
+    assert _indexed(shared) == _with_preview(manifest, run.truth["years"])
+    assert not (run.state / index.FILE).exists()
+    scope = {
+        "name": "days",
+        "by": "month",
+        "min_photos": 1,
+        "size": 5,
+        "spread": "days",
+    }
+    user = {"scopes": [scope], "book_years": run.truth["years"][:2]}
+    (run.state / "scopes.yaml").write_text(yaml.safe_dump(user))
+    run("feed")
+    summary = json.loads((run.state / "feed" / "results.json").read_text())
+    assert list(summary) == ["results"]
+    assert {r["scope"] for r in summary["results"]} == {"days"}
+    assert {r["year"] for r in summary["results"]} == set(run.truth["years"])
+    (run.state / "scopes.yaml").write_text("book_years: 2024")
+    proc = run("feed", check=False)
+    assert proc.returncode == 2
+    assert "scopes.yaml: book_years must be a list" in proc.stderr
 
 
 @pytest.mark.parametrize("share", [1.5, -0.1, "x", None, True, [0.2]])

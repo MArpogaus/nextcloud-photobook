@@ -42,9 +42,10 @@ The tests of the Nextcloud app and the host scripts are in the
 | `test_transparency.py` | The photos table covers every photo; the shown file only grows |
 | `test_copies.py` | The strict-copy groups: link rule, keeper, order, blocks |
 | `test_trips.py` | Distances, home, trip detection on planted trips, events, the quota exponent and limits, the event selection, `params.yaml` overrides |
-| `test_pipeline.py` | S5: the driver through the entry point: index, the year and the trips, a rerun that indexes nothing, evaluate, `import-npz`, a deadline, config checks (target, collection, variant name, size, assisted years), photos without an index row |
+| `test_feed.py` | The rules of `scopes.yaml` and the cases of `golden/scopes.json`, the years of a user, the quality score, bursts, motives and the 3 views, the parts and their keys, the files of `feed` and their golden columns and keys, the taste model and its fallbacks |
+| `test_pipeline.py` | S5: the driver through the entry point: index, the year and the trips, a rerun that indexes nothing, evaluate, `import-npz`, a deadline, config checks (target, collection, variant name, size, assisted years), photos without an index row, the feed of a user with a shared index |
 | `test_golden.py` | The golden files of `test/golden/`: manifest rows of the selected photos, the outputs and the evaluate report of one small run and the manifest reader |
-| `test_run.py` | The checks of the driver, the split and index window, the deadline, SIGTERM in a real index process, the files of a collection, the target `contract` |
+| `test_run.py` | The checks of the driver, the split and index window, the index order, the deadline, SIGTERM in a real index process, the files of a collection, the target `contract` |
 
 ## Reference numbers
 

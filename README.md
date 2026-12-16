@@ -18,11 +18,15 @@ albums in the Photos app. The engine never changes a favorite.
   one photo per moment. It also finds the trips of the year from the GPS
   positions and picks photos per trip for the trip albums. The variant `event`
   keeps one trip from taking more than its share.
+- The target `feed` makes the results of the scopes of one user, each
+  night: one result per year, trip, month or place. Each result has 3
+  views: the picks, the best photo of each motive and the delete
+  candidates. Each user sets the scopes in `scopes.yaml`.
 
 The Nextcloud side is in the repository
 [rueckschau](https://github.com/MArpogaus/rueckschau). It holds the
 export query, the host scripts and units, and the app. The app shows the
-last run and requests a run.
+last run, requests a run and shows the feed of each user.
 
 The design and its options are in
 [docs/design.md](https://github.com/MArpogaus/photosieve/blob/main/docs/design.md),
