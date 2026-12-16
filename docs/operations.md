@@ -119,7 +119,8 @@ The target `feed` makes the results of the scopes of one user. It reads
 | `assisted_years` | The assisted years of the user. |
 
 The file replaces both lists of years as one unit; without the file the
-lists of `params.yaml` hold. `evaluate` in a state with the file runs
+lists of `params.yaml` hold. With the file, the `window` and the `trips`
+block of `params.yaml` do not apply. `evaluate` in a state with the file runs
 only `variant`. A list of years holds at most 100 unique years of 4
 digits. Each scope
 has exactly these keys:
@@ -138,15 +139,16 @@ per motive, up to the size. `best` holds the top photo of each motive.
 favorites. A favorite is the top photo of its motive or burst.
 
 When the last backtest of `variant` passed, one model trains on the
-`n_years` newest book years with index rows, and each year gets its
+`n_years` newest book years with index rows. Each year then gets its
 taste score. Else, or when the fit fails, each year gets the quality
 score. It ranks by sharpness, exposure and faces. The field `score` of
 each result names the score.
 
 A result id is the name of the scope, a colon and a key. The key is the
 year, the start date of the trip or the month (`2025-06`). For a place
-it is the year and a hash of the place name. The id stays when the
-photos change. `feed/results.json` holds the key `results`, a list
+it is the year and a hash of the place name. The id of a year, a month
+or a place stays when the photos change. The id of a trip stays while
+the first day of the trip keeps its photos. `feed/results.json` holds the key `results`, a list
 with one entry per result:
 
 | Key | Meaning |
@@ -165,14 +167,15 @@ with one entry per result:
 `rank`, `fileid` and `score`. It has the header also without a row.
 `test/golden/feed_columns.txt` and `test/golden/feed_keys.txt` hold the
 columns and the keys. `params/feed.yaml` of the image sets the burst
-rule and the motives of the feed.
+rule and the motives of the feed. Its values and the template scopes
+are starting values.
 
 The feed covers each year of the manifest. A year with a photo without
 an index row makes no results yet: the run prints the year and goes on.
 For several users, give each user an own state directory. All states
-can share one index: mount one directory for it, point
-`PHOTOSIEVE_INDEX_DIR` to it, and run `index --all-years` for each
-user.
+can share one index: mount one directory for it and point
+`PHOTOSIEVE_INDEX_DIR` to it. Run `index --all-years` once on the
+manifests of all users, or once for each user.
 
 ## Places
 
@@ -243,6 +246,7 @@ engine() {
     -v "$NCHOME/data/data/appdata_$ID/preview:/previews:ro" \
     -v "$STATE:/state:Z" -v "$STATE/export:/state/export:ro" "$IMAGE" "$@"
 }
+ncu mkdir -p "$STATE/index"
 engine import-npz
 ```
 

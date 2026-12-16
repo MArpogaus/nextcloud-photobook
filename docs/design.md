@@ -191,7 +191,8 @@ The target `index` keeps one row per photo in `index.sqlite`, keyed by
 fileid. A row is current when its etag, preview path, `model_sha256`
 and `features_version` match. A row holds no data of a user, so the
 states of several users can share one index (`PHOTOSIEVE_INDEX_DIR`).
-`--all-years` indexes each year of the manifest instead of `years`.
+`--all-years` indexes each year of the manifest instead of `years`,
+each year whole, without a `window`.
 The newest year goes first, then the fileids, so the feed of a new user
 shows the recent years first. The target computes only the photos with
 a preview and no current row with features. A changed etag or preview
@@ -279,8 +280,10 @@ part with at least `min_photos` photos is one result. The schema is in
 `scopes`, the user gets the template of the image. The file replaces
 `book_years` and `assisted_years` of `params.yaml` as one unit, and a
 missing list is empty. The years join `years`, and `evaluate` runs only
-`variant`. This applies to `collection`, `evaluate` and `feed`. A state
-without the file keeps the values of `params.yaml`. So each user can
+`variant`. This applies to `collection`, `evaluate` and `feed`. With the
+file, the `window` and the `trips` block of `params.yaml` do not apply:
+they hold values of the host user, such as a home. A state without the
+file keeps the values of `params.yaml`. So each user can
 have an own state directory with an own backtest, and all states share
 one index. A scope name has at most 32 characters.
 
@@ -288,7 +291,9 @@ The unit is the motive (4.2). The feed always makes motives, with `tau`
 and `copy` of `params/feed.yaml`, also when `variant` has no `motives`
 block. A burst is the part of a moment inside one motive.
 `params/feed.yaml` sets the moment rule of the burst, because a quality
-run has no favorites to fit it on.
+run has no favorites to fit it on. The values of `params/feed.yaml` and
+the sizes and minimums of the template `scopes.yaml` are starting
+values. No test on a real library set them yet.
 
 Each result has 3 views of the same scores. `picks` keeps the
 favorites of the part. It fills the size with one photo per motive
@@ -312,8 +317,10 @@ short.
 
 A result id holds the scope name and the key of its part. The key of a
 place is a hash of its name, so an id holds only safe characters. The
-key does not depend on the photos of the part, so the id stays when
-photos come or go. The files replace the old ones whole. The run makes
+key of a year, a month or a place does not depend on the photos of the
+part. So the id stays when photos come or go. The key of a trip is its
+start date, so the id stays while the first day of the trip keeps its
+photos. The files replace the old ones whole. The run makes
 each year in turn and loads only that year and the training years. A
 year with a photo without an index row makes no results. The run prints
 the year and goes on, so a long first index can take several nights.

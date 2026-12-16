@@ -62,7 +62,7 @@ Scopes and views:
 
 4. A scope is a config entry of the user: a name, a rule and its
    views. A rule combines building blocks: a time range, a trip, a
-   place, a topic and a least number of photos.
+   place, a topic and a minimum of photos.
 5. A time range is a year, a month or a range of dates. A topic is a
    text query to the image model.
 6. A new scope from existing blocks needs no code and no release. A
@@ -229,16 +229,16 @@ Step 4 comes first, because its export takes a user.
 
 - The export of a user holds the own files and the files that a user
   or a group share with the user.
-- A run takes each user who turned Rückschau on. It updates the index
-  once, then runs the export and the target `feed` per user. Each user
-  has an own state directory.
+- A run takes each user who turned Rückschau on. It runs the export
+  per user, updates the index once on all exports, then runs the target
+  `feed` per user. Each user has an own state directory.
 - The nightly timer of step 3 starts it. A run of all users takes at
   most 1 h on the host.
 
 ### 8. Feed pages (rueckschau)
 
-- A page of the user lists the results as cards, newest first. A card
-  opens the photos of a view.
+- A page of the user lists the results as cards, newest first. A filter
+  shows the results of one scope. A card opens the photos of a view.
 - The user can favorite a photo, add it to an album or hide it. The
   user can hide a result or save it as an album, and move delete
   candidates to the trash. The app keeps the hides and the saved
