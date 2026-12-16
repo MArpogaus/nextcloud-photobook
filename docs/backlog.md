@@ -20,7 +20,8 @@ production host still runs the old `photobook` names.
 
 1. Data: the engine photosieve reads each photo once and keeps its
    features in the index. These are the embedding, the quality values,
-   the time, the place, the faces and the favorite.
+   the time, the place, the faces and the favorite. The index holds a
+   file once, also when several users see it.
 2. Unit: the smallest unit is the motive, a group of photos of one
    event that look alike. A burst is a group of near-identical shots
    inside one motive.
@@ -32,14 +33,76 @@ production host still runs the old `photobook` names.
      size.
    - Best: the top photo of each motive or burst.
    - Delete candidates: the other photos of a motive or burst.
-5. Score: the favorites train one score. Each view reads it, and no
-   view trains a model of its own.
+5. Score: the favorites of a user train the score of that user. Each
+   view reads it, and no view trains a model of its own.
 6. Reuse: a new scope or view is a new grouping or a new selection of this
    data, not a new algorithm. New data comes only for a missing fact,
    for example the person of a face.
 7. Suggest only: a view only suggests. The user decides: a favorite, an
    album or the trash. Nothing goes to the trash without a click of the
    user.
+
+## Requirements (draft 2026-12-16)
+
+Rückschau works like the memories of the iOS and Google Photos apps,
+with scopes that each user configures. The user answered the questions
+of 2026-12-16; the open points follow at the end.
+
+Users and photos:
+
+1. Each Nextcloud user has an own Rückschau: own favorites, own score,
+   own scopes and own results. No user sees the results of another user.
+2. The Rückschau of a user holds the files of the user and the files
+   that others share with the user.
+3. A user with too few favorites gets a ranking by quality: sharpness,
+   exposure and faces. The own score replaces it when the backtest of
+   that user passes.
+
+Scopes and views:
+
+4. A scope is a config entry of the user: a name, a rule and its
+   views. A rule combines building blocks: a time range, a trip, a
+   place, a topic and a least number of photos.
+5. A time range is a year, a month or a range of dates. A topic is a
+   text query to the image model.
+6. A new scope from existing blocks needs no code and no release. A
+   new block, for example people, needs code.
+7. Each scope has the same views: the picks (size and spread), the best
+   of each motive or burst, and the delete candidates.
+8. A new user starts with a default set of scopes. The app checks a
+   config when it reads it, and an error names the entry and the key.
+9. The first scopes are year, trips, months, place and topic. People
+   come later.
+
+Results:
+
+10. Each nightly run refreshes the results from the index. No run
+    embeds a photo again.
+11. A result keeps its id across runs, so the decisions of the user
+    stay.
+12. A result is live until the user saves it as an album. The run never
+    changes a saved album.
+13. The user browses all results in a feed on a page of the app.
+    Nothing comes to the user by push.
+14. A saved album shows in Memories, also in its phone app.
+
+Actions:
+
+15. On a result, the user can favorite a photo, add it to an album or
+    hide it. The user can also hide the result or save it as an album.
+16. The decisions stay across runs. Only favorites train the score; a
+    hidden photo does not.
+17. A photo goes to the trash only on a click of the user, and only
+    when the user owns the file. The checks of the copies review apply.
+18. All data stays on the server.
+
+Open:
+
+- The form of the config: a file, or a form on the page of the app.
+- The time that a nightly run of all users may take.
+- A hook in Memories for an own view of results. Memories keeps the
+  list of its views in its code (`ClustersBackend/Manager.php`, 11.1.4),
+  so this needs a change upstream.
 
 ## Concept
 
